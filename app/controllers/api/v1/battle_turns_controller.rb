@@ -7,7 +7,6 @@ class Api::V1::BattleTurnsController < Api::V1::ApiController
 
   def update
     @battle.locked_transaction do
-      @turn.lock!
       # TODO: Do stuff
     end
   end

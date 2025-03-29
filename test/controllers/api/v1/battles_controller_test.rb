@@ -62,4 +62,20 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     # Turn history
     assert_not_empty json['turns']
   end
+
+  test 'returns 423 if lock timeout error is raised' do
+    @battle = Battle.create!(player: @player, opponent: @dungeon)
+    original = Battle.instance_method(:current_turn)
+
+    Battle.define_method(:current_turn) do |*args, &block|
+      raise ActiveRecord::StatementInvalid, 'PG::LockNotAvailable: lock timeout'
+    end
+
+    get api_v1_battle_path(@battle.id), headers: generate_headers
+
+    assert_response :locked
+    assert_includes @response.body, 'locked'
+  ensure
+    Battle.define_method(:current_turn, original)
+  end
 end
