@@ -46,6 +46,8 @@ class UserTest < ActiveSupport::TestCase
   test 'user levels up' do
     u = User.first
 
+    # FYI: The xp threshold for advancing to level 2 is expected to be 200xp.
+
     u.gains_or_loses_xp(199)
     assert_equal 199, u.xp
     assert_equal 1, u.level
@@ -150,10 +152,10 @@ class UserTest < ActiveSupport::TestCase
   end
   test 'user has higher defense bonus after equipping legendary shield' do
     u = generate_test_user
-    orig_defense_bonus = u.defense_bonus
+    initial_defense_stat = u.defense
     shield = u.gain_item Item.find_by(type: 'shield', rarity: 'legendary')
     u.equip_item(shield, true)
-    assert_operator u.defense_bonus, :>, orig_defense_bonus
+    assert_operator u.defense, :>, initial_defense_stat
   end
   test 'user loses experience upon death' do
     u = generate_test_user
@@ -215,8 +217,14 @@ class UserTest < ActiveSupport::TestCase
     user = generate_test_user
 
     dirty_word = 'penis'
-    user.update!(name: dirty_word)
-    assert_not_equal dirty_word, user.reload.name
+    user.update!(display_name: dirty_word)
+    assert_not_equal dirty_word, user.reload.display_name
+  end
+  test 'remove disallowed characters from username' do
+    user = generate_test_user
+
+    user.update!(display_name: 'Alice%✨🙅‍♀️')
+    assert_equal 'Alice', user.reload.display_name
   end
   test 'searched_dungeon? returns true if the user has searched the dungeon' do
     user = generate_test_user

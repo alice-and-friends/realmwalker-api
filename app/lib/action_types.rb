@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module PlayerActionTypes
+module ActionTypes
   TYPES = %w[
     flee
     attack

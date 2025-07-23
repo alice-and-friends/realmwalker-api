@@ -10,6 +10,8 @@ module BattleSerializerHelper
       is_current_user: participant == current_user,
       type: participant.class.name,
       id: participant.id,
+      hp: participant.hp,
+      max_hp: participant.max_hp,
     }
   end
 

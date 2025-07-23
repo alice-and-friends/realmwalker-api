@@ -63,7 +63,7 @@ Rails.application.routes.draw do
 
       # Battle
       resources :battles, only: [:create, :show] do
-        resources :battle_turns, only: [:update]
+        post :submit_action, on: :member
       end
 
       # Other

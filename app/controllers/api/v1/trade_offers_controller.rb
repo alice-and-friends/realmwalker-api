@@ -12,6 +12,7 @@ class Api::V1::TradeOffersController < Api::V1::ApiController
     render status: :payment_required and return if @current_user.gold < @trade_offer.sell_offer
 
     # Conduct transaction
+    # TODO: Should use InventoryTransaction
     @current_user.gains_or_loses_gold(-@trade_offer.sell_offer)
     @current_user.gain_item @trade_offer.item
     render json: {
@@ -30,6 +31,7 @@ class Api::V1::TradeOffersController < Api::V1::ApiController
     render status: :not_found, json: { error: 'User does not have the required item(s)' } and return if inventory_item.nil?
 
     # Conduct transaction
+    # TODO: Should use InventoryTransaction
     @current_user.lose_item @trade_offer.item
     @current_user.gains_or_loses_gold(@trade_offer.buy_offer)
     render json: {

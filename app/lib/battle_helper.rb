@@ -36,7 +36,7 @@ class BattleHelper
 
     # Player attack bonuses
     modifier_descriptors_positive << "+#{User::BASE_ATTACK} base attack"
-    player_attack_bonus = @user.attack_bonus(@monster.classification)
+    player_attack_bonus = @user.attack(@monster.classification)
     modifier_descriptors_positive << "+#{player_attack_bonus} from equipment" unless player_attack_bonus.zero?
 
     # Monster defense
@@ -51,7 +51,7 @@ class BattleHelper
     end
 
     # Player defense
-    player_defense_bonus = @user.defense_bonus(@monster.classification)
+    player_defense_bonus = @user.defense(@monster.classification)
 
     # Calculate effective difficulty and possible overkill
     overkill = 0
@@ -109,7 +109,7 @@ class BattleHelper
     Rails.logger.debug { "⚔️ #{@user.name} rolled a #{roll} and #{user_won ? 'won' : 'lost'}" }
 
     if user_won
-      @dungeon.defeated_by! @user # Update dungeon as defeated
+      @dungeon.defeated! # Update dungeon as defeated
 
       xp_level_change = @user.gains_or_loses_xp(monster.xp)
 

@@ -16,42 +16,22 @@ ActiveRecord::Schema[7.0].define(version: 700) do
   enable_extension "plpgsql"
   enable_extension "postgis"
 
-  create_table "battle_turns", force: :cascade do |t|
-    t.bigint "battle_id", null: false
-    t.integer "sequence", null: false
-    t.string "actor_type", null: false
-    t.uuid "actor_id", null: false
-    t.string "target_type", null: false
-    t.uuid "target_id", null: false
-    t.string "action"
-    t.integer "damage"
-    t.string "status", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["action"], name: "index_battle_turns_on_action"
-    t.index ["actor_id", "actor_type"], name: "index_battle_turns_on_actor_id_and_actor_type"
-    t.index ["actor_type", "actor_id"], name: "index_battle_turns_on_actor"
-    t.index ["battle_id", "sequence"], name: "index_battle_turns_on_battle_id_and_sequence", unique: true
-    t.index ["battle_id", "status"], name: "index_battle_turns_on_battle_id_and_status"
-    t.index ["battle_id"], name: "index_battle_turns_on_battle_id"
-    t.index ["target_id", "target_type"], name: "index_battle_turns_on_target_id_and_target_type"
-    t.index ["target_type", "target_id"], name: "index_battle_turns_on_target"
-  end
-
   create_table "battles", force: :cascade do |t|
-    t.bigint "monster_id"
     t.uuid "player_id", null: false
     t.string "opponent_type", null: false
     t.uuid "opponent_id", null: false
+    t.string "winner_type"
+    t.uuid "winner_id"
     t.string "status", null: false
+    t.json "turn_log", default: [], array: true
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["monster_id"], name: "index_battles_on_monster_id"
     t.index ["opponent_type", "opponent_id"], name: "index_battles_on_opponent"
     t.index ["player_id", "status"], name: "index_battles_on_player_id_and_status"
     t.index ["player_id"], name: "index_battles_on_player_id"
     t.index ["status", "updated_at"], name: "index_battles_on_status_and_updated_at"
     t.index ["status"], name: "index_battles_on_status"
+    t.index ["winner_type", "winner_id"], name: "index_battles_on_winner"
   end
 
   create_table "dungeon_searches", force: :cascade do |t|
@@ -119,8 +99,8 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.integer "drop_max_amount", default: 1, null: false
     t.string "weapon_ability"
     t.boolean "two_handed", default: false, null: false
-    t.integer "attack_bonus", limit: 2, default: 0
-    t.integer "defense_bonus", limit: 2, default: 0
+    t.integer "attack", limit: 2, default: 0
+    t.integer "defense", limit: 2, default: 0
     t.string "classification_bonus"
     t.integer "classification_attack_bonus", limit: 2, default: 0
     t.integer "classification_defense_bonus", limit: 2, default: 0
@@ -208,10 +188,12 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.string "gender", limit: 1
     t.string "role"
     t.bigint "portrait_id"
+    t.bigint "monster_id"
     t.string "status"
     t.integer "level"
-    t.bigint "monster_id"
     t.integer "hp"
+    t.integer "max_hp"
+    t.text "conditions", default: [], array: true
     t.datetime "defeated_at"
     t.string "expiry_job_id"
     t.datetime "expires_at"
@@ -267,6 +249,9 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.bigint "portrait_id"
     t.integer "xp", default: 0
     t.integer "level", default: 1
+    t.integer "hp", null: false
+    t.integer "max_hp", null: false
+    t.text "conditions", default: [], array: true
     t.text "ability_score_improvements", default: [], array: true
     t.text "achievements", default: [], array: true
     t.text "discovered_runestones", default: [], array: true
@@ -290,8 +275,6 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.index ["author_id"], name: "index_writings_on_author_id"
   end
 
-  add_foreign_key "battle_turns", "battles"
-  add_foreign_key "battles", "monsters"
   add_foreign_key "battles", "users", column: "player_id"
   add_foreign_key "dungeon_searches", "realm_locations"
   add_foreign_key "dungeon_searches", "users"

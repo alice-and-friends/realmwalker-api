@@ -58,7 +58,7 @@ class DailyReward
   private
 
   def dispense
-    # TODO: Give stuff to user
+    # TODO: Give stuff to user, preferably with InventoryTransaction
   end
 
   def next_reward_reset_time

@@ -25,7 +25,7 @@ class LootGenerator
   }.freeze
 
   def set_player(player)
-    @player = player
+    @actor = player
   end
 
   def set_dungeon(dungeon)
@@ -46,7 +46,7 @@ class LootGenerator
 
   # Returns a loot container, with a small chance of extra contents from a second generated container
   def generate_loot
-    raise 'must set player before generating loot' unless @player.instance_of? User
+    raise 'must set player before generating loot' unless @actor.instance_of? User
 
     raise 'must set dungeon before generating loot' unless @dungeon.instance_of? Dungeon
 
@@ -55,7 +55,7 @@ class LootGenerator
     return loot if @reduced_mode
 
     # Apply the chance of an additional loot roll based on player loot bonus
-    loot += generate_loot_single_set if rand <= @player.loot_bonus
+    loot += generate_loot_single_set if rand <= @actor.loot_bonus
 
     loot
   end

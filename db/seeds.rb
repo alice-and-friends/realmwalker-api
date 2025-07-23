@@ -174,13 +174,14 @@ class SeedHelper
       # Equipable
       item.weapon_ability = row['weapon_ability']
       item.two_handed = row['two_handed']
-      item.attack_bonus = row['attack']
-      item.defense_bonus = row['defense']
+      item.attack = row['attack']
+      item.defense = row['defense']
       item.classification_bonus = row['classification_bonus']
       item.classification_attack_bonus = row['classification_attack_bonus']
       item.classification_defense_bonus = row['classification_defense_bonus']
       item.xp_bonus = row['xp_bonus']
       item.loot_bonus = row['loot_bonus']
+      item.actions = row['actions']&.split(',')
 
       # Lootable
       item.rarity = row['rarity'].downcase.tr(' ', '_') if row['rarity'].present?

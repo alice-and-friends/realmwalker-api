@@ -78,9 +78,11 @@ class Api::V1::ApiController < ApplicationController
   end
 
   def set_lock_timeout
+    return unless ActiveRecord::Base.connection.transaction_open?
+
     ActiveRecord::Base.connection.execute("SET LOCAL lock_timeout = '1s'")
-  rescue ActiveRecord::StatementInvalid
-    # Ignore if not in transaction or if DB doesn't support it
+  rescue ActiveRecord::StatementInvalid => e
+    Rails.logger.warn("Could not set lock_timeout: #{e.message}") if Rails.env.development?
   end
 
   def handle_lock_timeout(error)

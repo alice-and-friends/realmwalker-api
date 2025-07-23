@@ -1,49 +1,25 @@
 # frozen_string_literal: true
 
-class BattleTurn < ApplicationRecord
-  belongs_to :battle
-  belongs_to :actor, polymorphic: true # User or Dungeon
-  belongs_to :target, polymorphic: true # User or Dungeon
-
-  enum status: {
-    waiting_on_actor: 'waiting_on_actor',
-    committed: 'committed',
-    completed: 'completed',
-  }, _prefix: :turn
-
-  validate :must_have_completed_previous_turn, on: :create
-  validates :sequence, :status, presence: true
-
-  before_validation :set_initial_values, on: :create
-  around_update :lock_battle_and_sync_timestamp
-  around_create :lock_battle_and_sync_timestamp
+class BattleTurn < Action
+  attribute :sequence, :integer
 
   def description
-    "#{actor.name} used #{action}."
+    "#{actor_id} used #{action_id} (#{hit_type})."
   end
 
-  def must_have_completed_previous_turn
-    return if battle.turns.empty? # Allow the first turn
-    return if battle.turns.last.status == self.class.statuses[:completed]
+  def actor
+    return unless actor_type && actor_id
 
-    errors.add(:base, 'Cannot create new turn until the previous turn is completed') # This text is tested
+    actor_type.constantize.find_by(id: actor_id)
   end
 
-  private
-
-  def set_initial_values
-    self.status ||= self.class.statuses[:waiting_on_actor]
-    self.sequence ||= 1
+  def to_h
+    super.merge(sequence: sequence)
   end
 
-  def lock_battle_and_sync_timestamp
-    Battle.transaction do
-      battle.lock!
-
-      yield
-
-      # Re-read self.updated_at inside the transaction
-      battle.touch(time: updated_at)
-    end
+  def resolve_polymorphic_entity(id)
+    # Try User first
+    User.find_by(id: id) || Dungeon.find_by(id: id)
   end
 end
+

@@ -21,6 +21,6 @@ class BattleTurnSerializer < ActiveModel::Serializer
   end
 
   def available_actions
-    PlayerActionHelper.for_player(current_user)
+    ActionHelper.for_player(current_user)
   end
 end

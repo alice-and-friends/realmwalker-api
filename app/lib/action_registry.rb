@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module PlayerActionRegistry
+module ActionRegistry
   ACTIONS = [
     {
       id: 'flee',
@@ -12,20 +12,20 @@ module PlayerActionRegistry
       id: 'basic_attack',
       type: 'attack',
       label: 'Basic Attack',
-      damageTypes: ['bludgeoning'],
+      damage_types: ['bludgeoning'],
       scope: :universal,
     },
     {
       id: 'slash',
       type: 'attack',
       label: 'Slash Attack',
-      damageTypes: ['slashing'],
+      damage_types: ['slashing'],
     },
     {
       id: 'use_healing_potion',
       type: 'use_item',
       label: 'Use Healing Potion',
-      itemId: 'healing_potion',
+      item_id: 'healing_potion',
     },
   ].freeze
 
@@ -42,27 +42,37 @@ module PlayerActionRegistry
       raise "Duplicate action id: #{id}" unless seen_ids.add?(id)
 
       raise "Missing or invalid label for action `#{id}`" unless action[:label].is_a?(String)
-      raise "Invalid type for action `#{id}`" unless PlayerActionTypes.valid?(action[:type])
+      raise "Invalid type for action `#{id}`" unless ActionTypes.valid?(action[:type])
 
       next unless action[:type] == 'attack'
 
-      raise "Missing damageTypes for attack `#{id}`" if action[:damageTypes].blank?
+      raise "Missing damage_types for attack `#{id}`" if action[:damage_types].blank?
 
-      action[:damageTypes].each do |type|
+      action[:damage_types].each do |type|
         raise "Invalid damage type `#{type}` in action `#{id}`" unless DamageTypes.valid?(type)
       end
     end
   end
 
   def self.find(action_id)
-    actions.find { |a| a[:id] == action_id.to_s }
+    action = actions.find { |a| a[:id] == action_id.to_s }
+    raise ArgumentError, "[ActionRegistry] Unknown action ID: #{action_id.inspect}" if action.nil?
+
+    action
+  end
+
+  def self.exists?(action_id)
+    true if find(action_id)
+  rescue ArgumentError
+    false
   end
 
   def self.resolve_all(action_ids)
     action_ids.uniq.filter_map do |id|
-      action = find(id)
-      Rails.logger.warn "[PlayerActionRegistry] Unknown action ID: #{id.inspect}" unless action
-      action
+      find(id)
+    rescue ArgumentError => e
+      Rails.logger.warn e.message
+      nil
     end
   end
 

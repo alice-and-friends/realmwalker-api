@@ -36,7 +36,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_not_equal battle_id, response.parsed_body['battleId']
   end
 
-  test 'should show battle with current turn' do
+  test 'should show battle' do
     @battle = Battle.create!(player: @player, opponent: @dungeon)
     get api_v1_battle_url(@battle), headers: generate_headers
     assert_response :success
@@ -52,22 +52,19 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert json.key?('opponent'), 'Expected battle JSON to include opponent'
     assert_equal @dungeon.name, json['opponent']['name']
 
-    # Current turn
-    assert json.key?('currentTurn'), 'Expected battle JSON to include currentTurn'
-    assert_kind_of Integer, json['currentTurn']['sequence']
-    assert_not_nil json['currentTurn']['actor']
-    assert_not_nil json['currentTurn']['target']
-    assert_not_nil json['currentTurn']['status']
+    # State
+    assert json.key?('yourTurn')
+    assert json.key?('nextStep')
 
     # Turn history
-    assert_not_empty json['turns']
+    assert_instance_of Array, json['turns']
   end
 
   test 'returns 423 if lock timeout error is raised' do
     @battle = Battle.create!(player: @player, opponent: @dungeon)
-    original = Battle.instance_method(:current_turn)
+    original = Battle.instance_method(:next_actor)
 
-    Battle.define_method(:current_turn) do |*args, &block|
+    Battle.define_method(:next_actor) do |*args, &block|
       raise ActiveRecord::StatementInvalid, 'PG::LockNotAvailable: lock timeout'
     end
 
@@ -76,6 +73,6 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_response :locked
     assert_includes @response.body, 'locked'
   ensure
-    Battle.define_method(:current_turn, original)
+    Battle.define_method(:next_actor, original)
   end
 end

@@ -2,27 +2,27 @@
 
 require 'test_helper'
 
-class PlayerActionRegistryTest < ActiveSupport::TestCase
+class ActionRegistryTest < ActiveSupport::TestCase
   def valid_action
     {
       id: 'slash',
       type: 'attack',
       label: 'Slash Attack',
-      damageTypes: ['slashing']
+      damageTypes: ['slashing'],
     }
   end
 
   def with_mocked_registry(actions)
-    original = PlayerActionRegistry.method(:actions)
-    PlayerActionRegistry.define_singleton_method(:actions) { actions }
+    original = ActionRegistry.method(:actions)
+    ActionRegistry.define_singleton_method(:actions) { actions }
     yield
   ensure
-    PlayerActionRegistry.define_singleton_method(:actions, original)
+    ActionRegistry.define_singleton_method(:actions, original)
   end
 
   test 'passes with a valid registry' do
     with_mocked_registry([valid_action]) do
-      assert_nothing_raised { PlayerActionRegistry.validate! }
+      assert_nothing_raised { ActionRegistry.validate! }
     end
   end
 
@@ -31,7 +31,7 @@ class PlayerActionRegistryTest < ActiveSupport::TestCase
 
     with_mocked_registry([broken]) do
       assert_raises(RuntimeError) do
-        PlayerActionRegistry.validate!
+        ActionRegistry.validate!
       end
     end
   end
@@ -41,7 +41,7 @@ class PlayerActionRegistryTest < ActiveSupport::TestCase
 
     with_mocked_registry([broken]) do
       assert_raises(RuntimeError) do
-        PlayerActionRegistry.validate!
+        ActionRegistry.validate!
       end
     end
   end
@@ -51,7 +51,7 @@ class PlayerActionRegistryTest < ActiveSupport::TestCase
 
     with_mocked_registry([broken]) do
       assert_raises(RuntimeError) do
-        PlayerActionRegistry.validate!
+        ActionRegistry.validate!
       end
     end
   end
@@ -61,7 +61,7 @@ class PlayerActionRegistryTest < ActiveSupport::TestCase
 
     with_mocked_registry([broken]) do
       assert_raises(RuntimeError) do
-        PlayerActionRegistry.validate!
+        ActionRegistry.validate!
       end
     end
   end
@@ -72,7 +72,7 @@ class PlayerActionRegistryTest < ActiveSupport::TestCase
 
     with_mocked_registry([dup1, dup2]) do
       assert_raises(RuntimeError) do
-        PlayerActionRegistry.validate!
+        ActionRegistry.validate!
       end
     end
   end

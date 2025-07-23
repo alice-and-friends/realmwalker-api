@@ -6,10 +6,10 @@ class BattleSerializer < ActiveModel::Serializer
   attributes :id, :status, :created_at, :updated_at
   attribute :player
   attribute :opponent
-  attribute :current_turn, if: :ongoing?
   attribute :turns
-  attribute :available_actions, if: :player_turn?
+  attribute :available_actions, if: :your_turn
   attribute :next_step
+  attribute :your_turn
 
   def ongoing?
     object.battle_ongoing?
@@ -23,41 +23,29 @@ class BattleSerializer < ActiveModel::Serializer
     battle_participant_json(object.opponent)
   end
 
-  def current_turn
-    return if object.current_turn.blank?
-
-    object.current_turn.with_lock do
-      ActiveModelSerializers::SerializableResource.new(
-        object.current_turn,
-        serializer: BattleTurnSerializer,
-        user: current_user,
-      )
-    end
-  end
-
-  def turns
-    ActiveModelSerializers::SerializableResource.new(
-      object.turns,
-      each_serializer: BattleTurnSerializer,
-      user: current_user,
-    )
-  end
+  # def turns
+  #   ActiveModelSerializers::SerializableResource.new(
+  #     object.turns,
+  #     each_serializer: BattleTurnSerializer,
+  #     user: current_user,
+  #   )
+  # end
 
   def available_actions
-    @available_actions ||= PlayerActionHelper.for_player(current_user)
+    @available_actions ||= ActionHelper.actor(current_user).available_actions
   end
 
   def next_step
     return 'concluded' if object.battle_completed? || object.battle_abandoned?
 
-    if object.current_turn&.actor == current_user
+    if your_turn
       'your_turn'
     else
       'waiting'
     end
   end
 
-  def player_turn?
-    object.current_turn&.actor == current_user
+  def your_turn
+    @your_turn ||= object.next_actor == current_user
   end
 end

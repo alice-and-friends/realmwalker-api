@@ -2,7 +2,9 @@
 
 class Api::V1::BattlesController < Api::V1::ApiController
   before_action :find_opponent, only: [:create]
-  before_action :find_battle, only: [:show]
+  before_action :find_battle, only: [:show, :submit_action]
+  before_action :authorize_actor, only: [:submit_action]
+  before_action :find_action, only: [:submit_action]
 
   def show
     @battle.locked_transaction do
@@ -34,7 +36,24 @@ class Api::V1::BattlesController < Api::V1::ApiController
     render json: { battle_id: @battle&.id }, status: http_status
   end
 
+  def submit_action
+    @battle.locked_transaction do
+
+      intended_action = Action.new(action_params.merge(actor: @current_user))
+      applied_action = @battle.handle_new_action!(action)
+
+      render json: {
+        battle: @battle.reload,
+        action: action
+      }, user: @current_user
+    end
+  end
+
   private
+
+  def action_params
+    params.require(:player_action).permit(:id, :target_id, :inventory_item_id)
+  end
 
   def battle_params
     params.require(:battle).permit(:opponent_id, :opponent_type)
@@ -57,5 +76,16 @@ class Api::V1::BattlesController < Api::V1::ApiController
     end
   rescue ActiveRecord::RecordNotFound
     render json: { error: 'Opponent not found' }, status: :not_found
+  end
+
+  def authorize_actor
+    render json: { error: 'Not your turn' }, status: :forbidden unless @battle.next_actor == @current_user
+  end
+
+  def find_action
+    action_id = action_params[:id]
+    @action = ActionRegistry.find(action_id)
+  rescue ArgumentError
+    render json: { error: "Invalid action ID: #{action_id}" }, status: :unprocessable_entity
   end
 end

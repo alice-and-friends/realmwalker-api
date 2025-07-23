@@ -23,10 +23,12 @@ class CreateRealmLocations < ActiveRecord::Migration[7.0]
       t.references  :portrait, foreign_key: true
 
       # Dungeon
+      t.references  :monster
       t.string      :status, index: true
       t.integer     :level
-      t.references  :monster
-      t.integer     :hp
+      t.integer     :hp,                    null: true
+      t.integer     :max_hp,                null: true
+      t.text        :conditions,            array: true, default: []
       t.datetime    :defeated_at
       t.string      :expiry_job_id
       t.datetime    :expires_at

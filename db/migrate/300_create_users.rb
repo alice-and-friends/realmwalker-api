@@ -16,6 +16,9 @@ class CreateUsers < ActiveRecord::Migration[7.0]
       t.references :portrait, foreign_key: true, null: true
       t.integer    :xp,                    default: 0
       t.integer    :level,                 default: 1
+      t.integer    :hp,                    null: false
+      t.integer    :max_hp,                null: false
+      t.text       :conditions,            array: true, default: []
       t.text       :ability_score_improvements, array: true, default: []
       t.text       :achievements,          array: true, default: []
       t.text       :discovered_runestones, array: true, default: []

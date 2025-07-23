@@ -83,6 +83,7 @@ gem 'timezone'
 
 # Natural language processing
 gem 'language_filter'
+gem 'indefinite_article'
 
 # Logging
 gem 'stackprof'

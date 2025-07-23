@@ -74,8 +74,8 @@ class Item < ApplicationRecord
 
   def bonuses
     bonuses = []
-    bonuses << "+#{attack_bonus} attack" if attack_bonus&.positive?
-    bonuses << "+#{defense_bonus} defense" if defense_bonus&.positive?
+    # bonuses << "+#{attack_bonus} attack" if attack_bonus&.positive?
+    # bonuses << "+#{defense_bonus} defense" if defense_bonus&.positive?
     bonuses << "+#{classification_attack_bonus} attack against #{classification_bonus.pluralize}" if classification_attack_bonus&.positive?
     bonuses << "+#{classification_defense_bonus} defense against #{classification_bonus.pluralize}" if classification_defense_bonus&.positive?
     bonuses << "+#{(100 * xp_bonus).to_i}% xp" if xp_bonus&.positive?
@@ -102,7 +102,7 @@ class Item < ApplicationRecord
 
     return unless weapon?
 
-    errors.add(:attack_bonus, 'Must be present on weapon') if weapon_ability.nil?
+    errors.add(:attack, 'Must be positive on weapon') unless attack.positive?
     errors.add(:weapon_ability, 'Must be present on weapon') if weapon_ability.nil?
   end
 

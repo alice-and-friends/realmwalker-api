@@ -7,8 +7,9 @@ class RealmLocation < ApplicationRecord
 
   belongs_to :real_world_location
   has_one :inventory, dependent: :destroy
-  has_many :battles, dependent: :nullify # When a RealmLocation (Dungeon) is deleted, the battle is kept.
-  has_many :users, through: :battles
+
+  # When a RealmLocation (Dungeon) is deleted, we keep the battle records so that we can show them in player logs etc.
+  has_many :battles, as: :opponent, dependent: :nullify
 
   validates :real_world_location_id, uniqueness: true
   validates :region, presence: true, region: true

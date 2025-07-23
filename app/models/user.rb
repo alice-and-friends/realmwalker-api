@@ -8,11 +8,12 @@ class User < ApplicationRecord
   BASE_DEFENSE = 10
   ACHIEVEMENTS = %w[].freeze
 
+  LEVEL_XP_INCREMENT = 100
   has_one :inventory, dependent: :destroy
   has_many :inventory_items, through: :inventory
   has_one :base, inverse_of: :owner, foreign_key: 'owner_id', dependent: :destroy
-  has_many :battles, foreign_key: :player_id, inverse_of: :player, dependent: :destroy
-  has_many :battle_turns, through: :battles
+  # TODO: Potential issue: User.battle currently only returns battles where the user was the "player", not where the user was the "opponent"
+  # has_many :battles, foreign_key: :player_id, inverse_of: :actor, dependent: :destroy
   # has_many :battle_locations, through: :battles, source: :realm_location
   has_many :writings, foreign_key: :author_id, inverse_of: :author, dependent: :nullify
   has_many :dungeon_searches, dependent: :delete_all
@@ -24,6 +25,8 @@ class User < ApplicationRecord
 
   validates :auth0_user_id, presence: true, uniqueness: true
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
+  validates :level, :max_hp, presence: true, numericality: { greater_than: 0 }
+  validates :hp, presence: true, numericality: { greater_than: 0, less_than_or_equal_to: :max_hp }
   validate :must_have_valid_auth0_user_data
   validate :must_be_valid_achievements
   validate :must_have_valid_access_token
@@ -31,7 +34,8 @@ class User < ApplicationRecord
 
   # Create inventory and grant starting equipment to new players
   after_initialize :set_default_preferences
-  before_validation :sanitize_username
+  after_initialize :set_default_character_stats
+  before_validation :sanitize_username, if: :will_save_change_to_display_name?
   after_create { self.inventory = Inventory.create!(user: self) }
   after_create :give_starting_equipment
   before_destroy { RealmLocation.where(owner_id: id).destroy_all }
@@ -40,7 +44,7 @@ class User < ApplicationRecord
   alias_attribute :asis, :ability_score_improvements # Terminal shortcut only, do not reference in code
 
   def self.total_xp_needed_for_level(level)
-    ((10 * (level - 1))**2) + ((level - 1) * 100)
+    ((10 * (level - 1))**2) + ((level - 1) * LEVEL_XP_INCREMENT)
   end
 
   def self.find_by_access_token(access_token)
@@ -52,7 +56,11 @@ class User < ApplicationRecord
     user.access_token_expires_at > Time.current ? user : nil
   end
 
-  alias_attribute :name, :display_name
+  # alias_attribute :name, :display_name
+
+  def battles
+    raise 'Relation not implemented due to complexity - Prefer querying on Battle class instead.'
+  end
 
   def name
     display_name || auth0_user_data.given_name || 'User'
@@ -67,17 +75,17 @@ class User < ApplicationRecord
   end
 
   def equipped_items
-    @equipped_items ||= inventory_items.includes(:item).where(is_equipped: true).load
+    @equipped_items ||= inventory_items.joins(:item).where(is_equipped: true).load
   end
 
   def consumable_items
-    @consumable_items ||= inventory_items.includes(:item).where(items: { consumable: true }).load
+    @consumable_items ||= inventory_items.joins(:item).where(items: { consumable: true }).load
   end
 
   def gain_item(item)
     Rails.logger.warn '⚠️ User.gain_item is deprecated! Use InventoryTransaction instead.'
 
-    inventory_items.create!(item: item)
+    inventory.inventory_items.create!(item: item)
   end
 
   def lose_item(item)
@@ -94,10 +102,15 @@ class User < ApplicationRecord
   # @return [InventoryItem[]] Which items need to be unequipped, or if force=true which items were unequipped by this function
   def equip_item(inventory_item, force = false)
     max_items_of_type = inventory_item.item.type == 'ring' ? 2 : 1
+
+    # Sometimes, equipping one item will require that the player de-equips another. This is done automatically if (force=true)
     items_to_unequip = []
 
-    # NB: You probably don't change the order of these checks
+    # Find if any items of the same type are currently equipped
     equipped_items_of_this_type = equipped_items.where('items.type': inventory_item.item.type)
+
+    # Special logic for equipping two-handed weapons and shields
+    # NB: You probably don't change the order of these checks
     if inventory_item.item.two_handed == true
       items_to_unequip += equipped_items.where('type IN (?)', ['weapon', 'shield'])
     elsif equipped_items_of_this_type.count >= max_items_of_type
@@ -146,19 +159,25 @@ class User < ApplicationRecord
     equipped_items.find_by(items: { name: item_name }).present?
   end
 
-  def attack_bonus(classification = nil)
-    modifier = equipped_items.sum('items.attack_bonus')
+  def attack(classification = nil)
+    modifier = equipped_items.sum('items.attack')
+
+    # TODO: Remove?
     if classification
       modifier += equipped_items.where(items: { classification_bonus: classification }).sum('items.classification_attack_bonus')
     end
+
     modifier
   end
 
-  def defense_bonus(classification = nil)
-    modifier = equipped_items.sum('items.defense_bonus')
+  def defense(classification = nil)
+    modifier = equipped_items.sum('items.defense')
+
+    # TODO: Remove?
     if classification
       modifier += equipped_items.where(items: { classification_bonus: classification }).sum('items.classification_defense_bonus')
     end
+
     modifier
   end
 
@@ -166,7 +185,7 @@ class User < ApplicationRecord
     # Check if current level is accurate
     current_level_xp_req = User.total_xp_needed_for_level(level)
     next_level_xp_req = User.total_xp_needed_for_level(level + 1)
-    return if (xp >= current_level_xp_req) && (xp < next_level_xp_req)
+    return if (xp >= current_level_xp_req) && (xp < next_level_xp_req) # No level change
 
     # Calculate new level
     n = 1
@@ -250,6 +269,48 @@ class User < ApplicationRecord
     )
   end
 
+  def relentless_endurance?
+    false
+  end
+
+  # TODO: DRY it for dungeons
+  def handle_hp_change(delta, dungeon = nil)
+    event = {
+      target: id,
+      target_died: false,
+      hp_change: {
+        before: hp,
+        prescribed_change: delta,
+        reached_zero: nil,
+        overkill: nil,
+        overheal: nil,
+        final: nil,
+      },
+      inventory_changes: nil,
+      xp_level_changes: nil,
+    }
+
+    self.hp += delta
+
+    if hp.positive?
+      if hp > max_hp
+        event[:hp_change][:overheal] = hp - max_hp
+        self.hp = max_hp
+      end
+      event[:hp_change][:final] = hp
+      return event
+    end
+
+    event[:hp_change][:reached_zero] = true
+    event[:hp_change][:overkill] = hp.abs
+    event[:target_died] = true
+
+    event[:xp_level_changes], event[:inventory_changes], final_hp = handle_death(dungeon)
+    event[:hp_change][:final] = final_hp
+
+    event
+  end
+
   def handle_death(dungeon = nil)
     inventory_changes = {
       inventory_lost: false,
@@ -257,6 +318,8 @@ class User < ApplicationRecord
       amulet_of_loss_consumed: false,
       amulet_of_life_consumed: false,
     }
+
+    self.hp = max_hp # To avoid validation errors while calculating death penalty
 
     if amulet_of_life.present?
       xp_level_change = gains_or_loses_xp(0)
@@ -271,26 +334,31 @@ class User < ApplicationRecord
       else
         if dungeon
           # Move inventory contents to the dungeon's inventory
+          # TODO: Should use InventoryTransaction
           inventory_items.where(is_equipped: false).update(inventory: dungeon.inventory)
         else
           inventory_items.where(is_equipped: false).destroy_all
         end
         inventory_changes[:inventory_lost] = true
 
-        # 10% chance of equipment loss
+        # 10% chance of losing an equipped item
+        # TODO: Should use InventoryTransaction
         if equipped_items.empty? == false && rand(1..10) == 1
           if dungeon
             # Move a random equipment piece to the dungeon's inventory
             equipped_items.sample.update(inventory: dungeon.inventory, is_equipped: false)
           else
-            equipped_items.sample.destroy! # TODO: Should use InventoryTransaction
+            # Or destroy it
+            equipped_items.sample.destroy!
           end
           inventory_changes[:equipment_lost] = true
         end
       end
     end
 
-    [xp_level_change, inventory_changes]
+    self.hp = max_hp # According to new level etc
+
+    [xp_level_change, inventory_changes, hp]
   end
 
   def give_starting_equipment
@@ -419,13 +487,15 @@ class User < ApplicationRecord
 
   def abandon_ongoing_battles!
     Battle.transaction do
-      Battle.where(id: battles.ongoing.select(:id)).update_all(status: Battle.statuses[:abandoned])
+      # Battle.where(id: battles.ongoing.select(:id)).update_all(status: Battle.statuses[:abandoned])
+      Battle.ongoing.where(player_id: id).update_all(status: Battle.statuses[:abandoned])
     end
   end
 
   def abandon_stale_battles!
     Battle.transaction do
-      Battle.where(id: battles.stale.select(:id)).update_all(status: Battle.statuses[:abandoned])
+      # Battle.where(id: battles.stale.select(:id)).update_all(status: Battle.statuses[:abandoned])
+      Battle.stale.where(player_id: id).update_all(status: Battle.statuses[:abandoned])
     end
   end
 
@@ -453,8 +523,14 @@ class User < ApplicationRecord
     self.preferences['developer'] ||= Rails.env.development? if self.preferences['developer'].nil?
   end
 
+  def set_default_character_stats
+    self.hp = self.max_hp = 100 if hp.nil? # TODO: Review
+  end
+
   def sanitize_username
-    self.name = NaturalLanguageHelper.sanitize(name)
+    return if display_name.nil?
+
+    self.display_name = NaturalLanguageHelper.sanitize(display_name)
   end
 
   def must_be_valid_achievements

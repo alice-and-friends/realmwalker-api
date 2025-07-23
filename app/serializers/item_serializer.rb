@@ -2,6 +2,8 @@
 
 class ItemSerializer < ActiveModel::Serializer
   attributes :id, :type, :name, :icon, :rarity, :bonuses, :equipable, :two_handed, :drop_max_amount
+  attribute :attack, if: :compendium?
+  attribute :defense, if: :compendium?
   attribute :dropped_by, if: :compendium?
   attribute :value, if: :compendium?
 
