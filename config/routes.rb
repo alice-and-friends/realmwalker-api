@@ -34,6 +34,9 @@ Rails.application.routes.draw do
       resource :daily_rewards, only: [:show] do
         post 'claim', on: :collection
       end
+      resources :actions, only: [:index] do
+        post 'submit_action', on: :collection
+      end
 
       # World info
       get 'home', to: 'home#home', as: :home
@@ -63,7 +66,7 @@ Rails.application.routes.draw do
 
       # Battle
       resources :battles, only: [:create, :show] do
-        post :submit_action, on: :member
+        # post :submit_action, on: :member
       end
 
       # Other
