@@ -50,7 +50,7 @@ class Api::V1::UsersControllerTest < ActionDispatch::IntegrationTest
 
     patch '/api/v1/users/me', headers: generate_headers, params: {
       user: {
-        name: new_name,
+        display_name: new_name,
       },
     }
     assert_response :ok

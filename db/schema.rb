@@ -16,16 +16,51 @@ ActiveRecord::Schema[7.0].define(version: 700) do
   enable_extension "plpgsql"
   enable_extension "postgis"
 
-  create_table "battles", force: :cascade do |t|
-    t.uuid "realm_location_id"
-    t.string "realm_location_type", null: false
-    t.bigint "monster_id"
-    t.uuid "user_id", null: false
+  create_table "action_types", force: :cascade do |t|
+    t.string "key", null: false
+    t.string "name", null: false
+    t.text "description"
+    t.jsonb "effects", default: []
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["monster_id"], name: "index_battles_on_monster_id"
-    t.index ["realm_location_id"], name: "index_battles_on_realm_location_id"
-    t.index ["user_id"], name: "index_battles_on_user_id"
+    t.index ["key"], name: "index_action_types_on_key", unique: true
+  end
+
+  create_table "actions", force: :cascade do |t|
+    t.string "actor_type", null: false
+    t.bigint "actor_id", null: false
+    t.string "target_type"
+    t.bigint "target_id"
+    t.bigint "action_type_id", null: false
+    t.bigint "battle_id"
+    t.integer "sequence"
+    t.jsonb "input_data", default: {}
+    t.jsonb "result_data", default: {}
+    t.datetime "executed_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["action_type_id"], name: "index_actions_on_action_type_id"
+    t.index ["actor_type", "actor_id"], name: "index_actions_on_actor"
+    t.index ["battle_id"], name: "index_actions_on_battle_id"
+    t.index ["target_type", "target_id"], name: "index_actions_on_target"
+  end
+
+  create_table "battles", force: :cascade do |t|
+    t.uuid "player_id", null: false
+    t.string "opponent_type", null: false
+    t.uuid "opponent_id", null: false
+    t.string "winner_type"
+    t.uuid "winner_id"
+    t.string "status", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["opponent_type", "opponent_id"], name: "index_battles_on_opponent"
+    t.index ["player_id", "opponent_id", "status"], name: "index_battles_on_player_id_and_opponent_id_and_status"
+    t.index ["player_id"], name: "index_battles_on_player_id"
+    t.index ["status", "updated_at"], name: "index_battles_on_status_and_updated_at"
+    t.index ["status"], name: "index_battles_on_status"
+    t.index ["winner_id", "opponent_id", "status"], name: "index_battles_on_winner_id_and_opponent_id_and_status"
+    t.index ["winner_type", "winner_id"], name: "index_battles_on_winner"
   end
 
   create_table "dungeon_searches", force: :cascade do |t|
@@ -93,13 +128,14 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.integer "drop_max_amount", default: 1, null: false
     t.string "weapon_ability"
     t.boolean "two_handed", default: false, null: false
-    t.integer "attack_bonus", limit: 2, default: 0
-    t.integer "defense_bonus", limit: 2, default: 0
+    t.integer "attack", limit: 2, default: 0
+    t.integer "defense", limit: 2, default: 0
     t.string "classification_bonus"
     t.integer "classification_attack_bonus", limit: 2, default: 0
     t.integer "classification_defense_bonus", limit: 2, default: 0
     t.float "xp_bonus", default: 0.0
     t.float "loot_bonus", default: 0.0
+    t.boolean "consumable", default: false, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["name"], name: "index_items_on_name", unique: true
@@ -180,10 +216,12 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.string "gender", limit: 1
     t.string "role"
     t.bigint "portrait_id"
+    t.bigint "monster_id"
     t.string "status"
     t.integer "level"
-    t.bigint "monster_id"
     t.integer "hp"
+    t.integer "max_hp"
+    t.text "conditions", default: [], array: true
     t.datetime "defeated_at"
     t.string "expiry_job_id"
     t.datetime "expires_at"
@@ -239,6 +277,9 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.bigint "portrait_id"
     t.integer "xp", default: 0
     t.integer "level", default: 1
+    t.integer "hp", null: false
+    t.integer "max_hp", null: false
+    t.text "conditions", default: [], array: true
     t.text "ability_score_improvements", default: [], array: true
     t.text "achievements", default: [], array: true
     t.text "discovered_runestones", default: [], array: true
@@ -262,9 +303,7 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.index ["author_id"], name: "index_writings_on_author_id"
   end
 
-  add_foreign_key "battles", "monsters"
-  add_foreign_key "battles", "realm_locations"
-  add_foreign_key "battles", "users"
+  add_foreign_key "battles", "users", column: "player_id"
   add_foreign_key "dungeon_searches", "realm_locations"
   add_foreign_key "dungeon_searches", "users"
   add_foreign_key "inventory_items", "inventories"

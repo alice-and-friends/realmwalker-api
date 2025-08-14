@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class Dungeon < RealmLocation
+  include Hitpoints
   include LocationStatus
 
   ACTIVE_DURATION = 2.days # How long dungeons stay active
@@ -13,9 +14,8 @@ class Dungeon < RealmLocation
   has_many :spooked_npcs, class_name: 'Npc', through: :spooks
   has_many :dungeon_searches, dependent: :delete_all
   has_many :searching_users, through: :dungeon_searches, source: :user
-  alias_attribute :defeated_by, :users
 
-  validates :level, :hp, presence: true
+  validates :level, presence: true, numericality: { greater_than: 0 }
   validates :status, presence: true, inclusion: [
     statuses[:active],
     statuses[:defeated],
@@ -43,6 +43,7 @@ class Dungeon < RealmLocation
 
   # This function sets targets for how many active dungeons there should be (in each region)
   # TODO: Consider raising the minimum slightly during night, to support undead spawn?
+  # TODO: Consider moving to separate class DungeonSpawner
   def self.min_active_dungeons(region = '')
     return 10 if Rails.env.test?
 
@@ -65,6 +66,10 @@ class Dungeon < RealmLocation
   # NPCs that are near an active dungeon may become "spooked"
   def spook_distance
     boss? ? 1100 : 225 # meters
+  end
+
+  def name
+    attributes['name'] || monster.name
   end
 
   delegate :desc, to: :monster
@@ -92,12 +97,23 @@ class Dungeon < RealmLocation
     helper.battle
   end
 
-  def defeated_by!(user)
+  def defeated_by
+    return [] unless defeated?
+
+    user_ids = Battle
+               .battle_completed
+               .where(opponent_id: id) # This dungeon is the opponent
+               .pluck(:winner_id).uniq
+    User.where(id: user_ids)
+  end
+
+  def defeated!
+    return if defeated? && defeated_at
+
     Dungeon.transaction do
       cancel_expiration!
-      Battle.create!(realm_location: self, monster: monster, user: user)
       self.status = Dungeon.statuses[:defeated]
-      self.defeated_at = Time.current if defeated_at.nil? # defeated_at should always be the FIRST time a dungeon was defeated
+      self.defeated_at ||= Time.current # defeated_at should always be the FIRST time a dungeon was defeated
       save!
       remove_spooks!
     end
@@ -132,10 +148,6 @@ class Dungeon < RealmLocation
 
     Sidekiq::ScheduledSet.new.find_job(expiry_job_id)&.delete
     update!(expiry_job_id: nil, expires_at: nil)
-  end
-
-  def defeated!
-    raise('Use defeated_by! instead')
   end
 
   def expired!
@@ -210,7 +222,7 @@ class Dungeon < RealmLocation
       self.monster = monster
       self.level = monster.level
       self.name = monster.name
-      self.hp = monster.hp
+      self.hp = self.max_hp = monster.hp
       self
     end
 

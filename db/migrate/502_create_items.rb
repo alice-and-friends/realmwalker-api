@@ -16,13 +16,14 @@ class CreateItems < ActiveRecord::Migration[7.0]
       # Equipment
       t.string :weapon_ability
       t.boolean :two_handed,                    null: false, default: false
-      t.integer :attack_bonus,                  default: 0, limit: 1
-      t.integer :defense_bonus,                 default: 0, limit: 1
+      t.integer :attack,                        default: 0, limit: 2
+      t.integer :defense,                       default: 0, limit: 2
       t.string :classification_bonus
       t.integer :classification_attack_bonus,   default: 0, limit: 1
       t.integer :classification_defense_bonus,  default: 0, limit: 1
       t.float :xp_bonus,                        default: 0.0
       t.float :loot_bonus,                      default: 0.0
+      t.boolean :consumable,                    null: false, default: false
 
       t.timestamps
     end

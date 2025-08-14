@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 class User < ApplicationRecord
+  include Hitpoints
   include AbilityScores
 
+  LEVEL_XP_INCREMENT = 100
   MAX_XP = 1_000_000
   BASE_ATTACK = 10
   BASE_DEFENSE = 10
@@ -10,8 +12,6 @@ class User < ApplicationRecord
 
   has_one :inventory, dependent: :destroy
   has_one :base, inverse_of: :owner, foreign_key: 'owner_id', dependent: :destroy
-  has_many :battles, dependent: :destroy
-  has_many :battle_locations, through: :battles, source: :realm_location
   has_many :writings, foreign_key: :author_id, inverse_of: :author, dependent: :nullify
   has_many :dungeon_searches, dependent: :delete_all
   has_many :searched_dungeons, through: :dungeon_searches, source: :dungeon
@@ -22,6 +22,7 @@ class User < ApplicationRecord
 
   validates :auth0_user_id, presence: true, uniqueness: true
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
+  validates :level, presence: true, numericality: { greater_than: 0 }
   validate :must_have_valid_auth0_user_data
   validate :must_be_valid_achievements
   validate :must_have_valid_access_token
@@ -29,7 +30,8 @@ class User < ApplicationRecord
 
   # Create inventory and grant starting equipment to new players
   after_initialize :set_default_preferences
-  before_validation :sanitize_username
+  after_initialize :set_default_character_stats
+  before_validation :sanitize_username, if: :will_save_change_to_display_name?
   after_create { self.inventory = Inventory.create!(user: self) }
   after_create :give_starting_equipment
   before_destroy { RealmLocation.where(owner_id: id).destroy_all }
@@ -39,7 +41,7 @@ class User < ApplicationRecord
   alias_attribute :asis, :ability_score_improvements # Terminal shortcut only, do not reference in code
 
   def self.total_xp_needed_for_level(level)
-    ((10 * (level - 1))**2) + ((level - 1) * 100)
+    ((10 * (level - 1))**2) + ((level - 1) * LEVEL_XP_INCREMENT)
   end
 
   def self.find_by_access_token(access_token)
@@ -51,7 +53,9 @@ class User < ApplicationRecord
     user.access_token_expires_at > Time.current ? user : nil
   end
 
-  alias_attribute :name, :display_name
+  def battles
+    raise 'Relation not implemented due to complexity - Prefer querying on Battle class instead.'
+  end
 
   def name
     display_name || auth0_user_data.given_name || 'User'
@@ -66,13 +70,17 @@ class User < ApplicationRecord
   end
 
   def equipped_items
-    inventory_items.joins(:item).where(is_equipped: true)
+    @equipped_items ||= inventory_items.joins(:item).where(is_equipped: true).load
+  end
+
+  def consumable_items
+    @consumable_items ||= inventory_items.joins(:item).where(items: { consumable: true }).load
   end
 
   def gain_item(item)
     Rails.logger.warn '⚠️ User.gain_item is deprecated! Use InventoryTransaction instead.'
 
-    inventory_items.create!(item: item)
+    inventory.inventory_items.create!(item: item)
   end
 
   def lose_item(item)
@@ -89,10 +97,15 @@ class User < ApplicationRecord
   # @return [InventoryItem[]] Which items need to be unequipped, or if force=true which items were unequipped by this function
   def equip_item(inventory_item, force = false)
     max_items_of_type = inventory_item.item.type == 'ring' ? 2 : 1
+
+    # Sometimes, equipping one item will require that the player de-equips another. This is done automatically if (force=true)
     items_to_unequip = []
 
-    # NB: You probably don't change the order of these checks
+    # Find if any items of the same type are currently equipped
     equipped_items_of_this_type = equipped_items.where('items.type': inventory_item.item.type)
+
+    # Special logic for equipping two-handed weapons and shields
+    # NB: You probably shouldn't change the order of these checks
     if inventory_item.item.two_handed == true
       items_to_unequip += equipped_items.where('type IN (?)', ['weapon', 'shield'])
     elsif equipped_items_of_this_type.count >= max_items_of_type
@@ -141,16 +154,16 @@ class User < ApplicationRecord
     equipped_items.find_by(items: { name: item_name }).present?
   end
 
-  def attack_bonus(classification = nil)
-    modifier = equipped_items.sum('items.attack_bonus')
+  def attack(classification = nil)
+    modifier = equipped_items.sum('items.attack')
     if classification
       modifier += equipped_items.where(items: { classification_bonus: classification }).sum('items.classification_attack_bonus')
     end
     modifier
   end
 
-  def defense_bonus(classification = nil)
-    modifier = equipped_items.sum('items.defense_bonus')
+  def defense(classification = nil)
+    modifier = equipped_items.sum('items.defense')
     if classification
       modifier += equipped_items.where(items: { classification_bonus: classification }).sum('items.classification_defense_bonus')
     end
@@ -436,8 +449,14 @@ class User < ApplicationRecord
     self.preferences['developer'] ||= Rails.env.development? if self.preferences['developer'].nil?
   end
 
+  def set_default_character_stats
+    self.hp = self.max_hp = 100 if hp.nil? # TODO: Review
+  end
+
   def sanitize_username
-    self.name = NaturalLanguageHelper.sanitize(name)
+    return if display_name.nil?
+
+    self.display_name = NaturalLanguageHelper.sanitize(display_name)
   end
 
   def must_be_valid_achievements

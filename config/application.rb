@@ -32,6 +32,10 @@ module RealmwalkerApi
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
 
+    # Raise error when trying to write to readonly attr. (Requires upgrade to Rails 7.1)
+    # https://apidock.com/rails/ActiveRecord/ReadonlyAttributes/ClassMethods/attr_readonly
+    # config.active_record.raise_on_assign_to_attr_readonly = true
+
     # Configure Sidekiq as the queue adapter for Active Job
     config.active_job.queue_adapter = :sidekiq
 

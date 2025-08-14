@@ -58,7 +58,7 @@ class ActiveSupport::TestCase
   def diversify_dungeons
     3.times do
       dungeon = Dungeon.active.first!
-      dungeon.defeated_by! users(:jane_doe)
+      dungeon.defeated!
     end
     Dungeon.active.first!.schedule_expiration!
     Dungeon.defeated.first!.schedule_expiration!

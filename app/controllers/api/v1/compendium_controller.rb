@@ -9,7 +9,7 @@ class Api::V1::CompendiumController < ApplicationController
   end
 
   def items
-    @items = Item.all
+    @items = Item.where(item_params)
     render json: @items, each_serializer: ItemSerializer, compendium: true
   end
 
@@ -19,6 +19,10 @@ class Api::V1::CompendiumController < ApplicationController
   end
 
   private
+
+  def item_params
+    params.permit(:type)
+  end
 
   def env_guard
     render status: :method_not_allowed if Rails.env.production?

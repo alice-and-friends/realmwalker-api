@@ -37,17 +37,17 @@ class SeedHelper
   end
 
   def init
-    unless ENV['globals'] || ENV['geographies'] || ENV['items']
+    unless ENV['globals'] || ENV['geographies'] || ENV['items_only']
       puts "INFO: db:seed requires at least one parameter to run. Available parameters are:
   globals=yes # Seeds non-geographical data such as monsters, items, etc
   geographies=Sweden,Norway # Instructs which geographies to seed locations for
-  items=yes # Re-seeds items and trade offers from file. Ignores other parameters."
+  items_only=yes # Re-seeds items and trade offers from file. Ignores other parameters."
       exit
     end
 
     puts 'Seeding the database... This might take a while.'
     execution_time = Benchmark.measure do
-      if ENV['items']
+      if ENV['items_only']
         seed(:items)
         seed(:trade_offers)
         break
@@ -55,6 +55,7 @@ class SeedHelper
       if ENV['globals']
         seed(:monsters)
         seed(:items)
+        seed(:action_types)
         seed(:trade_offers)
         seed(:portraits)
         seed(:events)
@@ -174,8 +175,8 @@ class SeedHelper
       # Equipable
       item.weapon_ability = row['weapon_ability']
       item.two_handed = row['two_handed']
-      item.attack_bonus = row['attack']
-      item.defense_bonus = row['defense']
+      item.attack = row['attack']
+      item.defense = row['defense']
       item.classification_bonus = row['classification_bonus']
       item.classification_attack_bonus = row['classification_attack_bonus']
       item.classification_defense_bonus = row['classification_defense_bonus']
@@ -191,6 +192,64 @@ class SeedHelper
       items << item
     end
     import(Item, items, bulk: false)
+  end
+
+  def action_types
+    action_types = []
+    action_types << ActionType.new(
+      key: 'drink_health_potion',
+      name: 'Drink Health Potion',
+      description: 'Restores a moderate amount of health to the target.',
+      effects: [
+        { 'type' => 'consume_item', 'item_id' => 'health_potion' },
+        { 'type' => 'heal', 'target' => 'target' },
+      ],
+    )
+    # action_types << ActionType.new(
+    #   key: 'drink_greater_health_potion',
+    #   name: 'Drink Greater Health Potion',
+    #   description: 'Restores a large amount of health to the target.',
+    #   effects: [
+    #     { 'type' => 'consume_item', 'item_id' => 'greater_health_potion' },
+    #     { 'type' => 'heal', 'target' => 'target' },
+    #   ],
+    # )
+    action_types << ActionType.new(
+      key: 'basic_attack',
+      name: 'Basic Attack',
+      description: 'A standard melee attack against a single target.',
+      effects: [
+        { 'type' => 'damage', 'damage_type' => 'bludgeoning', 'target' => 'target' },
+      ],
+    )
+    # action_types << ActionType.new(
+    #   key: 'vampiric_bite',
+    #   name: 'Vampiric Bite',
+    #   description: 'Bites the target, causing damage and bleeding, and heals the actor.',
+    #   effects: [
+    #     { 'type' => 'damage', 'target' => 'target' },
+    #     { 'type' => 'heal', 'target' => 'actor' },
+    #     { 'type' => 'add_condition', 'target' => 'target', 'condition' => 'bleeding' },
+    #   ],
+    # )
+    # action_types << ActionType.new(
+    #   key: 'cure_poison',
+    #   name: 'Cure Poison',
+    #   description: 'Removes poison from the target.',
+    #   effects: [
+    #     { 'type' => 'consume_item', 'item_id' => 'antidote' },
+    #     { 'type' => 'remove_condition', 'target' => 'target', 'condition' => 'poisoned' },
+    #   ],
+    # )
+    action_types << ActionType.new(
+      key: 'flee',
+      name: 'Flee',
+      description: 'Attempts to flee from combat.',
+      effects: [
+        { 'type' => 'flee_battle' },
+      ],
+    )
+    import(ActionType, action_types, bulk: false)
   end
 
   def trade_offers
@@ -298,7 +357,7 @@ class SeedHelper
           end
 
           test = Portrait.where(':species = ANY(species) AND :gender = ANY(genders) and :group = ANY(groups)',
-                                  species: species, gender: gender, group: group)
+                                  species: species, gender: gender, group: group,)
           # puts "👤 #{test.count} portrait options for #{species} #{gender} #{group}" if ENV['verbose']
           puts "⚠️  Warning: No portrait match for #{species} #{gender} #{group}" if test.empty?
         end
