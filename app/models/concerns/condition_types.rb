@@ -70,8 +70,8 @@ module ConditionTypes
       tick_interval_seconds: 60,
       duration_seconds: nil, # Permanent
       effects: {
-        # Pending Alice: should regeneration bring someone back from 0 HP? Kept as before (revives) for now.
-        on_tick: [{ type: 'heal', on: 'self', amount: 1, revives: true }],
+        # Doesn't revive someone at 0 HP (Alice, 2026-12-13)
+        on_tick: [{ type: 'heal', on: 'self', amount: 1 }],
       },
     },
     'sundered' => {

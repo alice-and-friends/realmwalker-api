@@ -66,7 +66,7 @@ The unused `conditions` `text[]` columns on `users` and `realm_locations` would 
 
 1. Lock the subject row.
 2. Find its instances with `next_tick_at <= now`. If there are none, stop. This is the common, cheap case.
-3. Apply due ticks **in time order across all instances**, so Alice's and Bob's poison interleave correctly with regeneration. Clamp HP between 0 and `max_hp`. Write a `condition_ticks` row for each tick that changed something. Regeneration ticks at full HP aren't logged, so the log isn't spammed.
+3. Apply due ticks **in time order across all instances**, so Alice's and Bob's poison interleave correctly with regeneration. Clamp HP between 0 and `max_hp`. Write a `condition_ticks` row for each tick that changed something. Regeneration ticks at full HP aren't logged, so the log isn't spammed. Regeneration doesn't revive: at 0 HP its ticks do nothing and aren't logged (Alice, 2026-12-13).
 4. Advance `last_ticked_at` and `next_tick_at`. Delete or close instances past `expires_at`.
 5. If HP reaches 0, apply the death rule. That rule is still a decision for Alice.
 

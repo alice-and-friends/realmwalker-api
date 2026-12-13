@@ -2,7 +2,7 @@
 
 # { type: 'heal', on: 'self', amount: 25 }
 # Heals never revive someone at 0 HP (Alice, 2026-12-13). Reviving would be its own effect.
-# Exception for now: 'revives: true' (only regeneration uses it; pending Alice, see docs/effects.md).
+# 'revives: true' is kept for a future revive effect; nothing uses it now (regeneration doesn't revive either).
 class Effects::HealEffect < Effects::BaseEffect
   self.type_key = 'heal'
   self.triggers = %w[on_use on_apply on_tick on_expire].freeze

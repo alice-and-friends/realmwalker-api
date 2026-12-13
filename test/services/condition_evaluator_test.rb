@@ -74,12 +74,20 @@ class ConditionEvaluatorTest < ActiveSupport::TestCase
     assert_operator regeneration.next_tick_at, :<=, @t0 + 1.hour + 60.seconds
   end
 
-  test 'regeneration still heals from 0 hp (revives: true, pending Alice)' do
+  test 'regeneration does not revive from 0 hp, but heals again once hp is above 0' do
     @player.update_columns(hp: 0)
     @player.apply_condition!('regeneration', now: @t0)
 
     result = @player.evaluate_conditions!(now: @t0 + 3.minutes)
-    assert_equal 3, @player.reload.hp
+    assert_empty result.ticks
+    assert_equal 0, @player.reload.hp
+    assert_equal 0, @player.condition_ticks.count
+    regeneration = @player.condition_instances.find_by!(key: 'regeneration')
+    assert_operator regeneration.next_tick_at, :>, @t0 + 3.minutes, 'skipped ticks are fast-forwarded'
+
+    @player.update_columns(hp: 10)
+    result = @player.evaluate_conditions!(now: @t0 + 6.minutes)
+    assert_equal 13, @player.reload.hp
     assert_equal 3, result.ticks.size
   end
 
