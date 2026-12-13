@@ -1,16 +1,28 @@
 # Conditions and HP: implementation plan
 
-Status (2026-12-13): **steps 1, 2 and the effects part of step 5 are built** on `wip/turnbased-combat`, approved by Alice. Conditions now run on the effects engine (see [effects.md](effects.md), migration 705). There are no controllers, routes or serializers for conditions yet, because Alice wants to try it in the Rails console first. The other steps need her OK.
+Status (2026-12-13): **steps 1, 2, the effects part of step 5 and basic HP regeneration are built** on `wip/turnbased-combat`, approved by Alice. Conditions now run on the effects engine (see [effects.md](effects.md), migration 705). There are no controllers, routes or serializers for conditions yet, because Alice wants to try it in the Rails console first. The other steps need her OK.
 
 Alice proposed this as the first piece of work: build a really good condition system and HP, and postpone battles. Design background is in [combat.md](combat.md), under "Design input from Alice" and "Conditions".
 
 **What was built, and the defaults chosen for open decisions** (simple and reversible, flagged for Alice):
-- `Condition`, `ConditionTick`, `ConditionTypes` (in code, with effects by trigger: `poison` 3 damage per stack every 60 s for 10 min, stacks to 5; `regeneration` +1 HP every 60 s, permanent; `sundered` −2 defence per stack; `stunned` can't act; **placeholder numbers**), the `HasConditions` concern on `User` and `Dungeon`, and `ConditionEvaluator`. Migrations 702, 703, 705.
+- `Condition`, `ConditionTick`, `ConditionTypes` (in code, with effects by trigger: `poison` 3 damage per stack every 60 s for 10 min, stacks to 5; `regeneration` +1 HP every 60 s, permanent, now only *bonus* regeneration; `bleeding` 2 damage per stack every 60 s for 5 min, stacks to 3, blocks basic regeneration; `sundered` −2 defence per stack; `stunned` can't act; **placeholder numbers**), the `HasConditions` concern on `User` and `Dungeon`, and `ConditionEvaluator`. Migrations 702, 703, 705.
 - API: `apply_condition!(key, source:, source_action:, stacks:, now:, **overrides)`, `remove_condition!(key, source: :any)`, `evaluate_conditions!(now:)`, `condition_modifier(stat)`, `can_act?`, `affected_by?(key)`, `condition_instances`, `condition_ticks`.
 - **Stacking is decided per condition type** (Alice): `stack`, `refresh` or `unique`. See effects.md.
 - **0 HP is only reported** (`Result#reached_zero`, plus overkill on the tick). Nothing dies.
-- Regeneration is **not** given to anyone automatically yet. That's step 3.
+- **Basic regeneration is part of HP, not a condition** (see below). The `regeneration` condition is only bonus regeneration, and nothing applies it yet.
 - The association is called `condition_instances` because the old `conditions` `text[]` column still exists (step 7).
+
+## Basic HP regeneration (Alice, 2026-12-13, built on `wip/hp-regen`)
+
+Alice decided that basic regeneration is **part of HP, not a condition**. This replaces the earlier plan of a permanent `regeneration` condition on every user, granted on creation and back-filled by a migration. The `regeneration` condition stays, as **bonus** regeneration (e.g. a potion), on top of basic regeneration.
+
+- **Rate (placeholder):** players regenerate `max_hp / 8` per hour (full HP in 8 hours, `Regenerates::PLAYER_HOURS_TO_FULL_HP`). Dungeons don't regenerate (`regeneration_per_hour` 0; open decision).
+- **Lazy, like conditions:** `ConditionEvaluator#evaluate_without_lock!` accrues it whenever conditions are evaluated (also when no condition is due), **interleaved in time order** with condition ticks: up to each tick's time before the tick, then up to `now`. Whole points go through the `HpLedger`, so they combine with poison ticks; the fraction carries over.
+- **Columns (migration 706):** `hp_regen_settled_at` (when it was last settled) and `hp_regen_progress` (fraction of a point) on `users` and `realm_locations`. With no `hp_regen_settled_at` yet, the first evaluation starts the clock and back-fills nothing.
+- **Rules:** none while the clock is paused (in battle; `resume_conditions!` restarts it from the resume time, so there's no catch-up); none at 0 HP (it never revives); none while a condition with a `while_active` `prevent_regeneration` effect is active (e.g. `bleeding`, time-accurate to its `applied_at`/`expires_at`); capped at `max_hp`, and nothing is banked at full HP (progress resets).
+- **Not logged** as `condition_ticks`. `Result#regenerated` reports the HP gained in an evaluation.
+- Battle turns (`tick_conditions_for_turn!`) give no basic regeneration.
+- `regeneration_blocked?(now:)` answers whether something blocks it. Tests: `test/services/regeneration_test.rb`.
 
 ## In battle: the clock pauses, one turn = one tick (Alice, 2026-12-13, built)
 
@@ -29,7 +41,7 @@ This replaces the earlier leaning that conditions tick by real time during battl
 ## What's already decided
 
 - HP belongs to players (`users`) and dungeons (`realm_locations`) and carries over between fights. Both tables already have `hp`, `max_hp` and a `conditions` `text[]` column, which nothing uses.
-- HP regeneration is a permanent condition (direction, not final).
+- Basic HP regeneration is part of HP, not a condition (Alice, 2026-12-13). The `regeneration` condition is bonus regeneration.
 - Conditions are time-based and evaluated lazily from timestamps outside battle. In battle the clock pauses and each turn is one tick (see above).
 - Each condition instance has a source (the caster), so ticks can be attributed.
 - Every tick produces a log entry, which a battle log can show later.
@@ -82,7 +94,7 @@ Evaluating twice for the same `now` must change nothing (idempotent). A player w
 ## Applying and removing conditions
 
 - **Built:** effects `apply_condition` and `remove_condition`, used by the placeholder moves Venom Strike, Sunder Armor and Cleanse. `POST /actions` now applies outcomes, with or without a battle.
-- Regeneration: every user gets a permanent `regeneration` instance on creation, and a migration backfills existing users. Whether dungeons get one is a decision.
+- ~~Regeneration as a permanent condition granted to every user, plus a backfill~~ Replaced: basic regeneration is built into HP (see above). Whether dungeons regenerate is still a decision.
 
 ## API
 
@@ -110,7 +122,7 @@ Each step is one small branch off `wip/turnbased-combat` (or off the previous st
 
 1. **Built.** **Tables and models:** `conditions`, `condition_ticks`, the condition type registry, and model validations.
 2. **Built.** **Evaluator:** `ConditionEvaluator` with its unit tests. Nothing calls it yet.
-3. **Regeneration and hooks:** the regeneration condition for users (plus backfill), and evaluation hooked into the current user's requests and dungeon reads.
+3. **Regeneration and hooks:** basic regeneration is built (into HP, see above). Still to do: evaluation hooked into the current user's requests and dungeon reads.
 4. **API:** conditions and HP on `/users/me` and dungeons, plus the tick log endpoint.
 5. **Effects:** `add_condition` and `remove_condition`, and applying outcomes for out-of-battle actions. Seed a test poison and an antidote.
 6. **Optional, client:** HP and conditions on the character sheet. Alice wanted the HP design settled before HP goes on the character sheet.
@@ -123,6 +135,6 @@ Battles then build on this: a move evaluates both participants first, and the ba
 1. ~~Reapplying your own condition~~ Decided: per condition type (stack, refresh or unique).
 2. **Can conditions kill outside battle?** If poison takes a player to 0 HP on the map, do they die? `handle_death` without a dungeon destroys unequipped items. Alternatively, HP could stop at 1 outside battle. *Built default: HP stops at 0 and it's reported. Nothing dies.*
 3. **Max HP:** keep a flat 100 for now, or derive it from Vitality and level?
-4. **Regeneration:** its rate (for example "full HP in 8 hours"), whether dungeons regenerate, and whether it keeps running during battle. If time-based applies everywhere, it does.
+4. **Regeneration:** ~~condition or part of HP~~ part of HP (decided). Still open: the rate (placeholder: full HP in 8 hours) and whether dungeons regenerate. Built default: no basic regeneration in battle.
 5. ~~Condition definitions~~ Decided: in code, like action types.
 6. **Test numbers:** placeholder poison and antidote values for development.

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Conditions (poison, regeneration, ...) for anything with hitpoints. See docs/conditions.md.
+# Conditions (poison, bonus regeneration, ...) for anything with hitpoints. See docs/conditions.md.
 module HasConditions
   extend ActiveSupport::Concern
 
@@ -96,6 +96,14 @@ module HasConditions
     !conditions_prevent_action?(now)
   end
 
+  # True while a condition with a 'prevent_regeneration' effect is active (e.g. bleeding): basic HP
+  # regeneration (Regenerates) is stopped. Settles due ticks first.
+  def regeneration_blocked?(now: Time.current)
+    active_condition_instances(now).any? do |condition|
+      condition.effects_for('while_active').any? { |e| e['type'] == 'prevent_regeneration' }
+    end
+  end
+
   # Settles due ticks and expiries, then returns the conditions still active
   def active_condition_instances(now = Time.current)
     evaluate_conditions!(now: now)
@@ -122,14 +130,16 @@ module HasConditions
 
   # Locks this subject's row in a transaction and yields a freshly loaded, locked copy.
   # Rails' with_lock refuses records with unsaved changes, and User sets defaults in after_initialize,
-  # so we lock a separate copy instead. Afterwards this object's hp and pause state are synced without marking it dirty.
+  # so we lock a separate copy instead. Afterwards this object's hp, regeneration and pause state are synced
+  # without marking it dirty.
+  SYNCED_AFTER_LOCK = %i[hp hp_regen_settled_at hp_regen_progress conditions_paused_at].freeze
+
   def with_condition_lock
     self.class.transaction do
       locked = self.class.lock.find(id)
       result = yield locked
-      self.hp = locked.hp
-      self.conditions_paused_at = locked.conditions_paused_at
-      clear_attribute_changes(%i[hp conditions_paused_at])
+      SYNCED_AFTER_LOCK.each { |attribute| self[attribute] = locked[attribute] }
+      clear_attribute_changes(SYNCED_AFTER_LOCK)
       result
     end
   end
@@ -154,9 +164,12 @@ module HasConditions
 
   # Restarts the clock: remaining time is pushed back by the time spent paused. Call this whenever a battle
   # ends, including when it is abandoned or the player is dropped for skipping turns.
+  # Basic regeneration restarts from now: the time in battle gives none.
   def resume_conditions!(now: Time.current)
     with_condition_lock do |locked|
       next unless locked.conditions_paused?
+
+      locked.update_columns(hp_regen_settled_at: now) # rubocop:disable Rails/SkipsModelValidations
 
       locked.condition_instances.paused.each do |condition|
         condition.resume!(now)

@@ -1,0 +1,212 @@
+# frozen_string_literal: true
+
+require 'test_helper'
+
+# Basic HP regeneration (Regenerates), accrued lazily by ConditionEvaluator.
+# Placeholder numbers: players regenerate max_hp / 8 per hour, so 12.5 HP/h at 100 max HP.
+# Bleeding: 2 damage per stack every 60 s for 5 min, and no basic regeneration while it's active.
+class RegenerationTest < ActiveSupport::TestCase
+  setup do
+    @t0 = Time.zone.parse('2026-01-01 12:00:00')
+    @player = generate_test_user
+    @player.update_columns(hp: 50, max_hp: 100)
+    @dragon = Dungeon.create!
+  end
+
+  # The first evaluation only starts the regeneration clock
+  def settle(subject = @player, at: @t0)
+    subject.evaluate_conditions!(now: at)
+  end
+
+  test 'players regenerate over time' do
+    settle
+    result = @player.evaluate_conditions!(now: @t0 + 2.hours)
+
+    assert_equal 75, @player.reload.hp
+    assert_equal 25, result.regenerated
+    assert result.changed?
+    assert_empty result.ticks
+    assert_equal 0, @player.condition_ticks.count, 'regeneration is not logged as a condition tick'
+    assert_equal @t0 + 2.hours, @player.hp_regen_settled_at
+    assert_in_delta 0.0, @player.hp_regen_progress, 1e-6
+  end
+
+  test 'the first evaluation does not back-fill' do
+    assert_nil @player.hp_regen_settled_at
+    result = settle
+
+    assert_equal 0, result.regenerated
+    assert_equal 50, @player.reload.hp
+    assert_equal @t0, @player.hp_regen_settled_at
+
+    @player.evaluate_conditions!(now: @t0 + 1.hour)
+    assert_equal 62, @player.reload.hp
+    assert_in_delta 0.5, @player.reload.hp_regen_progress, 1e-6
+  end
+
+  test 'fractions carry over: many short evaluations add up to one long one' do
+    other = generate_test_user
+    other.update_columns(hp: 50, max_hp: 100)
+    settle(other)
+    other.evaluate_conditions!(now: @t0 + 2.hours + 30.minutes)
+
+    settle
+    now = @t0
+    while now < @t0 + 2.hours + 30.minutes
+      now = [now + 7.minutes, @t0 + 2.hours + 30.minutes].min
+      @player.evaluate_conditions!(now: now)
+    end
+
+    assert_equal 81, other.reload.hp # 31.25
+    assert_equal 81, @player.reload.hp
+    assert_in_delta other.hp_regen_progress, @player.hp_regen_progress, 1e-6
+    assert_in_delta 0.25, @player.hp_regen_progress, 1e-6
+  end
+
+  test 'one-minute evaluations reach the same whole points' do
+    settle
+    120.times { |minute| @player.evaluate_conditions!(now: @t0 + (minute + 1).minutes) }
+
+    assert_equal 75, @player.reload.hp
+  end
+
+  test 'regeneration stops at max hp and does not bank the rest' do
+    @player.update_columns(hp: 95)
+    settle
+    @player.evaluate_conditions!(now: @t0 + 10.hours)
+    assert_equal 100, @player.reload.hp
+    assert_in_delta 0.0, @player.hp_regen_progress, 1e-6
+
+    @player.update_columns(hp: 90) # Hit by something
+    @player.evaluate_conditions!(now: @t0 + 10.hours + 1.minute)
+    assert_equal 90, @player.reload.hp, 'nothing was banked while at max hp'
+    assert_in_delta 12.5 / 60, @player.hp_regen_progress, 1e-6
+  end
+
+  test 'regeneration never revives from 0 hp' do
+    @player.update_columns(hp: 0)
+    settle
+    result = @player.evaluate_conditions!(now: @t0 + 24.hours)
+
+    assert_equal 0, result.regenerated
+    assert_equal 0, @player.reload.hp
+  end
+
+  test 'no regeneration in battle, and no catch-up after it' do
+    settle
+    @player.pause_conditions!(now: @t0 + 1.hour)
+    assert_equal 62, @player.reload.hp # 12.5 before the battle, 0.5 carried
+
+    @player.evaluate_conditions!(now: @t0 + 2.hours)
+    @player.tick_conditions_for_turn!(now: @t0 + 2.hours)
+    assert_equal 62, @player.reload.hp
+
+    @player.resume_conditions!(now: @t0 + 3.hours)
+    assert_equal 62, @player.reload.hp
+    assert_equal @t0 + 3.hours, @player.hp_regen_settled_at
+
+    @player.evaluate_conditions!(now: @t0 + 4.hours)
+    assert_equal 75, @player.reload.hp # 0.5 carried + 12.5
+  end
+
+  test 'resuming without evaluating during battle gives no regeneration for the battle' do
+    settle
+    @player.pause_conditions!(now: @t0)
+    @player.resume_conditions!(now: @t0 + 5.hours)
+    @player.evaluate_conditions!(now: @t0 + 6.hours)
+
+    assert_equal 62, @player.reload.hp
+  end
+
+  test 'bleeding blocks regeneration only while it is active' do
+    settle
+    @player.apply_condition!('bleeding', source: @dragon, now: @t0 + 1.hour)
+    assert_equal 62, @player.reload.hp
+
+    assert @player.regeneration_blocked?(now: @t0 + 1.hour + 2.minutes)
+    assert_equal 58, @player.reload.hp, 'two bleeding ticks, no regeneration'
+
+    assert_not @player.regeneration_blocked?(now: @t0 + 2.hours)
+    # 5 bleeding ticks (-10). Regeneration only from the expiry at 1:05 to 2:00: 55 min = 11.46 + 0.5 carried.
+    assert_equal 63, @player.reload.hp
+    assert_in_delta 0.958333, @player.hp_regen_progress, 1e-5
+    assert_not @player.affected_by?('bleeding')
+  end
+
+  test 'a blocking window inside one evaluation is time-accurate' do
+    settle
+    @player.apply_condition!('bleeding', source: @dragon, now: @t0 + 1.hour)
+    @player.evaluate_conditions!(now: @t0 + 2.hours)
+
+    # Same as above, settled in one evaluation: 62 - 10 + 11 = 63
+    assert_equal 63, @player.reload.hp
+    assert_equal(-10, @player.condition_ticks.sum(:hp_delta))
+  end
+
+  test 'regeneration interleaves with poison ticks in time order' do
+    @player.update_columns(hp: 100)
+    settle
+    @player.apply_condition!('poison', source: @dragon, now: @t0)
+    result = @player.evaluate_conditions!(now: @t0 + 10.minutes)
+
+    # Full hp until the first poison tick at 1:00, so regeneration only counts the 9 minutes after it:
+    # 1.875 HP, so +1. Accruing before all ticks would give 0 (70), after all ticks 2 (72).
+    assert_equal 71, @player.reload.hp
+    assert_equal 1, result.regenerated
+    assert_in_delta 0.875, @player.hp_regen_progress, 1e-6
+  end
+
+  test 'a regeneration point due before a poison tick lands first' do
+    @player.update_columns(hp: 2, hp_regen_progress: 0.9)
+    settle
+    @player.apply_condition!('poison', source: @dragon, now: @t0)
+    result = @player.evaluate_conditions!(now: @t0 + 1.hour)
+
+    # 0.9 + 60 s of regeneration = 1.11: +1 is settled up to the tick at 1:00 first, then the tick takes 3 to 0.
+    # Nothing more at 0 HP.
+    tick = result.ticks.first
+    assert_equal 3, tick.hp_before
+    assert_equal 0, tick.overkill
+    assert result.reached_zero
+    assert_equal 0, @player.reload.hp
+  end
+
+  test 'dungeons do not regenerate' do
+    @dragon.update_columns(hp: 100, max_hp: 200)
+    settle(@dragon)
+    result = @dragon.evaluate_conditions!(now: @t0 + 24.hours)
+
+    assert_equal 0, result.regenerated
+    assert_equal 100, @dragon.reload.hp
+  end
+
+  test 'the bonus regeneration condition adds to basic regeneration' do
+    settle
+    @player.apply_condition!('regeneration', now: @t0)
+    @player.evaluate_conditions!(now: @t0 + 1.hour)
+
+    assert_equal 100, @player.reload.hp
+    @player.update_columns(hp: 50)
+    @player.evaluate_conditions!(now: @t0 + 1.hour + 10.minutes)
+    # 10 bonus ticks + 10 minutes of basic regeneration (2.08)
+    assert_equal 62, @player.reload.hp
+  end
+
+  test 'executing an action settles regeneration first' do
+    settle
+    action = ActionResolver.new(actor: @player, action_type: 'blood_maledict', target: @dragon, roll: 'hit',
+                                now: @t0 + 2.hours,).execute!
+
+    self_cost = action.result_data['effects'].first
+    assert_equal 75, self_cost['hp_before']
+    assert_equal 70, @player.reload.hp
+  end
+
+  test 'bleeding is a valid condition type' do
+    assert ConditionTypes.validate_all!
+    assert_equal ['prevent_regeneration'], ConditionTypes.find('bleeding').effects_for('while_active').pluck('type')
+    assert_raises(Effects::DefinitionError) do
+      Effects.validate_definition!({ 'type' => 'prevent_regeneration' }, trigger: 'on_tick')
+    end
+  end
+end

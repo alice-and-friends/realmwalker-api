@@ -4,6 +4,7 @@ require 'test_helper'
 
 # In battle the condition clock pauses and each battle turn counts as one tick.
 # Placeholder numbers from ConditionTypes: poison 3 damage every 60 s for 10 min (10 ticks), regeneration +1 HP every 60 s.
+# Basic regeneration (Regenerates, 12.5 HP/h at 100 max HP) stops while paused; tests account for it explicitly.
 class ConditionPausingTest < ActiveSupport::TestCase
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
@@ -77,7 +78,10 @@ class ConditionPausingTest < ActiveSupport::TestCase
     assert_equal 88, @player.reload.hp
 
     @player.evaluate_conditions!(now: @t0 + 2.hours) # 10 ticks in total, then gone
-    assert_equal 70, @player.reload.hp
+    assert_equal(-30, @player.condition_ticks.where(condition_key: 'poison').sum(:hp_delta))
+    # Basic regeneration ran below max HP for 30 s before the pause (60-90 s) and from the resume to 2 h (3510 s),
+    # not during the hour in battle: 3540 s at 12.5 HP/h = 12.29, so +12 HP (it would be +24 with the battle hour).
+    assert_equal 82, @player.reload.hp
     assert_not @player.affected_by?('poison')
   end
 
@@ -92,7 +96,8 @@ class ConditionPausingTest < ActiveSupport::TestCase
     ticks = @player.condition_ticks.where(condition_key: 'poison', event: 'tick')
     assert_equal 2, ticks.count
     assert_equal %w[time turn], ticks.pluck(:trigger).sort
-    assert_equal 94, @player.reload.hp
+    assert_equal(-6, ticks.sum(:hp_delta))
+    assert_equal 100, @player.reload.hp, 'basic regeneration has healed it back in 30 days'
     assert_not @player.affected_by?('poison')
   end
 
@@ -106,8 +111,10 @@ class ConditionPausingTest < ActiveSupport::TestCase
     @player.resume_conditions!(now: @t0 + 1.hour)
     @player.evaluate_conditions!(now: @t0 + 30.days)
 
-    assert_equal 2, @player.condition_ticks.where(condition_key: 'poison', event: 'tick').count
-    assert_equal 94, @player.reload.hp
+    ticks = @player.condition_ticks.where(condition_key: 'poison', event: 'tick')
+    assert_equal 2, ticks.count
+    assert_equal(-6, ticks.sum(:hp_delta))
+    assert_equal 100, @player.reload.hp, 'basic regeneration has healed it back in 30 days'
   end
 
   test 'a condition applied during battle starts paused' do

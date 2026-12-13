@@ -54,6 +54,7 @@ Proposal: define action types in Ruby (`ActionTypes::DEFINITIONS`, like `Conditi
   - `unique`: one instance per subject, whatever the source (stunned, regeneration).
   - Reapplying always restarts the duration but keeps the next tick where it was, so spamming a condition can't postpone its ticks. In battle the new duration counts from when the clock paused.
 - **`while_active`** effects are queried: `subject.condition_modifier(:defense)` (sums every instance × stacks, across sources) and `subject.can_act?` (false while a `prevent_action` effect is active). `ActionResolver` refuses actions from someone who can't act.
+- **`prevent_regeneration`** (`while_active` only, no params): no basic HP regeneration while the condition is active (`subject.regeneration_blocked?`). It doesn't stop heals or the bonus `regeneration` condition. Used by the placeholder **`bleeding`** (2 slashing damage per stack every 60 s for 5 min, stacks to 3). See "Basic HP regeneration" in [conditions.md](conditions.md).
 - **In battle**, duration ÷ tick interval is the number of turns. Stunned (60 s / 60 s) lasts one turn.
 - **`conditions` rows:** `hp_per_tick` is gone. The clock columns and source stay. No `potency` column, because crits don't affect conditions.
 - **`condition_ticks` is a log of effect results:** `event` (tick, apply, expire, remove), `trigger` (time or turn), `effect_type`, `result` (the same result hash actions produce), and `hp_before/hp_delta/hp_after` for HP effects. Effects that did nothing (healing at full HP, damage at 0 HP) aren't logged.

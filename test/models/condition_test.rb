@@ -74,7 +74,9 @@ class ConditionTest < ActiveSupport::TestCase
     assert_equal 85, @player.reload.hp, 'the five ticks before reapplying are applied first'
 
     @player.evaluate_conditions!(now: @t0 + 6.minutes)
-    assert_equal 79, @player.reload.hp, 'two stacks do double damage'
+    assert_equal(-6, @player.condition_ticks.chronological.last.hp_delta, 'two stacks do double damage')
+    # Basic regeneration (12.5 HP/h) has accrued 5 minutes below max HP by now: +1
+    assert_equal 80, @player.reload.hp
   end
 
   test 'stacks are capped at max_stacks' do

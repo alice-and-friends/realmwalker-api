@@ -3,6 +3,7 @@
 class Dungeon < RealmLocation
   include Hitpoints
   include HasConditions
+  include Regenerates # Dungeons don't regenerate for now (open decision, docs/conditions.md)
   include LocationStatus
 
   ACTIVE_DURATION = 2.days # How long dungeons stay active

@@ -2,7 +2,9 @@
 
 require 'test_helper'
 
-# Placeholder numbers from ConditionTypes: poison 3 damage per stack every 60 s for 10 min, regeneration +1 HP every 60 s, permanent.
+# Placeholder numbers from ConditionTypes: poison 3 damage per stack every 60 s for 10 min, regeneration (bonus) +1 HP
+# every 60 s, permanent. Basic regeneration (Regenerates) also runs: 100 max HP / 8 h = 12.5 HP/h, about 0.21 HP per
+# minute below max HP. The tests below account for it explicitly; test/services/regeneration_test.rb tests it.
 class ConditionEvaluatorTest < ActiveSupport::TestCase
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
@@ -39,13 +41,16 @@ class ConditionEvaluatorTest < ActiveSupport::TestCase
 
     result = @player.evaluate_conditions!(now: @t0 + 10.minutes)
     assert_equal 9, result.ticks.size
-    assert_equal 70, @player.reload.hp
+    # 100 - 30 poison + 1 basic regeneration (9 minutes below max: 1.875 HP, 0.875 carried over)
+    assert_equal 71, @player.reload.hp
     assert_not @player.affected_by?('poison'), 'poison should have expired'
 
     result = @player.evaluate_conditions!(now: @t0 + 1.hour)
-    assert_not result.changed?
-    assert_equal 70, @player.reload.hp
-    assert_equal 10, @player.condition_ticks.count
+    assert_empty result.ticks
+    assert_empty result.expired
+    assert_equal 11, result.regenerated, '0.875 carried over + 50 minutes at 12.5 HP/h = 11.29'
+    assert_equal 82, @player.reload.hp
+    assert_equal 10, @player.condition_ticks.count, 'basic regeneration is not logged'
   end
 
   test 'evaluating twice at the same time changes nothing' do
@@ -66,7 +71,9 @@ class ConditionEvaluatorTest < ActiveSupport::TestCase
 
     result = @player.evaluate_conditions!(now: @t0 + 1.hour)
     assert_equal 100, @player.reload.hp
-    assert_equal 10, result.ticks.size, 'only ticks that changed hp are logged'
+    # Basic regeneration adds 1 of the 10 points (after 5 minutes), so bonus regeneration ticks 9 times
+    assert_equal 1, result.regenerated
+    assert_equal 9, result.ticks.size, 'only ticks that changed hp are logged'
     assert @player.affected_by?('regeneration'), 'regeneration is permanent'
 
     regeneration = @player.condition_instances.find_by!(key: 'regeneration')
@@ -106,9 +113,11 @@ class ConditionEvaluatorTest < ActiveSupport::TestCase
     @player.apply_condition!('poison', source: @dragon, now: @t0)
 
     # Every minute regeneration ticks first (older condition), then poison.
-    # The first regeneration tick is at full hp and does nothing: 100 + 9 - 30 = 79.
-    @player.evaluate_conditions!(now: @t0 + 10.minutes)
-    assert_equal 79, @player.reload.hp
+    # The first regeneration tick is at full hp and does nothing: 100 + 9 - 30 = 79,
+    # plus 1 from basic regeneration (9 minutes below max HP).
+    result = @player.evaluate_conditions!(now: @t0 + 10.minutes)
+    assert_equal 1, result.regenerated
+    assert_equal 80, @player.reload.hp
   end
 
   test 'poison from two casters is attributed to each caster' do

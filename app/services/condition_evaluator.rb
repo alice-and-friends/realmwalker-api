@@ -9,14 +9,20 @@
 # logged as a ConditionTick. Expired conditions run their on_expire effects and are removed.
 # Evaluating twice for the same `now` changes nothing.
 #
+# Basic HP regeneration (Regenerates) is accrued here too, lazily and interleaved in time order with the
+# condition ticks: before each tick, and at the end up to `now`. It isn't logged as a ConditionTick. Whole
+# points go through the HpLedger; the fraction carries over in hp_regen_progress. See #accrue_regeneration_to.
+#
 # Reaching 0 HP is only reported (Result#reached_zero). What it means outside battle is an open decision
 # (docs/conditions.md), so nothing dies here yet.
 class ConditionEvaluator
   MAX_TICKS_PER_EVALUATION = 10_000 # Safety net; fast-forwarding normally keeps this far lower
+  REGEN_EPSILON = 1e-9 # Float sums of many short accruals can land just below a whole point
 
-  Result = Struct.new(:ticks, :expired, :hp_before, :hp_after, :reached_zero, keyword_init: true) do
+  # regenerated: HP gained from basic regeneration in this evaluation
+  Result = Struct.new(:ticks, :expired, :hp_before, :hp_after, :reached_zero, :regenerated, keyword_init: true) do
     def changed?
-      ticks.any? || expired.any?
+      ticks.any? || expired.any? || regenerated.to_i.positive?
     end
   end
 
@@ -50,8 +56,12 @@ class ConditionEvaluator
   # For callers that already hold the subject's lock (e.g. HasConditions#apply_condition!)
   def evaluate_without_lock!
     start!
+    start_regeneration!
     conditions = @subject.condition_instances.due(@now).order(:id).to_a
-    return finish!([], []) if conditions.empty?
+    if conditions.empty?
+      finish_regeneration!
+      return finish!([], [])
+    end
 
     tick_count = 0
     loop do
@@ -65,6 +75,7 @@ class ConditionEvaluator
       end
 
       condition = due.min_by { |c| [c.next_tick_at, c.id] }
+      accrue_regeneration_to(condition.next_tick_at)
       run_trigger(condition, 'on_tick', event: 'tick', due_at: condition.next_tick_at, clock: 'time')
       condition.advance_tick!
 
@@ -73,7 +84,12 @@ class ConditionEvaluator
     end
 
     expired = conditions.select { |condition| condition.expired?(@now) }
-    expired.each { |condition| run_trigger(condition, 'on_expire', event: 'expire', due_at: condition.expires_at, clock: 'time') }
+    expired = expired.sort_by { |condition| [condition.expires_at, condition.id] } # In time order, for regeneration
+    expired.each do |condition|
+      accrue_regeneration_to(condition.expires_at)
+      run_trigger(condition, 'on_expire', event: 'expire', due_at: condition.expires_at, clock: 'time')
+    end
+    finish_regeneration!
     finish!(conditions - expired, expired)
   end
 
@@ -112,6 +128,72 @@ class ConditionEvaluator
     @ledger = HpLedger.new
     @ticks = []
     @hp_before = @ledger.hp_of(@subject)
+    @regenerated = 0
+  end
+
+  # --- Basic HP regeneration (Regenerates). Only evaluate_without_lock! accrues it; battle turns don't.
+
+  # The cursor is the time regeneration has been settled up to. Without one, start now: nothing is back-filled.
+  def start_regeneration!
+    settled_at = @subject.hp_regen_settled_at
+    @regen_cursor = settled_at.nil? || settled_at > @now ? @now : settled_at
+    @regen_progress = @subject.hp_regen_progress.to_f
+    @regen_rate = @subject.regeneration_per_hour.to_f
+    # Running conditions that block regeneration, as [from, to) windows (to = nil: until removed)
+    blocking = @subject.condition_instances.running.to_a.select do |condition|
+      condition.effects_for('while_active').any? { |e| e['type'] == 'prevent_regeneration' }
+    end
+    @regen_blocks = blocking.map { |condition| [condition.applied_at, condition.expires_at] }
+  end
+
+  # Accrues regeneration from the cursor up to `time`, skipping the parts of that interval that are blocked
+  def accrue_regeneration_to(time)
+    return if time <= @regen_cursor
+
+    unless @subject.conditions_paused? || @regen_rate <= 0
+      unblocked_intervals(@regen_cursor, time).each { |from, to| accrue_regeneration(to - from) }
+    end
+    @regen_cursor = time
+  end
+
+  def accrue_regeneration(seconds)
+    hp = @ledger.hp_of(@subject)
+    max = @ledger.max_hp_of(@subject)
+    return if hp <= 0 # Regeneration never revives (Alice, 2026-12-13)
+    return @regen_progress = 0.0 if hp >= max # Nothing is banked at full HP
+
+    @regen_progress += @regen_rate * seconds / 3600.0
+    whole = (@regen_progress + REGEN_EPSILON).floor
+    return if whole < 1
+
+    @regen_progress = [@regen_progress - whole, 0.0].max
+    result = @ledger.change(@subject, whole)
+    @regenerated += result['hp_delta']
+    @regen_progress = 0.0 if result['hp_after'] >= max
+  end
+
+  # Splits [from, to) into the parts no blocking condition covers
+  def unblocked_intervals(from, to)
+    free = [[from, to]]
+    @regen_blocks.each do |block_from, block_to|
+      free = free.flat_map do |a, b|
+        cut_from = [a, block_from].max
+        cut_to = block_to.nil? ? b : [b, block_to].min
+        next [[a, b]] if cut_from >= cut_to
+
+        [[a, cut_from], [cut_to, b]].select { |x, y| y > x }
+      end
+    end
+    free
+  end
+
+  # Accrues up to now and stores where regeneration was settled, without leaving the subject dirty
+  def finish_regeneration!
+    accrue_regeneration_to(@now)
+    settled_at = [@subject.hp_regen_settled_at, @now].compact.max
+    return if settled_at == @subject.hp_regen_settled_at && @regen_progress == @subject.hp_regen_progress
+
+    @subject.update_columns(hp_regen_settled_at: settled_at, hp_regen_progress: @regen_progress) # rubocop:disable Rails/SkipsModelValidations
   end
 
   def finish!(remaining, expired)
@@ -127,6 +209,7 @@ class ConditionEvaluator
       hp_before: @hp_before,
       hp_after: hp_after,
       reached_zero: hp_after.zero? && @hp_before.positive?,
+      regenerated: @regenerated,
     )
   end
 

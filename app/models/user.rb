@@ -3,6 +3,7 @@
 class User < ApplicationRecord
   include Hitpoints
   include HasConditions
+  include Regenerates
   include AbilityScores
 
   LEVEL_XP_INCREMENT = 100
@@ -56,6 +57,11 @@ class User < ApplicationRecord
 
   def battles
     raise 'Relation not implemented due to complexity - Prefer querying on Battle class instead.'
+  end
+
+  # PLACEHOLDER rate: full HP in Regenerates::PLAYER_HOURS_TO_FULL_HP hours
+  def regeneration_per_hour
+    max_hp.to_f / PLAYER_HOURS_TO_FULL_HP
   end
 
   def name

@@ -10,6 +10,7 @@ class Effects::Factory
       Effects::RemoveConditionEffect,
       Effects::ModifierEffect,
       Effects::PreventActionEffect,
+      Effects::PreventRegenerationEffect,
     ].index_by(&:type_key).freeze
   end
 

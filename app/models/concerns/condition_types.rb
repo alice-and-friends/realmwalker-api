@@ -63,6 +63,8 @@ module ConditionTypes
         on_tick: [{ type: 'damage', on: 'self', amount: 3, damage_type: 'poison' }],
       },
     },
+    # BONUS regeneration on top of basic regeneration (e.g. from a potion). Basic regeneration is part of HP,
+    # not a condition (Regenerates, Alice 2026-12-13). Nothing applies this one yet.
     'regeneration' => {
       name: 'Regeneration',
       harmful: false,
@@ -72,6 +74,18 @@ module ConditionTypes
       effects: {
         # Doesn't revive someone at 0 HP (Alice, 2026-12-13)
         on_tick: [{ type: 'heal', on: 'self', amount: 1 }],
+      },
+    },
+    'bleeding' => {
+      name: 'Bleeding',
+      harmful: true,
+      stacking: 'stack',
+      max_stacks: 3,
+      tick_interval_seconds: 60,
+      duration_seconds: 5 * 60,
+      effects: {
+        on_tick: [{ type: 'damage', on: 'self', amount: 2, damage_type: 'slashing' }],
+        while_active: [{ type: 'prevent_regeneration' }], # Stops basic regeneration (Regenerates)
       },
     },
     'sundered' => {

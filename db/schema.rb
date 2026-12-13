@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 705) do
+ActiveRecord::Schema[7.0].define(version: 706) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pgcrypto"
   enable_extension "plpgsql"
@@ -267,6 +267,8 @@ ActiveRecord::Schema[7.0].define(version: 705) do
     t.bigint "writing_id"
     t.datetime "captured_at"
     t.datetime "conditions_paused_at"
+    t.datetime "hp_regen_settled_at"
+    t.float "hp_regen_progress", default: 0.0, null: false
     t.index ["coordinates"], name: "index_realm_locations_on_coordinates", using: :gist
     t.index ["monster_id"], name: "index_realm_locations_on_monster_id"
     t.index ["owner_id"], name: "index_realm_locations_on_owner_id", unique: true
@@ -327,6 +329,8 @@ ActiveRecord::Schema[7.0].define(version: 705) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.datetime "conditions_paused_at"
+    t.datetime "hp_regen_settled_at"
+    t.float "hp_regen_progress", default: 0.0, null: false
     t.index ["auth0_user_id"], name: "index_users_on_auth0_user_id", unique: true
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["portrait_id"], name: "index_users_on_portrait_id"
