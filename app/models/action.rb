@@ -22,10 +22,14 @@ class Action < ApplicationRecord
   # Context
   belongs_to :battle, optional: true
 
-  # Intention
-  belongs_to :action_type
+  # Intention. Action types live in code (ActionTypes), so actions store the key.
+  validates :action_type_key, inclusion: { in: ->(_action) { ActionTypes.keys } }
   belongs_to :actor, polymorphic: true
   belongs_to :target, polymorphic: true, optional: true
+
+  def action_type
+    ActionTypes.find(action_type_key)
+  end
 
   # Outcomes
   # attribute :actor_died, :boolean

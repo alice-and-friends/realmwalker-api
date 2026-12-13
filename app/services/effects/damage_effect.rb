@@ -1,26 +1,25 @@
 # frozen_string_literal: true
 
+# { type: 'damage', on: 'target', amount: 5, damage_type: 'piercing' }
+# Amount is multiplied by the condition's stacks, and doubled on a crit (direct damage only).
 class Effects::DamageEffect < Effects::BaseEffect
-  # Static schema validation (called by ActionType validation)
-  def self.validate_schema!(schema)
-    schema_validation(schema) do
-      require_inclusion(:target_method, Effects::TargetMethods::ALL)
-      require_inclusion(:damage_type, DamageTypes::ALL)
-    end
+  self.type_key = 'damage'
+  self.triggers = %w[on_use on_apply on_tick on_expire].freeze
+
+  def self.validate_params!(schema)
+    require_positive_integer!(schema, 'amount')
+    return if DamageTypes.valid?(schema['damage_type'])
+
+    raise Effects::DefinitionError, "damage: invalid damage_type #{schema['damage_type'].inspect}"
   end
 
-  def validate!
-    target = resolve_target
-    raise ActionResolverError, 'Resolved target does not respond to hp' unless target.respond_to?(:hp)
+  def skip_when_down?
+    true
   end
 
   def resolve!
-    min = 10
-    max = 10
-    amount = min == max ? min : ctx.rng.rand(min..max)
-
-    target = resolve_target
-    ctx.emit_hp_delta(target, -amount)
-    ctx.log("Damage #{target.class}(#{target.id}) #{amount}") if ctx.verbose
+    amount = schema['amount'] * ctx.stacks
+    amount *= Effects::CRIT_DAMAGE_MULTIPLIER if critical?
+    ctx.change_hp(self, recipient, -amount, 'damage_type' => schema['damage_type'], 'critical' => critical?)
   end
 end

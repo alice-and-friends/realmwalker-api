@@ -10,46 +10,94 @@ module HasConditions
     has_many :condition_ticks, as: :subject, dependent: :delete_all
   end
 
-  # Applies a condition to this subject. Due ticks are settled first.
-  # Reapplying the same condition from the same source REFRESHES it (new duration and values, stacks unchanged).
-  # That is a reversible default; stack vs. refresh is still an open decision (docs/conditions.md).
-  # Different sources always get separate instances.
-  def apply_condition!(key, source: nil, source_action: nil, now: Time.current, **overrides)
+  # Applies a condition to this subject. Due ticks are settled first. What reapplying does depends on the
+  # condition type's stacking rule (ConditionTypes): 'stack' adds stacks up to max_stacks, 'refresh' keeps one
+  # stack per source, 'unique' keeps one instance whatever the source. Reapplying always restarts the duration,
+  # counted from now (or from when the clock paused, in battle) but keeps the next tick where it was, so
+  # reapplying quickly can't postpone ticks. Different sources get separate instances (except 'unique').
+  # Runs the type's on_apply effects with the stacks just added. Returns the condition.
+  # overrides: tick_interval_seconds, duration_seconds (for tests and special cases; new instances only use the interval).
+  def apply_condition!(key, source: nil, source_action: nil, stacks: 1, now: Time.current, **overrides)
     definition = ConditionTypes.find(key)
-    values = definition.slice(:hp_per_tick, :tick_interval_seconds, :duration_seconds).merge(overrides)
+    interval = overrides.fetch(:tick_interval_seconds, definition.tick_interval_seconds)
+    duration = overrides.fetch(:duration_seconds, definition.duration_seconds)
 
     with_condition_lock do |locked|
-      ConditionEvaluator.new(locked, now: now).evaluate_without_lock!
+      evaluator = ConditionEvaluator.new(locked, now: now)
+      evaluator.evaluate_without_lock!
 
-      condition = locked.condition_instances.find_or_initialize_by(
-        key: key.to_s,
-        source_type: source&.class&.polymorphic_name,
-        source_id: source&.id,
-      )
-      condition.assign_attributes(
-        source_action: source_action,
-        hp_per_tick: values[:hp_per_tick],
-        tick_interval_seconds: values[:tick_interval_seconds],
-        applied_at: now,
-        next_tick_at: now + values[:tick_interval_seconds].seconds,
-        expires_at: values[:duration_seconds] && now + values[:duration_seconds].seconds,
-        paused_at: locked.conditions_paused_at.present? ? now : nil, # Applied during battle: starts paused
-      )
+      scope = locked.condition_instances.where(key: definition.key)
+      condition =
+        if definition.stacking == 'unique'
+          scope.order(:id).first
+        else
+          scope.find_by(source_type: source&.class&.polymorphic_name, source_id: source&.id)
+        end
+
+      if condition.nil?
+        added = definition.stacking == 'stack' ? [stacks, definition.max_stacks].min : 1
+        condition = scope.new(
+          source: source,
+          source_action: source_action,
+          tick_interval_seconds: interval,
+          stacks: added,
+          applied_at: now,
+          next_tick_at: now + interval.seconds,
+          expires_at: duration && now + duration.seconds,
+          paused_at: locked.conditions_paused? ? now : nil, # Applied during battle: starts paused
+        )
+      else
+        before = condition.stacks
+        condition.stacks = [before + stacks, definition.max_stacks].min if definition.stacking == 'stack'
+        added = condition.stacks - before
+        frame = condition.paused_at || now
+        condition.expires_at = duration && frame + duration.seconds
+        condition.source_action = source_action if source_action
+      end
       condition.save!
+
+      evaluator.run_event_without_lock!(condition, 'on_apply', event: 'apply', stacks: added) if added.positive?
       condition
     end
   end
 
-  # Removes conditions of a type (from any source, or from one source). Due ticks are settled first.
-  # Returns the number of removed instances.
+  # Removes conditions of a type (from any source, or from one source). Due ticks are settled first,
+  # and each removed instance runs its on_expire effects. Returns the number of removed instances.
   def remove_condition!(key, source: :any, now: Time.current)
     with_condition_lock do |locked|
-      ConditionEvaluator.new(locked, now: now).evaluate_without_lock!
+      evaluator = ConditionEvaluator.new(locked, now: now)
+      evaluator.evaluate_without_lock!
 
       scope = locked.condition_instances.where(key: key.to_s)
       scope = scope.where(source_type: source&.class&.polymorphic_name, source_id: source&.id) unless source == :any
-      scope.delete_all
+      removed = scope.to_a
+      removed.each { |condition| evaluator.run_event_without_lock!(condition, 'on_expire', event: 'remove') }
+      Condition.where(id: removed.map(&:id)).delete_all
+      removed.size
     end
+  end
+
+  # --- while_active effects: queried, never run. Both settle due ticks and expiries first.
+
+  # Sum of every active 'modifier' effect for a stat (attack, defense, hit_chance), each times its stacks.
+  # Instances from different sources add up (placeholder; docs/effects.md).
+  def condition_modifier(stat, now: Time.current)
+    active_condition_instances(now).sum do |condition|
+      amounts = condition.effects_for('while_active').select { |e| e['type'] == 'modifier' && e['stat'] == stat.to_s }
+      amounts.sum { |e| e['amount'] } * condition.stacks
+    end
+  end
+
+  # False while a condition with a 'prevent_action' effect is active (e.g. stunned)
+  def can_act?(now: Time.current)
+    active_condition_instances(now).none? do |condition|
+      condition.effects_for('while_active').any? { |e| e['type'] == 'prevent_action' }
+    end
+  end
+
+  def active_condition_instances(now = Time.current)
+    evaluate_conditions!(now: now)
+    condition_instances.reload.reject { |condition| condition.expired?(now) }
   end
 
   # Applies every condition tick that is due by `now` and returns a ConditionEvaluator::Result

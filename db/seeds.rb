@@ -55,7 +55,6 @@ class SeedHelper
       if ENV['globals']
         seed(:monsters)
         seed(:items)
-        seed(:action_types)
         seed(:trade_offers)
         seed(:portraits)
         seed(:events)
@@ -196,81 +195,6 @@ class SeedHelper
       items << item
     end
     import(Item, items, bulk: false)
-  end
-
-  def action_types
-    action_types = []
-    action_types << ActionType.new(
-      key: 'health_potion',
-      name: 'Drink Health Potion',
-      description: 'Restores a moderate amount of health to the target.',
-      effect_schemas: [
-        { 'type' => 'consume_item', 'item_id' => Item.find_by!(name: 'Health Potion').id },
-        { 'type' => 'heal', 'target_method' => 'self_unless_specified' },
-      ],
-    )
-    # action_types << ActionType.new(
-    #   key: 'drink_greater_health_potion',
-    #   name: 'Drink Greater Health Potion',
-    #   description: 'Restores a large amount of health to the target.',
-    #   effect_schemas: [
-    #     { 'type' => 'consume_item', 'item_id' => 'greater_health_potion' },
-    #     { 'type' => 'heal', 'target_method' => 'specify' },
-    #   ],
-    # )
-    action_types << ActionType.new(
-      key: 'basic_attack',
-      name: 'Unarmed Strike',
-      description: 'A standard melee attack against a single target.',
-      effect_schemas: [
-        { 'type' => 'damage', 'damage_type' => 'bludgeoning', 'target_method' => 'specify_other' },
-      ],
-    )
-    action_types << ActionType.new(
-      key: 'blood_maledict',
-      name: 'Blood Maledict',
-      description: 'Sacrifice some of your vital essence to curse the target.',
-      effect_schemas: [
-        { 'type' => 'damage', 'damage_type' => 'necrotic', 'target_method' => 'self' },
-        { 'type' => 'damage', 'damage_type' => 'necrotic', 'target_method' => 'specify_other' },
-      ],
-    )
-    action_types << ActionType.new(
-      key: 'fireball',
-      name: 'Fireball',
-      description: 'An explosion of fire that damages everyone.',
-      effect_schemas: [
-        { 'type' => 'damage', 'damage_type' => 'fire', 'target_method' => 'everyone' },
-      ],
-    )
-    # action_types << ActionType.new(
-    #   key: 'vampiric_bite',
-    #   name: 'Vampiric Bite',
-    #   description: 'Bites the target, causing damage and bleeding, and heals the actor.',
-    #   effect_schemas: [
-    #     { 'type' => 'damage', 'target_method' => 'specify_other' },
-    #     { 'type' => 'heal', 'target_method' => 'self' },
-    #     { 'type' => 'add_condition', 'target_method' => 'specify_other', 'condition' => 'bleeding' },
-    #   ],
-    # )
-    # action_types << ActionType.new(
-    #   key: 'cure_poison',
-    #   name: 'Cure Poison',
-    #   description: 'Removes poison from the target.',
-    #   effect_schemas: [
-    #     { 'type' => 'consume_item', 'item_id' => 'antidote' },
-    #     { 'type' => 'remove_condition', 'target_method' => 'specify', 'condition' => 'poisoned' },
-    #   ],
-    # )
-    # action_types << ActionType.new(
-    #   key: 'flee',
-    #   name: 'Flee',
-    #   description: 'Attempts to flee from combat.',
-    #   effect_schemas: [
-    #     { 'type' => 'flee_battle' },
-    #   ],
-    # )
-    import(ActionType, action_types, bulk: false)
   end
 
   def trade_offers

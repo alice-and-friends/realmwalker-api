@@ -1,20 +1,24 @@
 # frozen_string_literal: true
 
 class Effects::Factory
-  MAP = {
-    'heal' => Effects::HealEffect,
-    'damage' => Effects::DamageEffect,
-    # 'condition_add' => Effects::ConditionAddEffect,
-    'consume_item' => Effects::ConsumeItemEffect,
-    # ... add more as you go
-  }.freeze
-
-  def self.class_for(effect_type)
-    MAP[effect_type] or raise(ArgumentError, "Invalid effect type: #{effect_type}")
+  def self.map
+    @map ||= [
+      Effects::DamageEffect,
+      Effects::HealEffect,
+      Effects::ConsumeItemEffect,
+      Effects::ApplyConditionEffect,
+      Effects::RemoveConditionEffect,
+      Effects::ModifierEffect,
+      Effects::PreventActionEffect,
+    ].index_by(&:type_key).freeze
   end
 
-  def self.build(schema, ctx:)
-    effect_type = schema['type']
-    class_for(effect_type).new(schema, ctx: ctx)
+  def self.class_for(effect_type)
+    map[effect_type.to_s] or raise(Effects::DefinitionError, "Unknown effect type: #{effect_type.inspect}")
+  end
+
+  def self.build(schema, ctx)
+    schema = schema.stringify_keys
+    class_for(schema['type']).new(schema, ctx)
   end
 end

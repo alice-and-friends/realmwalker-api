@@ -1,13 +1,13 @@
 # Conditions and HP: implementation plan
 
-Status (2026-12-13): **steps 1 and 2 are built** on `wip/turnbased-combat` (local, not pushed), approved by Alice: the tables, models, condition types, evaluator and tests. There are no controllers, routes or serializers yet, because Alice wants to try it in the Rails console first. The other steps need her OK.
+Status (2026-12-13): **steps 1, 2 and the effects part of step 5 are built** on `wip/turnbased-combat`, approved by Alice. Conditions now run on the effects engine (see [effects.md](effects.md), migration 705). There are no controllers, routes or serializers for conditions yet, because Alice wants to try it in the Rails console first. The other steps need her OK.
 
 Alice proposed this as the first piece of work: build a really good condition system and HP, and postpone battles. Design background is in [combat.md](combat.md), under "Design input from Alice" and "Conditions".
 
 **What was built, and the defaults chosen for open decisions** (simple and reversible, flagged for Alice):
-- `Condition`, `ConditionTick`, `ConditionTypes` (in code: `poison` −5 HP every 60 s for 10 min, `regeneration` +1 HP every 60 s, permanent; **placeholder numbers**), the `HasConditions` concern on `User` and `Dungeon`, and `ConditionEvaluator`. Migration `702_create_conditions`.
-- API: `apply_condition!(key, source:, now:, **overrides)`, `remove_condition!(key, source: :any)`, `evaluate_conditions!(now:)`, `affected_by?(key)`, `condition_instances`, `condition_ticks`.
-- **Reapplying from the same source refreshes** (new duration and values, stacks stay 1). Different sources get separate instances.
+- `Condition`, `ConditionTick`, `ConditionTypes` (in code, with effects by trigger: `poison` 3 damage per stack every 60 s for 10 min, stacks to 5; `regeneration` +1 HP every 60 s, permanent; `sundered` −2 defence per stack; `stunned` can't act; **placeholder numbers**), the `HasConditions` concern on `User` and `Dungeon`, and `ConditionEvaluator`. Migrations 702, 703, 705.
+- API: `apply_condition!(key, source:, source_action:, stacks:, now:, **overrides)`, `remove_condition!(key, source: :any)`, `evaluate_conditions!(now:)`, `condition_modifier(stat)`, `can_act?`, `affected_by?(key)`, `condition_instances`, `condition_ticks`.
+- **Stacking is decided per condition type** (Alice): `stack`, `refresh` or `unique`. See effects.md.
 - **0 HP is only reported** (`Result#reached_zero`, plus overkill on the tick). Nothing dies.
 - Regeneration is **not** given to anyone automatically yet. That's step 3.
 - The association is called `condition_instances` because the old `conditions` `text[]` column still exists (step 7).
@@ -46,18 +46,17 @@ This replaces the earlier leaning that conditions tick by real time during battl
 | `key` | Condition type, e.g. `poison`, `regeneration` |
 | `source_type`, `source_id` (uuid, nullable) | Who caused it. Null for innate conditions such as regeneration |
 | `source_action_id` (nullable) | The action that applied it, when there is one |
-| `hp_per_tick` | Signed: negative for poison, positive for regeneration |
 | `tick_interval_seconds` | Time between ticks |
-| `stacks` | Defaults to 1. Its meaning depends on the stack-or-refresh decision |
+| `stacks` | Defaults to 1. Every effect amount is multiplied by it. Capped by the type's `max_stacks` |
 | `applied_at`, `last_ticked_at`, `expires_at` (nullable) | A null `expires_at` means permanent |
 | `next_tick_at` | Indexed. Lets a single query find whatever is due |
 | `timing` | `time` now. `turn` is reserved for stun-style effects later |
 
 **`condition_ticks`**: the tick log, append only.
 
-`condition_id`, subject, source, `key`, `due_at` (when the tick was due, not when it was noticed), `hp_before`, `hp_delta` (what was actually applied after capping), `hp_after`, `overkill`/`overheal`. Battles can later show ticks on their participants from this table, or copy them into their own log.
+One row per effect result: `condition_id`, subject, source, `key`, `due_at` (when the tick was due, not when it was noticed), `event` (tick, apply, expire, remove), `trigger` (time or turn), `effect_type`, `result` (the effect result hash), `hp_before`, `hp_delta` (what was actually applied after capping), `hp_after`, `overkill`/`overheal`. Battles can later show ticks on their participants from this table, or copy them into their own log.
 
-**Condition types**: a small registry of definitions (key, name, default rate and interval, stacking rule, whether it's harmful). Open question: code or seeded data. See Decisions.
+**Condition types**: a registry in code (`ConditionTypes`): name, tick interval, duration, stacking rule, max stacks, whether it's harmful, and effects by trigger.
 
 The unused `conditions` `text[]` columns on `users` and `realm_locations` would be dropped once the new table is in use.
 
@@ -82,8 +81,7 @@ Evaluating twice for the same `now` must change nothing (idempotent). A player w
 
 ## Applying and removing conditions
 
-- New resolver effects `add_condition` and `remove_condition`, validated through `effect_schemas` like the existing effects. The commented-out `vampiric_bite` and `cure_poison` already sketch this shape.
-- Out-of-battle actions (`POST /actions` without `battle_id`) need `apply_outcome!` to work. That makes potions, antidotes and a test poison usable without battles.
+- **Built:** effects `apply_condition` and `remove_condition`, used by the placeholder moves Venom Strike, Sunder Armor and Cleanse. `POST /actions` now applies outcomes, with or without a battle.
 - Regeneration: every user gets a permanent `regeneration` instance on creation, and a migration backfills existing users. Whether dungeons get one is a decision.
 
 ## API
@@ -122,9 +120,9 @@ Battles then build on this: a move evaluates both participants first, and the ba
 
 ## Decisions needed from Alice
 
-1. **Reapplying your own condition:** does it stack (stronger, or a second instance) or refresh the duration? Different casters always get separate instances. *Built default: refresh.*
+1. ~~Reapplying your own condition~~ Decided: per condition type (stack, refresh or unique).
 2. **Can conditions kill outside battle?** If poison takes a player to 0 HP on the map, do they die? `handle_death` without a dungeon destroys unequipped items. Alternatively, HP could stop at 1 outside battle. *Built default: HP stops at 0 and it's reported. Nothing dies.*
 3. **Max HP:** keep a flat 100 for now, or derive it from Vitality and level?
 4. **Regeneration:** its rate (for example "full HP in 8 hours"), whether dungeons regenerate, and whether it keeps running during battle. If time-based applies everywhere, it does.
-5. **Condition definitions:** in code (simple, versioned) or seeded data like `ActionType` (editable without deploys)? *Built default: code.*
+5. ~~Condition definitions~~ Decided: in code, like action types.
 6. **Test numbers:** placeholder poison and antidote values for development.

@@ -2,7 +2,8 @@
 
 # One active condition instance on a subject (User or Dungeon), e.g. "poisoned by Bob".
 # Conditions are time-based: they tick every tick_interval_seconds until expires_at (nil = permanent).
-# Ticks are applied lazily by ConditionEvaluator and logged as ConditionTicks.
+# What a tick does comes from the condition type's effects (ConditionTypes, docs/effects.md), scaled by stacks.
+# Ticks are applied lazily by ConditionEvaluator and every effect result is logged as a ConditionTick.
 class Condition < ApplicationRecord
   TIMINGS = %w[time turn].freeze # 'turn' is reserved for stun-style effects and not evaluated yet
 
@@ -13,8 +14,8 @@ class Condition < ApplicationRecord
   validates :key, presence: true, inclusion: { in: ->(_condition) { ConditionTypes.keys } }
   validates :timing, inclusion: { in: TIMINGS }
   validates :tick_interval_seconds, numericality: { only_integer: true, greater_than: 0 }
-  validates :hp_per_tick, numericality: { only_integer: true }
   validates :stacks, numericality: { only_integer: true, greater_than_or_equal_to: 1 }
+  validate :stacks_within_max
   validates :applied_at, :next_tick_at, presence: true
   validate :must_expire_after_being_applied
 
@@ -29,11 +30,15 @@ class Condition < ApplicationRecord
   end
 
   def name
-    definition[:name]
+    definition.name
   end
 
   def harmful?
-    definition[:harmful]
+    definition.harmful?
+  end
+
+  def effects_for(trigger)
+    definition.effects_for(trigger)
   end
 
   def permanent?
@@ -42,11 +47,6 @@ class Condition < ApplicationRecord
 
   def tick_interval
     tick_interval_seconds.seconds
-  end
-
-  # HP change for one tick, before capping
-  def hp_change_per_tick
-    hp_per_tick * stacks
   end
 
   def paused?
@@ -63,8 +63,9 @@ class Condition < ApplicationRecord
     timing == 'time' && !paused? && next_tick_at <= now && ticks_remaining?
   end
 
+  # Paused conditions don't expire by the clock; in battle they run out by turns (ticks_remaining?)
   def expired?(now)
-    expires_at.present? && expires_at <= now
+    !paused? && expires_at.present? && expires_at <= now
   end
 
   # Marks the next tick as done and schedules the one after it
@@ -96,6 +97,12 @@ class Condition < ApplicationRecord
   end
 
   private
+
+  def stacks_within_max
+    return unless ConditionTypes.valid?(key) && stacks.is_a?(Integer)
+
+    errors.add(:stacks, "can't be more than #{definition.max_stacks}") if stacks > definition.max_stacks
+  end
 
   def must_expire_after_being_applied
     return if expires_at.nil? || applied_at.nil?

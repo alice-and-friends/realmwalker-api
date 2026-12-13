@@ -4,8 +4,10 @@
 #
 # Conditions are time-based, so instead of a background job ticking every player, we evaluate a subject
 # whenever it is read or acts. Due ticks from all of its conditions are applied in time order (ties by
-# condition id), HP is capped between 0 and max_hp, each tick that changed HP is logged as a ConditionTick,
-# and expired conditions are removed. Evaluating twice for the same `now` changes nothing.
+# condition id). Each tick runs the condition type's on_tick effects through the effects engine
+# (EffectContext + HpLedger, scaled by stacks, never rolling). Every effect result that did something is
+# logged as a ConditionTick. Expired conditions run their on_expire effects and are removed.
+# Evaluating twice for the same `now` changes nothing.
 #
 # Reaching 0 HP is only reported (Result#reached_zero). What it means outside battle is an open decision
 # (docs/conditions.md), so nothing dies here yet.
@@ -45,58 +47,25 @@ class ConditionEvaluator
     end
   end
 
-  # While the subject is in battle its conditions are paused, and each battle turn applies exactly one tick
-  # of every paused, time-based condition that has ticks left, in the order they were applied.
-  # Ticks are logged with trigger 'turn' and due_at = now. A condition whose last tick was used up is removed.
-  # Running (unpaused) conditions are not touched, so calling this outside battle does nothing.
-  def tick_turn_without_lock!
-    conditions = @subject.condition_instances.paused.where(timing: 'time').order(:id).to_a
-    hp = hp_before = current_hp
-    ticks = []
-
-    conditions.select(&:ticks_remaining?).each do |condition|
-      new_hp = (hp + condition.hp_change_per_tick).clamp(0, max_hp)
-      ticks << build_tick(condition, hp, new_hp, due_at: @now, trigger: 'turn') if new_hp != hp
-      hp = new_hp
-      condition.advance_tick!
-    end
-
-    expired = conditions.reject(&:ticks_remaining?)
-    persist!(conditions - expired, expired, ticks, hp_before, hp)
-
-    Result.new(
-      ticks: ticks,
-      expired: expired,
-      hp_before: hp_before,
-      hp_after: hp,
-      reached_zero: hp.zero? && ticks.any? { |tick| tick.hp_delta.negative? },
-    )
-  end
-
   # For callers that already hold the subject's lock (e.g. HasConditions#apply_condition!)
   def evaluate_without_lock!
+    start!
     conditions = @subject.condition_instances.due(@now).order(:id).to_a
-    hp = current_hp
-    return Result.new(ticks: [], expired: [], hp_before: hp, hp_after: hp, reached_zero: false) if conditions.empty?
+    return finish!([], []) if conditions.empty?
 
-    hp_before = hp
-    ticks = []
     tick_count = 0
-
     loop do
       due = conditions.select { |condition| condition.tick_due?(@now) }
       break if due.empty?
 
       # Nothing would change (e.g. regeneration at full HP, poison at 0 HP): skip ahead instead of looping
-      if nothing_would_change?(due, hp)
+      if due.all? { |condition| noop_tick?(condition) }
         due.each { |condition| condition.fast_forward!(@now) }
         next
       end
 
       condition = due.min_by { |c| [c.next_tick_at, c.id] }
-      new_hp = (hp + condition.hp_change_per_tick).clamp(0, max_hp)
-      ticks << build_tick(condition, hp, new_hp) if new_hp != hp
-      hp = new_hp
+      run_trigger(condition, 'on_tick', event: 'tick', due_at: condition.next_tick_at, clock: 'time')
       condition.advance_tick!
 
       tick_count += 1
@@ -104,35 +73,110 @@ class ConditionEvaluator
     end
 
     expired = conditions.select { |condition| condition.expired?(@now) }
-    persist!(conditions - expired, expired, ticks, hp_before, hp)
+    expired.each { |condition| run_trigger(condition, 'on_expire', event: 'expire', due_at: condition.expires_at, clock: 'time') }
+    finish!(conditions - expired, expired)
+  end
 
-    Result.new(
-      ticks: ticks,
-      expired: expired,
-      hp_before: hp_before,
-      hp_after: hp,
-      reached_zero: hp.zero? && ticks.any? { |tick| tick.hp_delta.negative? },
-    )
+  # While the subject is in battle its conditions are paused, and each battle turn applies exactly one tick
+  # of every paused, time-based condition that has ticks left, in the order they were applied.
+  # Ticks are logged with trigger 'turn' and due_at = now. A condition whose last tick was used up expires.
+  # Running (unpaused) conditions are not touched, so calling this outside battle does nothing.
+  def tick_turn_without_lock!
+    start!
+    conditions = @subject.condition_instances.paused.where(timing: 'time').order(:id).to_a
+
+    conditions.select(&:ticks_remaining?).each do |condition|
+      run_trigger(condition, 'on_tick', event: 'tick', due_at: @now, clock: 'turn')
+      condition.advance_tick!
+    end
+
+    expired = conditions.reject(&:ticks_remaining?)
+    expired.each { |condition| run_trigger(condition, 'on_expire', event: 'expire', due_at: @now, clock: 'turn') }
+    finish!(conditions - expired, expired)
+  end
+
+  # Runs one non-tick trigger of a condition right away and writes it (used by HasConditions for on_apply,
+  # and for on_expire when a condition is removed). Caller holds the lock. Returns the logged ConditionTicks.
+  def run_event_without_lock!(condition, trigger, event:, stacks: condition.stacks)
+    start!
+    clock = @subject.conditions_paused? ? 'turn' : 'time'
+    run_trigger(condition, trigger, event: event, due_at: @now, clock: clock, stacks: stacks)
+    @ledger.apply!
+    @ticks.each(&:save!)
+    @ticks
   end
 
   private
 
-  def current_hp
-    (@subject.hp || max_hp).to_i
+  def start!
+    @ledger = HpLedger.new
+    @ticks = []
+    @hp_before = @ledger.hp_of(@subject)
   end
 
-  def max_hp
-    @subject.max_hp.to_i
+  def finish!(remaining, expired)
+    remaining.each { |condition| condition.save! if condition.changed? }
+    Condition.where(id: expired.map(&:id)).delete_all if expired.any?
+    @ledger.apply!
+    @ticks.each(&:save!)
+
+    hp_after = @ledger.hp_of(@subject)
+    Result.new(
+      ticks: @ticks,
+      expired: expired,
+      hp_before: @hp_before,
+      hp_after: hp_after,
+      reached_zero: hp_after.zero? && @hp_before.positive?,
+    )
   end
 
-  def nothing_would_change?(due, hp)
-    (hp >= max_hp && due.all? { |c| c.hp_change_per_tick >= 0 }) ||
-      (hp <= 0 && due.all? { |c| c.hp_change_per_tick <= 0 })
+  def run_trigger(condition, trigger, event:, due_at:, clock:, stacks: condition.stacks)
+    effects = condition.effects_for(trigger)
+    return if effects.empty?
+
+    ctx = EffectContext.new(
+      roles: roles_for(condition),
+      trigger: trigger,
+      now: due_at,
+      stacks: stacks,
+      ledger: @ledger,
+    )
+    Effects.run(effects, ctx)
+    ctx.results.each do |result|
+      next if result.key?('skipped')
+      next if result.key?('hp_delta') && result['hp_delta'].zero?
+
+      @ticks << build_tick(condition, result, event: event, due_at: due_at, clock: clock)
+    end
   end
 
-  def build_tick(condition, hp_before, hp_after, due_at: condition.next_tick_at, trigger: 'time')
-    intended = condition.hp_change_per_tick
-    applied = hp_after - hp_before
+  def roles_for(condition)
+    { 'self' => @subject, 'source' => source_of(condition) }
+  end
+
+  # The source can be this subject itself (self-inflicted), so reuse the loaded object then
+  def source_of(condition)
+    @sources ||= {}
+    return @subject if condition.source_id == @subject.id && condition.source_type == @subject.class.polymorphic_name
+
+    @sources[[condition.source_type, condition.source_id]] ||= condition.source
+  end
+
+  # A tick changes nothing if every on_tick effect is a no-op: damage on someone at 0 HP, healing at full HP.
+  def noop_tick?(condition)
+    condition.effects_for('on_tick').all? do |effect|
+      recipient = roles_for(condition)[effect.fetch('on', 'self')]
+      next true if recipient.nil?
+
+      case effect['type']
+      when 'damage' then @ledger.hp_of(recipient) <= 0
+      when 'heal' then @ledger.hp_of(recipient) >= @ledger.max_hp_of(recipient)
+      else false
+      end
+    end
+  end
+
+  def build_tick(condition, result, event:, due_at:, clock:)
     ConditionTick.new(
       subject: @subject,
       condition_id: condition.id,
@@ -140,19 +184,15 @@ class ConditionEvaluator
       source_type: condition.source_type,
       source_id: condition.source_id,
       due_at: due_at,
-      trigger: trigger,
-      hp_before: hp_before,
-      hp_delta: applied,
-      hp_after: hp_after,
-      overkill: intended.negative? ? (applied - intended) : 0,
-      overheal: intended.positive? ? (intended - applied) : 0,
+      trigger: clock,
+      event: event,
+      effect_type: result['effect'],
+      result: result,
+      hp_before: result['hp_before'],
+      hp_delta: result['hp_delta'],
+      hp_after: result['hp_after'],
+      overkill: result.fetch('overkill', 0),
+      overheal: result.fetch('overheal', 0),
     )
-  end
-
-  def persist!(remaining, expired, ticks, hp_before, hp_after)
-    remaining.each { |condition| condition.save! if condition.changed? }
-    Condition.where(id: expired.map(&:id)).delete_all if expired.any?
-    ticks.each(&:save!)
-    @subject.update_columns(hp: hp_after) if hp_after != hp_before # rubocop:disable Rails/SkipsModelValidations
   end
 end

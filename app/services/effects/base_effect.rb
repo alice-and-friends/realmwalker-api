@@ -1,61 +1,74 @@
 # frozen_string_literal: true
 
-# Base class for all runtime-only effects.
-# - schema: static prescription hash from ActionType (effect schema)
-# - ctx:    ActionResolutionContext (read-only runtime state + emitters)
+# Base class for effects. Subclasses set type_key and triggers, validate their own params,
+# and implement resolve!, which reports results to the context without writing anything.
 class Effects::BaseEffect
-  include Effects::SchemaHelper
+  class_attribute :type_key, :triggers
 
   attr_reader :schema, :ctx
 
-  def initialize(schema, ctx:)
-    @schema = schema.symbolize_keys.freeze
-    @ctx    = ctx
+  # Static check of one effect definition, e.g. at boot and in tests
+  def self.validate_definition!(schema, trigger:)
+    raise Effects::DefinitionError, "#{type_key}: not allowed on #{trigger}" unless triggers.include?(trigger)
+
+    role = schema.fetch('on', 'self')
+    roles = trigger == 'on_use' ? Effects::ACTION_ROLES : Effects::CONDITION_ROLES
+    raise Effects::DefinitionError, "#{type_key}: role '#{role}' is not allowed on #{trigger}" unless roles.include?(role)
+    if schema.key?('requires_hit') && trigger != 'on_use'
+      raise Effects::DefinitionError, "#{type_key}: requires_hit only applies to actions"
+    end
+
+    validate_params!(schema)
+    true
   end
 
-  # Compile-time shape check for the schema hash (no runtime state).
-  def self.validate_schema!(_schema)
-    raise NotImplementedError
+  def self.validate_params!(_schema); end
+
+  def self.require_positive_integer!(schema, key)
+    return if schema[key].is_a?(Integer) && schema[key].positive?
+
+    raise Effects::DefinitionError, "#{type_key}: '#{key}' must be a positive integer"
   end
 
-  # Runtime validation; subclasses may raise ActionResolverError.
-  def validate!; end
+  def initialize(schema, ctx)
+    @schema = schema
+    @ctx = ctx
+  end
 
-  # Compute outcomes and emit them via ctx; must be implemented by subclasses.
+  def role
+    schema.fetch('on', 'self')
+  end
+
+  def recipient
+    ctx.entity(role)
+  end
+
+  # Only actions roll. By default an effect needs a hit when it lands on the target of a hostile action;
+  # effects on yourself (costs, self-curses, drinking a potion) always happen. Definitions can override this.
+  def requires_hit?
+    return false unless ctx.rolled?
+
+    schema.fetch('requires_hit') { role == 'target' && ctx.hostile? }
+  end
+
+  def critical?
+    requires_hit? && ctx.roll == 'crit'
+  end
+
+  # Effects on someone already at 0 HP are skipped where that makes sense (see skip_when_down?)
+  def skip_when_down?
+    false
+  end
+
+  def run!
+    return ctx.skip(self, 'no_recipient') if recipient.nil?
+    return ctx.skip(self, 'miss') if requires_hit? && ctx.roll == 'miss'
+    return ctx.skip(self, 'down') if skip_when_down? && ctx.hp_of(recipient) <= 0
+
+    resolve!
+  end
+
   def resolve!
     raise NotImplementedError
-  end
-
-  # Helpers
-  def resolve_target
-    case @schema[:target_method]
-    when Effects::TargetMethods::SELF
-      raise 'TargetMethods::SELF requires ctx.actor' unless ctx.actor
-
-      ctx.actor
-    when Effects::TargetMethods::SELF_UNLESS_SPECIFIED
-      raise 'TargetMethods::SELF_UNLESS_SPECIFIED requires one of ctx.actor, ctx.target' unless ctx.actor || ctx.target
-
-      ctx.target || ctx.actor
-    when Effects::TargetMethods::SPECIFY
-      raise 'TargetMethods::SPECIFY requires ctx.target' unless ctx.target
-
-      ctx.target
-    when Effects::TargetMethods::SPECIFY_OTHER
-      raise 'TargetMethods::SPECIFY_OTHER requires ctx.actor' unless ctx.actor
-      raise 'TargetMethods::SPECIFY_OTHER requires ctx.target' unless ctx.target
-      raise 'Targeting self is not allowed' if ctx.target.eql? ctx.actor
-
-      ctx.target
-    when Effects::TargetMethods::EVERYONE
-      raise NotImplementedError
-      # if ctx.battle
-      #   ctx.battle.participants
-      # else
-      #   [ctx.actor, ctx.target].compact
-      # end
-    else
-      raise "Unable to resolve effect target - unsupported target method: #{@schema[:target_method]}."
-    end
   end
 end

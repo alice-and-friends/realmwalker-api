@@ -9,7 +9,7 @@ class Api::V1::ActionsController < Api::V1::ApiController
   def index
     # Returns list of available actions
     available_actions = ActionHelper.actor(@current_user).available_actions
-    render json: { available_actions: available_actions }
+    render json: { available_actions: available_actions.map(&:as_json) }
   end
 
   def create
@@ -20,18 +20,10 @@ class Api::V1::ActionsController < Api::V1::ApiController
       inventory_item: @inventory_item,
       battle: @battle,
     )
+    resolver.resolve!
+    action = resolver.apply!
 
-    outcome = resolver.resolve!
-
-    # Persist AFTER successful resolution
-    # action = resolver.action
-    # action.save!
-
-    # Now apply domain mutations (hp, conditions, inventory, etc.)
-    # resolver.apply_outcome!(outcome)
-
-    # render json: { success: true, action_id: action.id, outcome: outcome }
-    render json: { success: true }
+    render json: { success: true, action_id: action.id, outcome: resolver.outcome }
   rescue ActionResolverError => e
     render json: { success: false, error: e.message }, status: :unprocessable_entity
   end
@@ -49,9 +41,9 @@ class Api::V1::ActionsController < Api::V1::ApiController
       return render json: { error: 'action_type_key is required' }, status: :bad_request
     end
 
-    @action_type = ActionType.find_by!(key: action_type_key)
-  rescue ActiveRecord::RecordNotFound
-    render json: { error: "Invalid action_type_key '#{action_type_key}', valid keys are: #{ActionType.pluck(:key).join(', ')}" }, status: :not_found
+    @action_type = ActionTypes.find(action_type_key)
+  rescue ActionTypes::UnknownActionType
+    render json: { error: "Invalid action_type_key '#{action_type_key}', valid keys are: #{ActionTypes.keys.join(', ')}" }, status: :not_found
   end
 
   def find_target
@@ -59,9 +51,13 @@ class Api::V1::ActionsController < Api::V1::ApiController
     id = action_params[:target_id]
     return if type.blank? && id.blank?
 
+    unless Battle.valid_opponent_type?(type)
+      return render json: { error: "Invalid target_type '#{type}'" }, status: :bad_request
+    end
+
     @target = type.constantize.find(id)
   rescue ActiveRecord::RecordNotFound
-    render json: { error: "Battle##{id} not found" }, status: :not_found
+    render json: { error: "#{type}##{id} not found" }, status: :not_found
   end
 
   def find_inventory_item
@@ -70,7 +66,7 @@ class Api::V1::ActionsController < Api::V1::ApiController
 
     @inventory_item = InventoryItem.find(id)
   rescue ActiveRecord::RecordNotFound
-    render json: { error: "Battle##{id} not found" }, status: :not_found
+    render json: { error: "InventoryItem##{id} not found" }, status: :not_found
   end
 
   def find_battle

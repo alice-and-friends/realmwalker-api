@@ -1,25 +1,119 @@
 # frozen_string_literal: true
 
-# Definitions of the condition types a player or dungeon can have.
-# Kept in code for now (a decision still open for Alice: code vs. seeded data, see docs/conditions.md).
+# Definitions of the condition types a player or dungeon can have, built on the effects engine (docs/effects.md).
 # All numbers are PLACEHOLDERS for development and testing, not designed values.
+#
+# - effects: effect definitions grouped by trigger. on_apply / on_tick / on_expire run through the engine
+#   (never roll, never crit); while_active effects are only queried (HasConditions#condition_modifier, #can_act?).
+#   In condition effects 'self' is whoever has the condition and 'source' is whoever applied it.
+# - stacking: what reapplying does. Decided per condition type (Alice, 2026-12-13):
+#     'stack'   - same source adds stacks (up to max_stacks) and restarts the duration. Effects scale with stacks.
+#     'refresh' - same source restarts the duration; stays at 1 stack. Other sources get their own instance.
+#     'unique'  - one instance per subject whatever the source; reapplying only restarts the duration.
+# - tick_interval_seconds / duration_seconds: real time outside battle. In battle each turn is one tick,
+#   so duration / interval is also the number of turns it lasts. duration nil = permanent.
 module ConditionTypes
-  DEFINITIONS = {
+  STACKING = %w[stack refresh unique].freeze
+
+  class UnknownConditionType < ArgumentError; end
+
+  Definition = Struct.new(:key, :name, :harmful, :stacking, :max_stacks, :tick_interval_seconds, :duration_seconds, :effects,
+                          keyword_init: true) do
+    def harmful?
+      harmful
+    end
+
+    def effects_for(trigger)
+      effects.fetch(trigger.to_s, [])
+    end
+
+    def validate!
+      raise Effects::DefinitionError, "#{key}: stacking must be one of #{STACKING.join(', ')}" unless STACKING.include?(stacking)
+      raise Effects::DefinitionError, "#{key}: max_stacks must be a positive integer" unless max_stacks.is_a?(Integer) && max_stacks.positive?
+      raise Effects::DefinitionError, "#{key}: only 'stack' conditions can have max_stacks > 1" if max_stacks > 1 && stacking != 'stack'
+      unless tick_interval_seconds.is_a?(Integer) && tick_interval_seconds.positive?
+        raise Effects::DefinitionError, "#{key}: tick_interval_seconds must be a positive integer"
+      end
+      unless duration_seconds.nil? || (duration_seconds.is_a?(Integer) && duration_seconds.positive?)
+        raise Effects::DefinitionError, "#{key}: duration_seconds must be nil or a positive integer"
+      end
+
+      effects.each do |trigger, list|
+        raise Effects::DefinitionError, "#{key}: unknown trigger #{trigger}" unless Effects::CONDITION_TRIGGERS.include?(trigger)
+
+        list.each_with_index do |effect, index|
+          Effects.validate_definition!(effect, trigger: trigger)
+        rescue Effects::DefinitionError => e
+          raise Effects::DefinitionError, "#{key}: #{trigger} effect ##{index}: #{e.message}"
+        end
+      end
+      true
+    end
+  end
+
+  RAW_DEFINITIONS = {
     'poison' => {
       name: 'Poisoned',
-      hp_per_tick: -5,
+      harmful: true,
+      stacking: 'stack', # Strength is modulated by stacks (Alice, 2026-12-13)
+      max_stacks: 5,
       tick_interval_seconds: 60,
       duration_seconds: 10 * 60,
-      harmful: true,
+      effects: {
+        on_tick: [{ type: 'damage', on: 'self', amount: 3, damage_type: 'poison' }],
+      },
     },
     'regeneration' => {
       name: 'Regeneration',
-      hp_per_tick: 1,
+      harmful: false,
+      stacking: 'unique',
       tick_interval_seconds: 60,
       duration_seconds: nil, # Permanent
-      harmful: false,
+      effects: {
+        on_tick: [{ type: 'heal', on: 'self', amount: 1 }],
+      },
+    },
+    'sundered' => {
+      name: 'Sundered',
+      harmful: true,
+      stacking: 'stack',
+      max_stacks: 3,
+      tick_interval_seconds: 60,
+      duration_seconds: 5 * 60,
+      effects: {
+        while_active: [{ type: 'modifier', stat: 'defense', amount: -2 }],
+      },
+    },
+    'stunned' => {
+      name: 'Stunned',
+      harmful: true,
+      stacking: 'unique', # Like "Frightened": doubling it makes no sense
+      tick_interval_seconds: 60,
+      duration_seconds: 60, # One turn in battle
+      effects: {
+        while_active: [{ type: 'prevent_action' }],
+      },
     },
   }.freeze
+
+  DEFINITIONS = RAW_DEFINITIONS.to_h do |key, raw|
+    effects = raw.fetch(:effects, {}).to_h { |trigger, list| [trigger.to_s, list.map { |e| e.deep_stringify_keys.freeze }.freeze] }
+    definition = Definition.new(
+      key: key,
+      name: raw[:name],
+      harmful: raw[:harmful],
+      stacking: raw[:stacking],
+      max_stacks: raw.fetch(:max_stacks, 1),
+      tick_interval_seconds: raw[:tick_interval_seconds],
+      duration_seconds: raw[:duration_seconds],
+      effects: effects.freeze,
+    )
+    [key, definition.freeze]
+  end.freeze
+
+  def self.all
+    DEFINITIONS.values
+  end
 
   def self.keys
     DEFINITIONS.keys
@@ -30,6 +124,11 @@ module ConditionTypes
   end
 
   def self.find(key)
-    DEFINITIONS.fetch(key.to_s) { raise ArgumentError, "Unknown condition type: #{key.inspect}" }
+    DEFINITIONS.fetch(key.to_s) { raise UnknownConditionType, "Unknown condition type: #{key.inspect}" }
+  end
+
+  def self.validate_all!
+    all.each(&:validate!)
+    true
   end
 end

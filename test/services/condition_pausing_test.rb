@@ -3,7 +3,7 @@
 require 'test_helper'
 
 # In battle the condition clock pauses and each battle turn counts as one tick.
-# Placeholder numbers from ConditionTypes: poison -5 HP every 60 s for 10 min (10 ticks), regeneration +1 HP every 60 s.
+# Placeholder numbers from ConditionTypes: poison 3 damage every 60 s for 10 min (10 ticks), regeneration +1 HP every 60 s.
 class ConditionPausingTest < ActiveSupport::TestCase
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
@@ -28,11 +28,11 @@ class ConditionPausingTest < ActiveSupport::TestCase
   test 'pausing settles due ticks, then time stops counting' do
     @player.apply_condition!('poison', source: @dragon, now: @t0)
     @player.pause_conditions!(now: @t0 + 2.minutes)
-    assert_equal 90, @player.reload.hp
+    assert_equal 94, @player.reload.hp
 
     result = @player.evaluate_conditions!(now: @t0 + 1.hour)
     assert_empty result.ticks
-    assert_equal 90, @player.reload.hp
+    assert_equal 94, @player.reload.hp
   end
 
   test 'each battle turn applies one tick' do
@@ -40,7 +40,7 @@ class ConditionPausingTest < ActiveSupport::TestCase
     @player.pause_conditions!(now: @t0)
 
     3.times { |turn| @player.tick_conditions_for_turn!(now: @t0 + (turn * 10).seconds) }
-    assert_equal 85, @player.reload.hp
+    assert_equal 91, @player.reload.hp
 
     ticks = @player.condition_ticks.chronological
     assert_equal %w[turn turn turn], ticks.map(&:trigger)
@@ -53,11 +53,11 @@ class ConditionPausingTest < ActiveSupport::TestCase
     @player.pause_conditions!(now: @t0)
 
     10.times { |turn| @player.tick_conditions_for_turn!(now: @t0 + turn.seconds) }
-    assert_equal 50, @player.reload.hp
+    assert_equal 70, @player.reload.hp
     assert_not @player.affected_by?('poison')
 
     @player.tick_conditions_for_turn!(now: @t0 + 20.seconds)
-    assert_equal 50, @player.reload.hp
+    assert_equal 70, @player.reload.hp
   end
 
   test 'resuming keeps used-up ticks and the time left until the next tick' do
@@ -65,7 +65,7 @@ class ConditionPausingTest < ActiveSupport::TestCase
     @player.evaluate_conditions!(now: @t0 + 90.seconds) # 1 tick by time, next due at t0 + 120 s
     @player.pause_conditions!(now: @t0 + 90.seconds)
     2.times { @player.tick_conditions_for_turn!(now: @t0 + 100.seconds) } # 2 ticks by turns
-    assert_equal 85, @player.reload.hp
+    assert_equal 91, @player.reload.hp
 
     resumed_at = @t0 + 1.hour + 90.seconds # Paused for exactly 1 hour
     @player.resume_conditions!(now: resumed_at)
@@ -74,10 +74,10 @@ class ConditionPausingTest < ActiveSupport::TestCase
     assert_equal @t0 + 1.hour + 600.seconds, poison.expires_at
 
     @player.evaluate_conditions!(now: @t0 + 1.hour + 240.seconds)
-    assert_equal 80, @player.reload.hp
+    assert_equal 88, @player.reload.hp
 
     @player.evaluate_conditions!(now: @t0 + 2.hours) # 10 ticks in total, then gone
-    assert_equal 50, @player.reload.hp
+    assert_equal 70, @player.reload.hp
     assert_not @player.affected_by?('poison')
   end
 
@@ -90,7 +90,7 @@ class ConditionPausingTest < ActiveSupport::TestCase
     assert_equal 100, @player.reload.hp
 
     @player.tick_conditions_for_turn!(now: @t0 + 1.hour)
-    assert_equal 95, @player.reload.hp
+    assert_equal 97, @player.reload.hp
   end
 
   test 'a turn tick outside battle does nothing' do
@@ -108,5 +108,23 @@ class ConditionPausingTest < ActiveSupport::TestCase
 
     3.times { @player.tick_conditions_for_turn!(now: @t0 + 5.seconds) }
     assert_equal 93, @player.reload.hp
+  end
+
+  test 'a stun applied in battle lasts one turn' do
+    @player.pause_conditions!(now: @t0)
+    @player.apply_condition!('stunned', source: @dragon, now: @t0)
+    assert_not @player.can_act?(now: @t0 + 1.hour)
+
+    @player.tick_conditions_for_turn!(now: @t0 + 1.hour)
+    assert @player.can_act?(now: @t0 + 1.hour)
+  end
+
+  test 'reapplying during battle restarts the duration from the pause' do
+    @player.apply_condition!('poison', source: @dragon, now: @t0)
+    @player.pause_conditions!(now: @t0 + 5.minutes)
+    poison = @player.apply_condition!('poison', source: @dragon, now: @t0 + 1.hour)
+
+    assert_equal 2, poison.stacks
+    assert_equal @t0 + 15.minutes, poison.expires_at, 'counted from when the clock paused'
   end
 end

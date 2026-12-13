@@ -1,28 +1,15 @@
 # frozen_string_literal: true
 
+# { type: 'heal', on: 'self', amount: 25 }
 class Effects::HealEffect < Effects::BaseEffect
-  # Static schema validation (called by ActionType validation)
-  def self.validate_schema!(schema)
-    schema_validation(schema) do
-      require_inclusion(
-        :target_method,
-        [Effects::TargetMethods::SELF, Effects::TargetMethods::SELF_UNLESS_SPECIFIED, Effects::TargetMethods::SPECIFY],
-      )
-    end
-  end
+  self.type_key = 'heal'
+  self.triggers = %w[on_use on_apply on_tick on_expire].freeze
 
-  def validate!
-    target = resolve_target
-    raise ActionResolverError, 'Resolved target does not respond to hp' unless target.respond_to?(:hp)
+  def self.validate_params!(schema)
+    require_positive_integer!(schema, 'amount')
   end
 
   def resolve!
-    min = 10
-    max = 10
-    amount = min == max ? min : ctx.rng.rand(min..max)
-
-    target = resolve_target
-    ctx.emit_hp_delta(target, amount)
-    ctx.log("Heal #{target.class}(#{target.id}) +#{amount}") if ctx.verbose
+    ctx.change_hp(self, recipient, schema['amount'] * ctx.stacks)
   end
 end

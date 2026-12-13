@@ -1,26 +1,20 @@
 # frozen_string_literal: true
 
+# { type: 'consume_item' } — uses up the inventory item the action was used with.
+# The action type names the item (item_name); the resolver checks it before anything runs.
 class Effects::ConsumeItemEffect < Effects::BaseEffect
-  # Static schema validation (called by ActionType validation)
-  def self.validate_schema!(schema)
-    schema_validation(schema) do
-      require_presence(:item_id)
-    end
-  end
+  self.type_key = 'consume_item'
+  self.triggers = %w[on_use].freeze
 
-  def validate!
-    # Check that it's the right kind of item (specified in the schema)
-    raise ArgumentError, 'An inventory item is required for ConsumeItemEffect' unless ctx.inventory_item
+  def self.validate_params!(schema)
+    return if schema.fetch('on', 'self') == 'self'
 
-    item_match = ctx.inventory_item.item_id == schema[:item_id]
-    raise ArgumentError, "Wrong item_id (#{ctx.inventory_item.item_id}), expected #{schema[:item_id]}" unless item_match
+    raise Effects::DefinitionError, 'consume_item: only the actor can consume an item'
   end
 
   def resolve!
-    transaction = InventoryTransaction.new(description: "#{ctx.action_type.name} ConsumeItemEffect #{@schema}")
-    transaction.order_destroy_item(ctx.inventory_item)
-    transaction.save_and_apply!
-    ctx.emit_inventory_transaction(transaction)
-    ctx.log("Consume #{ctx.inventory_item.item.name}(#{ctx.inventory_item.id})") if ctx.verbose
+    raise ActionResolverError, 'An inventory item is required' if ctx.inventory_item.nil?
+
+    ctx.consume_item(self, ctx.inventory_item)
   end
 end

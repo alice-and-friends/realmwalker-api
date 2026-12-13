@@ -10,24 +10,13 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 703) do
+ActiveRecord::Schema[7.0].define(version: 705) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pgcrypto"
   enable_extension "plpgsql"
   enable_extension "postgis"
 
-  create_table "action_types", force: :cascade do |t|
-    t.string "key", null: false
-    t.string "name", null: false
-    t.text "description"
-    t.jsonb "effect_schemas", default: [], null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["key"], name: "index_action_types_on_key", unique: true
-  end
-
   create_table "actions", force: :cascade do |t|
-    t.bigint "action_type_id", null: false
     t.bigint "battle_id"
     t.integer "sequence"
     t.jsonb "input_data", default: {}
@@ -39,7 +28,8 @@ ActiveRecord::Schema[7.0].define(version: 703) do
     t.uuid "actor_id", null: false
     t.string "target_type"
     t.uuid "target_id"
-    t.index ["action_type_id"], name: "index_actions_on_action_type_id"
+    t.string "action_type_key", null: false
+    t.index ["action_type_key"], name: "index_actions_on_action_type_key"
     t.index ["actor_type", "actor_id"], name: "index_actions_on_actor"
     t.index ["battle_id"], name: "index_actions_on_battle_id"
     t.index ["target_type", "target_id"], name: "index_actions_on_target"
@@ -71,13 +61,16 @@ ActiveRecord::Schema[7.0].define(version: 703) do
     t.string "source_type"
     t.uuid "source_id"
     t.datetime "due_at", null: false
-    t.integer "hp_before", null: false
-    t.integer "hp_delta", null: false
-    t.integer "hp_after", null: false
+    t.integer "hp_before"
+    t.integer "hp_delta"
+    t.integer "hp_after"
     t.integer "overkill", default: 0, null: false
     t.integer "overheal", default: 0, null: false
     t.datetime "created_at", null: false
     t.string "trigger", default: "time", null: false
+    t.string "event", default: "tick", null: false
+    t.string "effect_type", null: false
+    t.jsonb "result", default: {}, null: false
     t.index ["condition_id"], name: "index_condition_ticks_on_condition_id"
     t.index ["source_type", "source_id"], name: "index_condition_ticks_on_source"
     t.index ["subject_type", "subject_id", "due_at"], name: "index_condition_ticks_on_subject_and_due_at"
@@ -92,7 +85,6 @@ ActiveRecord::Schema[7.0].define(version: 703) do
     t.uuid "source_id"
     t.bigint "source_action_id"
     t.string "timing", default: "time", null: false
-    t.integer "hp_per_tick", default: 0, null: false
     t.integer "tick_interval_seconds", null: false
     t.integer "stacks", default: 1, null: false
     t.datetime "applied_at", null: false

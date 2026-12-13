@@ -10,10 +10,24 @@ class ConditionTest < ActiveSupport::TestCase
     @dragon = Dungeon.create!
   end
 
-  test 'condition types are defined' do
+  test 'condition types are defined and their effects are valid' do
     assert ConditionTypes.valid?('poison')
     assert ConditionTypes.valid?('regeneration')
-    assert_raises(ArgumentError) { ConditionTypes.find('not_a_condition') }
+    assert_raises(ConditionTypes::UnknownConditionType) { ConditionTypes.find('not_a_condition') }
+    assert ConditionTypes.validate_all!
+  end
+
+  test 'invalid condition definitions are rejected' do
+    definition = ConditionTypes.find('poison').dup
+    definition.effects = { 'on_tick' => [{ 'type' => 'apply_condition', 'condition' => 'poison' }] }
+    assert_raises(Effects::DefinitionError) { definition.validate! }
+
+    definition.effects = { 'on_tick' => [{ 'type' => 'damage', 'on' => 'target', 'amount' => 3, 'damage_type' => 'poison' }] }
+    assert_raises(Effects::DefinitionError, "conditions have no 'target' role") { definition.validate! }
+
+    definition = ConditionTypes.find('stunned').dup
+    definition.max_stacks = 3
+    assert_raises(Effects::DefinitionError, 'only stack conditions can have stacks') { definition.validate! }
   end
 
   test 'unknown condition keys are invalid' do
@@ -25,7 +39,7 @@ class ConditionTest < ActiveSupport::TestCase
   test 'apply_condition! uses the definition and sets expiry' do
     poison = @player.apply_condition!('poison', source: @dragon, now: @t0)
 
-    assert_equal(-5, poison.hp_per_tick)
+    assert_equal 1, poison.stacks
     assert_equal @t0 + 60.seconds, poison.next_tick_at
     assert_equal @t0 + 10.minutes, poison.expires_at
     assert_equal @dragon, poison.source
@@ -40,20 +54,48 @@ class ConditionTest < ActiveSupport::TestCase
   end
 
   test 'overrides replace the definition values' do
-    poison = @player.apply_condition!('poison', source: @dragon, now: @t0, hp_per_tick: -1, duration_seconds: 120)
+    poison = @player.apply_condition!('poison', source: @dragon, now: @t0, tick_interval_seconds: 30, duration_seconds: 120)
 
-    assert_equal(-1, poison.hp_per_tick)
+    assert_equal 30, poison.tick_interval_seconds
     assert_equal @t0 + 120.seconds, poison.expires_at
   end
 
-  test 'reapplying from the same source refreshes instead of stacking' do
+  test 'reapplying a stacking condition from the same source adds a stack and restarts the duration' do
     @player.apply_condition!('poison', source: @dragon, now: @t0)
-    refreshed = @player.apply_condition!('poison', source: @dragon, now: @t0 + 5.minutes)
+    stacked = @player.apply_condition!('poison', source: @dragon, now: @t0 + 5.minutes)
 
     assert_equal 1, @player.condition_instances.where(key: 'poison').count
-    assert_equal 1, refreshed.stacks
-    assert_equal @t0 + 15.minutes, refreshed.expires_at
-    assert_equal 75, @player.reload.hp, 'the five ticks before the refresh are applied first'
+    assert_equal 2, stacked.stacks
+    assert_equal @t0 + 15.minutes, stacked.expires_at
+    assert_equal 85, @player.reload.hp, 'the five ticks before reapplying are applied first'
+
+    @player.evaluate_conditions!(now: @t0 + 6.minutes)
+    assert_equal 79, @player.reload.hp, 'two stacks do double damage'
+  end
+
+  test 'stacks are capped at max_stacks' do
+    poison = @player.apply_condition!('poison', source: @dragon, stacks: 4, now: @t0)
+    poison = @player.apply_condition!('poison', source: @dragon, stacks: 4, now: @t0)
+
+    assert_equal ConditionTypes.find('poison').max_stacks, poison.stacks
+  end
+
+  test 'reapplying does not postpone the next tick' do
+    @player.apply_condition!('poison', source: @dragon, now: @t0)
+    poison = @player.apply_condition!('poison', source: @dragon, now: @t0 + 50.seconds)
+
+    assert_equal @t0 + 60.seconds, poison.next_tick_at
+  end
+
+  test 'unique conditions keep one instance whatever the source' do
+    other_dungeon = Dungeon.create!
+    @player.apply_condition!('stunned', source: @dragon, now: @t0)
+    stunned = @player.apply_condition!('stunned', source: other_dungeon, now: @t0 + 30.seconds)
+
+    assert_equal 1, @player.condition_instances.where(key: 'stunned').count
+    assert_equal 1, stunned.stacks
+    assert_equal @dragon.id, stunned.source_id, 'the first source is kept'
+    assert_equal @t0 + 90.seconds, stunned.expires_at
   end
 
   test 'different sources get separate instances' do
@@ -70,7 +112,7 @@ class ConditionTest < ActiveSupport::TestCase
 
     assert_equal 1, removed
     assert_not @player.affected_by?('poison')
-    assert_equal 90, @player.reload.hp
+    assert_equal 94, @player.reload.hp
   end
 
   test 'remove_condition! can target one source' do
@@ -86,7 +128,25 @@ class ConditionTest < ActiveSupport::TestCase
     @player.apply_condition!('poison', source: @dragon, now: @t0)
     @player.evaluate_conditions!(now: @t0 + 60.seconds)
 
-    assert_equal 95, @player.hp
+    assert_equal 97, @player.hp
     assert_not @player.hp_changed?
+  end
+
+  test 'while_active modifiers add up across stacks and sources' do
+    other_dungeon = Dungeon.create!
+    @player.apply_condition!('sundered', source: @dragon, stacks: 2, now: @t0)
+    @player.apply_condition!('sundered', source: other_dungeon, now: @t0)
+
+    assert_equal(-6, @player.condition_modifier(:defense, now: @t0 + 1.minute))
+    assert_equal 0, @player.condition_modifier(:attack, now: @t0 + 1.minute)
+    assert_equal 0, @player.condition_modifier(:defense, now: @t0 + 6.minutes), 'expired'
+  end
+
+  test 'stunned prevents acting until it expires' do
+    assert @player.can_act?(now: @t0)
+    @player.apply_condition!('stunned', source: @dragon, now: @t0)
+
+    assert_not @player.can_act?(now: @t0 + 30.seconds)
+    assert @player.can_act?(now: @t0 + 61.seconds)
   end
 end

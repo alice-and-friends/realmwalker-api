@@ -1,0 +1,84 @@
+# frozen_string_literal: true
+
+require 'test_helper'
+
+# The effects engine on its own: resolve without writing, hit rolls, crits, stacks and HP capping.
+class EffectsTest < ActiveSupport::TestCase
+  setup do
+    @actor = generate_test_user
+    @actor.update_columns(hp: 100, max_hp: 100)
+    @target = generate_test_user
+    @target.update_columns(hp: 100, max_hp: 100)
+  end
+
+  def ctx(roll: nil, hostile: true, trigger: 'on_use', stacks: 1)
+    roles = trigger == 'on_use' ? { 'self' => @actor, 'target' => @target } : { 'self' => @target, 'source' => @actor }
+    EffectContext.new(roles: roles, trigger: trigger, roll: roll, hostile: hostile, stacks: stacks)
+  end
+
+  def damage(on:, amount:, **extra)
+    { 'type' => 'damage', 'on' => on, 'amount' => amount, 'damage_type' => 'piercing' }.merge(extra.stringify_keys)
+  end
+
+  test 'resolving writes nothing until apply!' do
+    context = Effects.run([damage(on: 'target', amount: 10)], ctx(roll: 'hit'))
+    assert_equal 100, @target.reload.hp
+    assert_equal(-10, context.results.first['hp_delta'])
+
+    context.apply!
+    assert_equal 90, @target.reload.hp
+  end
+
+  test 'a miss cancels effects on the target but not on yourself' do
+    context = Effects.run([damage(on: 'self', amount: 5), damage(on: 'target', amount: 12)], ctx(roll: 'miss'))
+
+    assert_equal(-5, context.results.first['hp_delta'])
+    assert_equal 'miss', context.results.second['skipped']
+  end
+
+  test 'requires_hit can be set per effect' do
+    context = Effects.run([damage(on: 'target', amount: 5, requires_hit: false)], ctx(roll: 'miss'))
+    assert_equal(-5, context.results.first['hp_delta'])
+  end
+
+  test 'a crit doubles direct damage on the target only' do
+    context = Effects.run([damage(on: 'self', amount: 5), damage(on: 'target', amount: 10)], ctx(roll: 'crit'))
+
+    assert_equal(-5, context.results.first['hp_delta'])
+    assert_not context.results.first['critical']
+    assert_equal(-20, context.results.second['hp_delta'])
+    assert context.results.second['critical']
+  end
+
+  test 'damage reports overkill and later effects on a downed target are skipped' do
+    @target.update_columns(hp: 3)
+    context = Effects.run([damage(on: 'target', amount: 10), damage(on: 'target', amount: 10)], ctx(roll: 'hit'))
+
+    assert_equal(-3, context.results.first['hp_delta'])
+    assert_equal 7, context.results.first['overkill']
+    assert_equal 'down', context.results.second['skipped']
+  end
+
+  test 'healing is capped at max hp and reports overheal' do
+    @actor.update_columns(hp: 90)
+    context = Effects.run([{ 'type' => 'heal', 'on' => 'self', 'amount' => 25 }], ctx(hostile: false))
+
+    assert_equal 10, context.results.first['hp_delta']
+    assert_equal 15, context.results.first['overheal']
+  end
+
+  test 'condition effects scale with stacks and never roll' do
+    context = Effects.run([damage(on: 'self', amount: 3)], ctx(trigger: 'on_tick', stacks: 4))
+
+    assert_equal(-12, context.results.first['hp_delta'])
+    assert_equal @target.id, context.results.first['recipient_id']
+  end
+
+  test 'definitions are validated' do
+    assert Effects.validate_definition!(damage(on: 'target', amount: 5), trigger: 'on_use')
+    assert_raises(Effects::DefinitionError) { Effects.validate_definition!(damage(on: 'target', amount: 0), trigger: 'on_use') }
+    assert_raises(Effects::DefinitionError) { Effects.validate_definition!(damage(on: 'source', amount: 5), trigger: 'on_use') }
+    assert_raises(Effects::DefinitionError) { Effects.validate_definition!(damage(on: 'self', amount: 5, requires_hit: true), trigger: 'on_tick') }
+    assert_raises(Effects::DefinitionError) { Effects.validate_definition!({ 'type' => 'modifier', 'stat' => 'defense', 'amount' => -2 }, trigger: 'on_use') }
+  end
+end

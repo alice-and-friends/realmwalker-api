@@ -10,7 +10,7 @@ class ActionHelper
   end
 
   def available_actions(context: nil)
-    ActionType.all
+    ActionTypes.all
   end
 
   # def available_attack_actions
