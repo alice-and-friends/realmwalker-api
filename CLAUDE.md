@@ -1,0 +1,73 @@
+# CLAUDE.md
+
+Orientation for AI assistants (and humans) working in `realmwalker-api`, the backend of RealmWalker, a location-based fantasy game. Real-world movement controls where the player is. The game world uses real latitude and longitude, but its content has no relation to real geography.
+
+More detail:
+- [docs/architecture.md](docs/architecture.md): how the system fits together.
+- [docs/combat.md](docs/combat.md): state of the turn-based combat rewrite, its gaps, and the suggested approach.
+
+## Working agreement
+
+- **Nothing gets written without Alice's explicit agreement.** That covers code, docs, commits, branches, PRs, migrations, installs, and anything else that changes state. Propose first, then wait.
+- Don't commit `.DS_Store`, `myenv/` (Python virtualenv), `.idea/`, `dump.rdb`, `*.pem` or `config/master.key`.
+- `.env` is currently tracked in git. Don't add secrets to it.
+
+## Stack
+
+- Ruby 2.7.2, Rails 7.0 (API only), Puma 5
+- PostgreSQL with PostGIS (`activerecord-postgis-adapter`, `rgeo`) and pgcrypto for UUIDs
+- Redis, Sidekiq and sidekiq-cron for background and scheduled jobs (`config/schedule.yml`)
+- Auth0 for authentication (JWT bearer token, cached on `User.access_token`)
+- `active_model_serializers` for JSON, `olive_branch` for camelCase/snake_case conversion
+- Sentry for error reporting, `rack-attack` for throttling
+- Python 3 and osmium for turning OpenStreetMap extracts into location CSVs
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Create the database | `rake db:create db:migrate` |
+| Seed global data (monsters, items, action types, ...) | `rake db:seed globals=yes` |
+| Seed geography | `rake db:seed geographies=Sweden,Norway` (or `all`, which is slow) |
+| Run the server | `rails s`. In development this listens on http://localhost:3000 and https://localhost:3001 (see Local development) |
+| Background jobs | `redis-server`, then `sidekiq`. The web UI is at `/sidekiq` when `SIDEKIQ_WEB_USER` and `SIDEKIQ_WEB_PASSWORD` are set |
+| Tests | `rails test`. Single file: `rails test test/lib/action_resolver_test.rb` |
+| Lint | `rubocop`. Custom cops are in `lib/rubocop/cops` |
+| Geography utilities | `rake geography:list`, `rake geography:stats`, `rake geography:chart` |
+| Reset dev environment | `rake dev:reset` |
+
+Tests load the seeds and fixtures. `DatabaseCleaner` uses deletion and keeps `spatial_ref_sys`. In tests, `ApiController#authorize` uses `User.first` as the current user.
+
+## Local development
+
+Learned while debugging the client connection on 2026-12-13.
+
+- In development, Puma listens on two ports: **http://localhost:3000** (`port ENV.fetch('PORT', 3000)`) and **https://localhost:3001** (`ssl_bind` in `config/puma.rb`, only when `Rails.env.development?`). The client (`realmwalker`, served at https://localhost:8100) calls `https://localhost:3001/api`.
+- The 3001 certificate is a local mkcert pair in this repo's root: `localhost+4.pem` and `localhost+4-key.pem` (gitignored). To regenerate, run this in `~/code/realmwalker-api`: `mkcert localhost 127.0.0.1 ::1 192.168.1.242 192.168.1.8`, then restart `rails s`. Five names make mkcert write exactly the `+4` file names. Adjust the LAN IPs to your network, but keep the count at five or update `config/puma.rb`.
+- mkcert certificates expire after about 2 years and 3 months. When this one expired (2026-06-26), Chrome rejected :3001 with "Privacy error" and the client silently got no data. Check it with `openssl x509 -in localhost+4.pem -noout -dates`. The current cert is valid until 2029-03-13.
+- The client has its own cert pair (`localhost+3*.pem` in its repo). Run each mkcert command in the right repo. See `realmwalker/CLAUDE.md`.
+- Quick health check: `GET http://localhost:3000/api/v1/users/me` without a token returns 401. That means the server is up.
+
+## Conventions (from README and rubocop config)
+
+- **Latitude first** in Ruby code. PostGIS SQL is longitude first: `POINT(longitude latitude)`.
+- **No abbreviations** in names (`latitude`, not `lat`).
+- **Custom validator names start with `must`**, e.g. `validate :must_be_awesome`.
+- "Geography" means a raw OSM dataset before import. "Region" means the category of imported location data.
+- Use `InventoryTransaction` for item and gold changes. `User#gains_loot` and `User#gains_or_loses_gold` are deprecated.
+
+## Gotchas
+
+- `lib/seeds/geographies/_convert_to_csv.py` **runs `git add` and `git commit` itself** after converting a `.osm.pbf` file. Don't run it casually.
+- `lib/seeds/geographies/` holds very large files: CSVs up to about 86 MB and `.osm.pbf` files up to 1.3 GB. Don't read or stage it wholesale.
+- Users and `realm_locations` (dungeons, NPCs and other map objects) use UUID primary keys. Most other tables use bigint. Polymorphic references to users or dungeons must therefore be `type: :uuid`. The `actions` table currently gets this wrong (see docs/combat.md).
+- The `Geolocation` request header is `"<latitude> <longitude>"`. The `?debug` parameter forces a fixed location in Oslo.
+- Combat work lives on `turnbased-take2` and `wip/turnbased-combat` (snapshot of uncommitted work, 2026-12-13, not pushed). `main`, `development`, `staging` and `production` also exist.
+
+## Future work
+
+- **Overhaul the auth flow** (Alice, 2026-12-13). Things noticed in `Api::V1::ApiController#authorize`, all unchanged:
+  - If Auth0 token validation fails, it renders `status: :err.status`, which calls `.status` on the symbol `:err`. That raises, so an invalid token probably gives a 500 instead of a 401.
+  - Each new access token triggers a call to Auth0's userinfo endpoint (rate limited, and handled with a 429). The user is then found or created **by email** and the token cached on `User.access_token`.
+  - In tests, `authorize` returns `User.first` and skips auth entirely, so the auth path has no test coverage.
+  - Client-side notes are in `realmwalker/CLAUDE.md` under Future work.
