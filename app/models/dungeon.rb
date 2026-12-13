@@ -2,6 +2,7 @@
 
 class Dungeon < RealmLocation
   include Hitpoints
+  include HasConditions
   include LocationStatus
 
   ACTIVE_DURATION = 2.days # How long dungeons stay active

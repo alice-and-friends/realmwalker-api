@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 701) do
+ActiveRecord::Schema[7.0].define(version: 702) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pgcrypto"
   enable_extension "plpgsql"
@@ -61,6 +61,50 @@ ActiveRecord::Schema[7.0].define(version: 701) do
     t.index ["status"], name: "index_battles_on_status"
     t.index ["winner_id", "opponent_id", "status"], name: "index_battles_on_winner_id_and_opponent_id_and_status"
     t.index ["winner_type", "winner_id"], name: "index_battles_on_winner"
+  end
+
+  create_table "condition_ticks", force: :cascade do |t|
+    t.string "subject_type", null: false
+    t.uuid "subject_id", null: false
+    t.bigint "condition_id"
+    t.string "condition_key", null: false
+    t.string "source_type"
+    t.uuid "source_id"
+    t.datetime "due_at", null: false
+    t.integer "hp_before", null: false
+    t.integer "hp_delta", null: false
+    t.integer "hp_after", null: false
+    t.integer "overkill", default: 0, null: false
+    t.integer "overheal", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.index ["condition_id"], name: "index_condition_ticks_on_condition_id"
+    t.index ["source_type", "source_id"], name: "index_condition_ticks_on_source"
+    t.index ["subject_type", "subject_id", "due_at"], name: "index_condition_ticks_on_subject_and_due_at"
+    t.index ["subject_type", "subject_id"], name: "index_condition_ticks_on_subject"
+  end
+
+  create_table "conditions", force: :cascade do |t|
+    t.string "subject_type", null: false
+    t.uuid "subject_id", null: false
+    t.string "key", null: false
+    t.string "source_type"
+    t.uuid "source_id"
+    t.bigint "source_action_id"
+    t.string "timing", default: "time", null: false
+    t.integer "hp_per_tick", default: 0, null: false
+    t.integer "tick_interval_seconds", null: false
+    t.integer "stacks", default: 1, null: false
+    t.datetime "applied_at", null: false
+    t.datetime "last_ticked_at"
+    t.datetime "next_tick_at", null: false
+    t.datetime "expires_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["source_action_id"], name: "index_conditions_on_source_action_id"
+    t.index ["source_type", "source_id"], name: "index_conditions_on_source"
+    t.index ["subject_type", "subject_id", "key", "source_type", "source_id"], name: "index_conditions_on_subject_key_and_source", unique: true
+    t.index ["subject_type", "subject_id", "next_tick_at"], name: "index_conditions_on_subject_and_next_tick_at"
+    t.index ["subject_type", "subject_id"], name: "index_conditions_on_subject"
   end
 
   create_table "dungeon_searches", force: :cascade do |t|

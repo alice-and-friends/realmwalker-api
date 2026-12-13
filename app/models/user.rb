@@ -2,6 +2,7 @@
 
 class User < ApplicationRecord
   include Hitpoints
+  include HasConditions
   include AbilityScores
 
   LEVEL_XP_INCREMENT = 100
