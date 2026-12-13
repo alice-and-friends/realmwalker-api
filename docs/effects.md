@@ -59,6 +59,29 @@ Proposal: define action types in Ruby (`ActionTypes::DEFINITIONS`, like `Conditi
 - **`condition_ticks` is a log of effect results:** `event` (tick, apply, expire, remove), `trigger` (time or turn), `effect_type`, `result` (the same result hash actions produce), and `hp_before/hp_delta/hp_after` for HP effects. Effects that did nothing (healing at full HP, damage at 0 HP) aren't logged.
 - `on_expire` runs when a condition runs out and when it is removed (e.g. by Cleanse).
 
+## 5b. Executing an action (built, after the Codex review on 2026-12-13)
+
+- **`ActionResolver#execute!`** runs in one transaction:
+  1. Locks the actor and the target (if different) with `SELECT … FOR UPDATE`, always in the same order (class name, then id), so two actions between the same two participants can't deadlock. It works on freshly loaded copies, so reload the caller's objects to see the outcome.
+  2. Settles both participants' due condition ticks, so HP and conditions are current. Someone who reaches 0 HP from a tick, or whose stun has just run out, is judged on that.
+  3. Validates, saves the Action, then runs the effects **live in listed order**. A condition applied by one effect is in place, with its `on_apply` effects, before the next effect runs. Items are used up at that point too. HP goes through the ledger and is written at the end, and whenever a condition change needs it written first.
+  4. Stores the outcome in `result_data`. `ActionsController#create` uses `execute!`.
+- **`resolve!` is a pure preview.** It writes nothing, not even due condition ticks (validation uses the read-only `conditions_prevent_action?`). It therefore doesn't include ticks that are due, or the `on_apply` effects of conditions it would apply. The old `apply!`, which wrote HP, then items, then conditions, is gone.
+- **`HpLedger`** writes relative, clamped SQL updates (`hp = hp + delta`). Participants are locked, so their reads are current. The relative update remains for entities that aren't locked, such as the source of a condition that heals its caster.
+- **Heals skip someone at 0 HP** (Alice, 2026-12-13). Reviving would be its own effect. A heal can set `revives: true`. Only regeneration does, for now, so a downed player still gets back up over time (see "Still open").
+- `apply_condition!` refuses `stacks` that isn't an integer of at least 1.
+
+### Codex review findings (2026-12-13) and outcome
+
+| Finding | Outcome |
+|---|---|
+| `HpLedger` could start from stale HP: nothing locked the actor or target while an action applied | Fixed: `execute!` locks both participants in a fixed order and re-reads HP after settling conditions |
+| `resolve!` wrote condition ticks (validation called `can_act?`, which settles) | Fixed: validation is read-only; `execute!` settles explicitly |
+| `apply!` grouped writes by kind (HP, then items, then conditions), not in listed order | Fixed: effects apply live, in order |
+| `apply_condition!` accepted 0 or negative stacks | Fixed: raises `ArgumentError` before locking |
+| Heals (and regeneration) revived someone at 0 HP | Plain heals skip downed targets. Regeneration keeps reviving behind `revives: true` until Alice decides |
+| Possible extra tick after resuming a paused condition | Covered by tests; no extra tick happens |
+
 ## 6. Steps (all approved and built 2026-12-13)
 
 1. **Effects core:** pure resolve + apply, roles, one hit roll per action with `requires_hit`, crit scaling. Fix the broken `action_resolver_test`.
@@ -81,6 +104,7 @@ Proposal: define action types in Ruby (`ActionTypes::DEFINITIONS`, like `Conditi
 
 ## Still open
 
+- **Should regeneration bring someone back from 0 HP?** For now it does (`revives: true` on its heal), so a downed player isn't stuck. Plain heals never revive.
 - Crit multiplier and hit/miss chances (placeholders: ×2, 10 % miss, 10 % crit).
 - Modifiers from different casters currently add up (two "−2 defence" = −4). The strongest-only alternative is a one-line change.
 - Whether `on_apply` should run per added stack (built) or once per application.

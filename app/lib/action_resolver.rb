@@ -1,12 +1,17 @@
 # frozen_string_literal: true
 
-class ActionResolverError < StandardError; end
-
 # Resolves and applies one action. See docs/effects.md.
 #
 #   resolver = ActionResolver.new(actor: me, action_type: 'venom_strike', target: dragon)
-#   resolver.resolve!   # validates, rolls once, runs the effects in order; writes nothing
-#   resolver.apply!     # writes HP, items and conditions, and saves the Action, in one transaction
+#   resolver.resolve!   # preview: validates, rolls once, runs the effects in order; writes nothing
+#   resolver.execute!   # the real thing, in one transaction (returns the saved Action):
+#                       #  1. locks the actor and target rows in a fixed order (no deadlocks between two actions)
+#                       #  2. settles their due condition ticks, so HP and conditions are current
+#                       #  3. validates, then applies each effect as it resolves, in listed order
+#                       #     (a condition applied by effect 1 is in place, with its on_apply, before effect 2 runs)
+#
+# A preview doesn't settle conditions, so it can differ from execute! if ticks are due, and it doesn't include
+# the on_apply effects of conditions the action would apply.
 #
 # One hit roll per action (miss / hit / crit), and only if some effect needs a hit. Effects on the target of a
 # hostile action need a hit by default; effects on yourself always happen. Crits double direct damage only.
@@ -25,8 +30,36 @@ class ActionResolver
     @now = now
   end
 
+  # Preview: writes nothing
   def resolve!
-    validate!
+    run_effects(live: false)
+    @action = build_action(@outcome)
+    @outcome
+  end
+
+  def execute!
+    ActiveRecord::Base.transaction do
+      lock_participants!
+      participants = [@actor, @target].compact.uniq
+      participants.each do |entity|
+        ConditionEvaluator.new(entity, now: @now).evaluate_without_lock! if entity.respond_to?(:condition_instances)
+      end
+      # One participant's conditions can change the other's HP (a 'source' effect), so re-read both
+      participants.each { |entity| HpLedger.refresh_hp!(entity) }
+
+      validate!
+      @action = build_action({})
+      @action.save! # First, so conditions it applies can point back to it
+      run_effects(live: true, source_action: @action)
+      @action.update!(result_data: @outcome)
+    end
+    @action
+  end
+
+  private
+
+  def run_effects(live:, source_action: nil)
+    validate! unless live # execute! validates after locking and settling
 
     @ctx = EffectContext.new(
       roles: { 'self' => @actor, 'target' => @target },
@@ -35,8 +68,11 @@ class ActionResolver
       roll: @action_type.rolls? ? (@forced_roll || roll_for_hit) : nil,
       hostile: @action_type.hostile?,
       inventory_item: @inventory_item,
+      live: live,
+      source_action: source_action,
     )
     Effects.run(@action_type.effects, @ctx)
+    @ctx.ledger.apply! if live
 
     @outcome = {
       'action_type' => @action_type.key,
@@ -44,34 +80,33 @@ class ActionResolver
       'rng_seed' => @rng_seed,
       'effects' => @ctx.results,
     }
-    @action = Action.new(
+  end
+
+  def build_action(result_data)
+    Action.new(
       actor: @actor,
       target: @target,
       battle: @battle,
       action_type_key: @action_type.key,
       input_data: { 'inventory_item_id' => @inventory_item&.id },
-      result_data: @outcome,
+      result_data: result_data,
       executed_at: @now,
     )
-    @outcome
   end
 
-  def apply!
-    raise ActionResolverError, 'Call resolve! before apply!' if @ctx.nil?
-
-    ActiveRecord::Base.transaction do
-      @action.save! # First, so conditions it applies can point back to it
-      @ctx.apply!(source_action: @action)
+  # Replaces @actor and @target with freshly loaded, locked copies. Rows are locked in a fixed order
+  # (class, then id) so two actions between the same participants can't deadlock. Fresh copies are used because
+  # lock! refuses dirty records (User sets defaults in after_initialize). Afterwards the caller's objects still
+  # hold their old values; reload them to see the outcome.
+  def lock_participants!
+    same = same_entity?(@actor, @target)
+    participants = same || @target.nil? ? [@actor] : [@actor, @target]
+    locked = participants.sort_by { |entity| [entity.class.base_class.name, entity.id.to_s] }.index_with do |entity|
+      entity.class.base_class.lock.find(entity.id)
     end
-    @action
+    @actor = locked.fetch(participants.first)
+    @target = same ? @actor : (@target && locked.fetch(participants.last))
   end
-
-  def execute!
-    resolve!
-    apply!
-  end
-
-  private
 
   def roll_for_hit
     chances = @action_type.hit_chances
@@ -85,7 +120,10 @@ class ActionResolver
   def validate!
     raise ActionResolverError, "Invalid roll #{@forced_roll.inspect}" if @forced_roll && !Effects::ROLLS.include?(@forced_roll)
     raise ActionResolverError, 'You are down and cannot act.' if @actor.hp.to_i <= 0 && !@actor.hp.nil?
-    raise ActionResolverError, 'A condition prevents you from acting.' if @actor.respond_to?(:can_act?) && !@actor.can_act?(now: @now)
+    # Read-only check: a preview must not write ticks. execute! settles conditions before validating.
+    if @actor.respond_to?(:conditions_prevent_action?) && @actor.conditions_prevent_action?(@now)
+      raise ActionResolverError, 'A condition prevents you from acting.'
+    end
 
     validate_target!
     validate_item!

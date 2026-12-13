@@ -1,12 +1,22 @@
 # frozen_string_literal: true
 
 # Runtime state for one run of effects: who plays which role, the hit roll (actions only), the condition's
-# stacks (conditions only), and the results so far. Effects report results here; nothing is written until
-# apply!. Results are plain JSON-able hashes, the same shape for actions and condition ticks.
+# stacks (conditions only), and the results so far. Results are plain JSON-able hashes, the same shape for
+# actions and condition ticks.
+#
+# Two modes:
+# - preview (live: false, the default): effects only report results; nothing is written until apply!.
+#   HP changes are tracked in the ledger, condition changes and item use are queued. A preview doesn't include
+#   the on_apply effects of conditions it would apply.
+# - live (ActionResolver#execute!, inside its transaction): condition changes and item use happen as each effect
+#   resolves, so effects apply in the order listed. HP still goes through the ledger; the caller flushes it at
+#   the end (ledger.apply!).
 class EffectContext
   attr_reader :trigger, :roll, :stacks, :inventory_item, :now, :results, :ledger
 
-  def initialize(roles:, trigger:, now: Time.current, roll: nil, hostile: false, stacks: 1, inventory_item: nil, ledger: HpLedger.new)
+  # source_action: the saved Action (live mode), recorded on conditions it applies
+  def initialize(roles:, trigger:, now: Time.current, roll: nil, hostile: false, stacks: 1, inventory_item: nil, ledger: HpLedger.new,
+                 live: false, source_action: nil)
     @roles = roles.stringify_keys
     @trigger = trigger
     @now = now
@@ -15,6 +25,8 @@ class EffectContext
     @stacks = stacks
     @inventory_item = inventory_item
     @ledger = ledger
+    @live = live
+    @source_action = source_action
     @results = []
     @items_to_consume = []
     @condition_operations = []
@@ -32,6 +44,10 @@ class EffectContext
     @hostile
   end
 
+  def live?
+    @live
+  end
+
   def hp_of(entity)
     ledger.hp_of(entity)
   end
@@ -43,12 +59,26 @@ class EffectContext
   end
 
   def consume_item(effect, inventory_item)
-    @items_to_consume << inventory_item
+    if live?
+      destroy_item!(inventory_item)
+    else
+      @items_to_consume << inventory_item
+    end
     record(effect, effect.recipient, 'inventory_item_id' => inventory_item.id, 'item_name' => inventory_item.item&.name)
   end
 
   def queue_condition(effect, recipient, operation, key, stacks: 1)
-    @condition_operations << { recipient: recipient, operation: operation, key: key, stacks: stacks }
+    op = { recipient: recipient, operation: operation, key: key, stacks: stacks }
+    if live?
+      # Write pending HP first, so the condition code (which locks and re-reads the row) sees it. Its on_apply or
+      # on_expire effects may change HP of any role, so later effects re-read HP from the database.
+      ledger.apply!
+      run_condition_operation!(op, @source_action)
+      ledger.reset!
+      @roles.values.compact.uniq.each { |entity| HpLedger.refresh_hp!(entity) }
+    else
+      @condition_operations << op
+    end
     record(effect, recipient, 'condition' => key, 'operation' => operation.to_s, 'stacks' => stacks)
   end
 
@@ -58,25 +88,30 @@ class EffectContext
 
   # ----- writing -----
 
-  # Writes HP, item use and condition changes. Callers wrap this in a transaction.
-  # source_action: the saved Action, recorded on conditions it applies.
-  def apply!(source_action: nil)
+  # Preview mode: writes HP, then item use, then condition changes. Callers wrap this in a transaction.
+  # Unlike live mode this groups writes by kind, so it is for tests and tools, not for executing actions.
+  def apply!(source_action: @source_action)
     ledger.apply!
-    @items_to_consume.each do |inventory_item|
-      transaction = InventoryTransaction.new(description: "Consumed by effect (#{inventory_item.item&.name})")
-      transaction.order_destroy_item(inventory_item)
-      transaction.save_and_apply!
-    end
-    @condition_operations.each do |op|
-      if op[:operation] == :apply
-        op[:recipient].apply_condition!(op[:key], source: entity('self'), source_action: source_action, stacks: op[:stacks], now: now)
-      else
-        op[:recipient].remove_condition!(op[:key], now: now)
-      end
-    end
+    @items_to_consume.each { |inventory_item| destroy_item!(inventory_item) }
+    @condition_operations.each { |op| run_condition_operation!(op, source_action) }
   end
 
   private
+
+  def destroy_item!(inventory_item)
+    transaction = InventoryTransaction.new(description: "Consumed by effect (#{inventory_item.item&.name})")
+    transaction.order_destroy_item(inventory_item)
+    transaction.save_and_apply!
+  end
+
+  def run_condition_operation!(change, source_action)
+    if change[:operation] == :apply
+      change[:recipient].apply_condition!(change[:key], source: entity('self'), source_action: source_action,
+                                                        stacks: change[:stacks], now: now)
+    else
+      change[:recipient].remove_condition!(change[:key], now: now)
+    end
+  end
 
   def record(effect, recipient, attributes)
     @results << {

@@ -67,11 +67,39 @@ class EffectsTest < ActiveSupport::TestCase
     assert_equal 15, context.results.first['overheal']
   end
 
-  test 'condition effects scale with stacks and never roll' do
-    context = Effects.run([damage(on: 'self', amount: 3)], ctx(trigger: 'on_tick', stacks: 4))
+  test 'condition effects scale with stacks, never roll, and land on the subject, not the source' do
+    source = Dungeon.create!
+    source.update_columns(hp: 50, max_hp: 50)
+    context = EffectContext.new(roles: { 'self' => @target, 'source' => source }, trigger: 'on_tick', stacks: 4)
+    Effects.run([damage(on: 'self', amount: 3)], context)
 
-    assert_equal(-12, context.results.first['hp_delta'])
-    assert_equal @target.id, context.results.first['recipient_id']
+    result = context.results.first
+    assert_equal(-12, result['hp_delta'])
+    assert_equal 'User', result['recipient_type']
+    assert_equal @target.id, result['recipient_id']
+
+    context.apply!
+    assert_equal 88, @target.reload.hp
+    assert_equal 50, source.reload.hp, "the source's HP is unchanged"
+  end
+
+  test 'healing does not revive someone at 0 hp' do
+    @actor.update_columns(hp: 0)
+    context = Effects.run([{ 'type' => 'heal', 'on' => 'self', 'amount' => 25 }], ctx(hostile: false))
+
+    assert_equal 'down', context.results.first['skipped']
+    context.apply!
+    assert_equal 0, @actor.reload.hp
+  end
+
+  test 'a heal with revives: true heals from 0 hp' do
+    @actor.update_columns(hp: 0)
+    context = Effects.run([{ 'type' => 'heal', 'on' => 'self', 'amount' => 25, 'revives' => true }], ctx(hostile: false))
+
+    assert_equal 25, context.results.first['hp_delta']
+    assert_raises(Effects::DefinitionError) do
+      Effects.validate_definition!({ 'type' => 'heal', 'amount' => 1, 'revives' => 'yes' }, trigger: 'on_use')
+    end
   end
 
   test 'definitions are validated' do

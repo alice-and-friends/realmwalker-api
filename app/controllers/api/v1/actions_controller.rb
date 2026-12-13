@@ -20,8 +20,7 @@ class Api::V1::ActionsController < Api::V1::ApiController
       inventory_item: @inventory_item,
       battle: @battle,
     )
-    resolver.resolve!
-    action = resolver.apply!
+    action = resolver.execute!
 
     render json: { success: true, action_id: action.id, outcome: resolver.outcome }
   rescue ActionResolverError => e

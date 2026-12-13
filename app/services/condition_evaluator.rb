@@ -162,7 +162,8 @@ class ConditionEvaluator
     @sources[[condition.source_type, condition.source_id]] ||= condition.source
   end
 
-  # A tick changes nothing if every on_tick effect is a no-op: damage on someone at 0 HP, healing at full HP.
+  # A tick changes nothing if every on_tick effect is a no-op: damage on someone at 0 HP, healing at full HP,
+  # healing someone at 0 HP (unless the heal revives, see HealEffect).
   def noop_tick?(condition)
     condition.effects_for('on_tick').all? do |effect|
       recipient = roles_for(condition)[effect.fetch('on', 'self')]
@@ -170,7 +171,9 @@ class ConditionEvaluator
 
       case effect['type']
       when 'damage' then @ledger.hp_of(recipient) <= 0
-      when 'heal' then @ledger.hp_of(recipient) >= @ledger.max_hp_of(recipient)
+      when 'heal'
+        hp = @ledger.hp_of(recipient)
+        hp >= @ledger.max_hp_of(recipient) || (hp <= 0 && !effect['revives'])
       else false
       end
     end

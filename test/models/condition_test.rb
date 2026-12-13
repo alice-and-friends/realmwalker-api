@@ -84,6 +84,16 @@ class ConditionTest < ActiveSupport::TestCase
     assert_equal ConditionTypes.find('poison').max_stacks, poison.stacks
   end
 
+  test 'stacks below 1 are rejected and create nothing' do
+    [0, -1].each do |stacks|
+      assert_raises(ArgumentError) { @player.apply_condition!('poison', source: @dragon, stacks: stacks, now: @t0) }
+    end
+    assert_raises(ArgumentError) { @player.apply_condition!('poison', source: @dragon, stacks: 1.5, now: @t0) }
+
+    assert_not @player.affected_by?('poison')
+    assert_equal 0, @player.condition_ticks.count
+  end
+
   test 'reapplying does not postpone the next tick' do
     @player.apply_condition!('poison', source: @dragon, now: @t0)
     poison = @player.apply_condition!('poison', source: @dragon, now: @t0 + 50.seconds)

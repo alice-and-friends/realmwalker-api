@@ -74,6 +74,15 @@ class ConditionEvaluatorTest < ActiveSupport::TestCase
     assert_operator regeneration.next_tick_at, :<=, @t0 + 1.hour + 60.seconds
   end
 
+  test 'regeneration still heals from 0 hp (revives: true, pending Alice)' do
+    @player.update_columns(hp: 0)
+    @player.apply_condition!('regeneration', now: @t0)
+
+    result = @player.evaluate_conditions!(now: @t0 + 3.minutes)
+    assert_equal 3, @player.reload.hp
+    assert_equal 3, result.ticks.size
+  end
+
   test 'a long absence at full hp is skipped ahead without logging' do
     @player.apply_condition!('regeneration', now: @t0)
     result = @player.evaluate_conditions!(now: @t0 + 30.days)

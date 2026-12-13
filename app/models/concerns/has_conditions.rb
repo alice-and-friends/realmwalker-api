@@ -18,6 +18,8 @@ module HasConditions
   # Runs the type's on_apply effects with the stacks just added. Returns the condition.
   # overrides: tick_interval_seconds, duration_seconds (for tests and special cases; new instances only use the interval).
   def apply_condition!(key, source: nil, source_action: nil, stacks: 1, now: Time.current, **overrides)
+    raise ArgumentError, "stacks must be an Integer >= 1, got #{stacks.inspect}" unless stacks.is_a?(Integer) && stacks >= 1
+
     definition = ConditionTypes.find(key)
     interval = overrides.fetch(:tick_interval_seconds, definition.tick_interval_seconds)
     duration = overrides.fetch(:duration_seconds, definition.duration_seconds)
@@ -88,16 +90,29 @@ module HasConditions
     end
   end
 
-  # False while a condition with a 'prevent_action' effect is active (e.g. stunned)
+  # False while a condition with a 'prevent_action' effect is active (e.g. stunned). Settles due ticks first.
   def can_act?(now: Time.current)
-    active_condition_instances(now).none? do |condition|
-      condition.effects_for('while_active').any? { |e| e['type'] == 'prevent_action' }
-    end
+    evaluate_conditions!(now: now)
+    !conditions_prevent_action?(now)
   end
 
+  # Settles due ticks and expiries, then returns the conditions still active
   def active_condition_instances(now = Time.current)
     evaluate_conditions!(now: now)
+    conditions_active_at(now)
+  end
+
+  # Read-only: the conditions not expired by `now`, without settling anything (no ticks are written).
+  # Callers that need an exact answer settle first (can_act?, or ActionResolver#execute!).
+  def conditions_active_at(now = Time.current)
     condition_instances.reload.reject { |condition| condition.expired?(now) }
+  end
+
+  # Read-only variant of !can_act?
+  def conditions_prevent_action?(now = Time.current)
+    conditions_active_at(now).any? do |condition|
+      condition.effects_for('while_active').any? { |e| e['type'] == 'prevent_action' }
+    end
   end
 
   # Applies every condition tick that is due by `now` and returns a ConditionEvaluator::Result

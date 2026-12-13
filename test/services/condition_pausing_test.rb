@@ -81,6 +81,35 @@ class ConditionPausingTest < ActiveSupport::TestCase
     assert_not @player.affected_by?('poison')
   end
 
+  test 'no extra tick after resume' do
+    @player.apply_condition!('poison', source: @dragon, now: @t0, duration_seconds: 120) # 2 ticks
+    @player.pause_conditions!(now: @t0)
+    @player.tick_conditions_for_turn!(now: @t0 + 10.seconds)
+
+    @player.resume_conditions!(now: @t0 + 1.hour)
+    @player.evaluate_conditions!(now: @t0 + 30.days)
+
+    ticks = @player.condition_ticks.where(condition_key: 'poison', event: 'tick')
+    assert_equal 2, ticks.count
+    assert_equal %w[time turn], ticks.pluck(:trigger).sort
+    assert_equal 94, @player.reload.hp
+    assert_not @player.affected_by?('poison')
+  end
+
+  test 'no extra tick after resume when battle turns used up every tick' do
+    @player.apply_condition!('poison', source: @dragon, now: @t0, duration_seconds: 120) # 2 ticks
+    @player.pause_conditions!(now: @t0)
+    @player.tick_conditions_for_turn!(now: @t0 + 10.seconds)
+    @player.tick_conditions_for_turn!(now: @t0 + 20.seconds)
+    assert_not @player.affected_by?('poison'), 'deleted at the second turn tick'
+
+    @player.resume_conditions!(now: @t0 + 1.hour)
+    @player.evaluate_conditions!(now: @t0 + 30.days)
+
+    assert_equal 2, @player.condition_ticks.where(condition_key: 'poison', event: 'tick').count
+    assert_equal 94, @player.reload.hp
+  end
+
   test 'a condition applied during battle starts paused' do
     @player.pause_conditions!(now: @t0)
     poison = @player.apply_condition!('poison', source: @dragon, now: @t0 + 10.seconds)

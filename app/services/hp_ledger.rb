@@ -1,9 +1,21 @@
 # frozen_string_literal: true
 
 # Tracks HP in memory while effects resolve, so each effect sees the result of the ones before it.
-# apply! writes the net change per entity as one clamped SQL update, so it is safe even for rows
-# that weren't locked (e.g. the caster of a draining condition).
+#
+# Locking: ActionResolver#execute! locks the actor and target, and condition code locks its subject, before
+# HP is read here, so those reads are current. apply! still writes the net change per entity as one relative,
+# clamped SQL update (hp = hp + delta), because some entities are not locked: e.g. a condition's source, which
+# an on_tick 'source' effect (a life drain) can heal while someone else's conditions are evaluated.
 class HpLedger
+  # Reads hp from the database into the object without marking it dirty (after writes by other code)
+  def self.refresh_hp!(entity)
+    return entity if entity.nil? || entity.id.nil?
+
+    entity.hp = entity.class.base_class.where(id: entity.id).pick(:hp)
+    entity.clear_attribute_changes([:hp])
+    entity
+  end
+
   def initialize
     @entries = {}
   end
@@ -48,6 +60,12 @@ class HpLedger
       entity.hp = en[:hp]
       entity.clear_attribute_changes([:hp])
     end
+  end
+
+  # Forgets everything tracked so far (call after apply!), so later reads start again from the entities' hp.
+  # Used when other code wrote HP in between (e.g. a condition's on_apply effects in a live action).
+  def reset!
+    @entries = {}
   end
 
   private

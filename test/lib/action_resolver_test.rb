@@ -106,4 +106,67 @@ class ActionResolverTest < ActiveSupport::TestCase
     @actor.update_columns(hp: 0)
     assert_raises(ActionResolverError) { execute('basic_attack', roll: 'hit') }
   end
+
+  test 'execute! applies effects in listed order, a condition before a later hit' do
+    poison_then_hit = ActionTypes::Definition.new(
+      key: 'basic_attack', # Action validates the key; the effects are what's under test
+      name: 'Poison, then hit',
+      targets: 'enemy',
+      effects: [
+        { 'type' => 'apply_condition', 'on' => 'target', 'condition' => 'poison' },
+        { 'type' => 'damage', 'on' => 'target', 'amount' => 5, 'damage_type' => 'piercing' },
+      ],
+      hit_chances: ActionTypes::DEFAULT_HIT_CHANCES,
+    )
+    assert poison_then_hit.validate!
+
+    action = execute(poison_then_hit, roll: 'hit')
+
+    assert_equal(%w[apply_condition damage], action.result_data['effects'].pluck('effect'))
+    assert_equal 195, action.result_data['effects'].second['hp_after']
+    assert_equal 195, @dragon.reload.hp
+    poison = @dragon.condition_instances.find_by!(key: 'poison')
+    assert_equal action.id, poison.source_action_id
+  end
+
+  test 'resolve! is a pure preview, even for a stunned or poisoned actor' do
+    @actor.apply_condition!('poison', source: @dragon, now: @t0 - 5.minutes)
+    @actor.apply_condition!('stunned', source: @dragon, now: @t0 - 5.minutes) # Expired by @t0
+    ticks_before = ConditionTick.count
+    hp_before = @actor.reload.hp
+
+    resolver = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, roll: 'hit', now: @t0)
+    resolver.resolve!
+    assert_equal ticks_before, ConditionTick.count
+    assert_equal hp_before, @actor.reload.hp
+
+    @actor.apply_condition!('stunned', source: @dragon, now: @t0)
+    ticks_before = ConditionTick.count
+    stunned = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, roll: 'hit', now: @t0 + 30.seconds)
+    assert_raises(ActionResolverError) { stunned.resolve! }
+    assert_equal ticks_before, ConditionTick.count
+    assert_equal 200, @dragon.reload.hp
+  end
+
+  test 'execute! settles due condition ticks on both participants before resolving' do
+    @dragon.apply_condition!('poison', source: @actor, now: @t0 - 2.minutes)
+    @actor.apply_condition!('poison', source: @dragon, now: @t0 - 1.minute)
+
+    action = execute('basic_attack', roll: 'hit')
+
+    assert_equal 2, @dragon.condition_ticks.where(event: 'tick').count
+    assert_equal 1, @actor.condition_ticks.where(event: 'tick').count
+    hit = action.result_data['effects'].first
+    assert_equal 194, hit['hp_before'], 'the hit lands after the two poison ticks'
+    assert_equal 189, @dragon.reload.hp
+    assert_equal 97, @actor.reload.hp
+  end
+
+  test 'the caller can use the same object as actor and target' do
+    @actor.update_columns(hp: 50)
+    inventory_item = @actor.gain_item Item.find_by!(name: 'Health Potion')
+    execute('health_potion', target: @actor, inventory_item: inventory_item)
+
+    assert_equal 75, @actor.reload.hp
+  end
 end
