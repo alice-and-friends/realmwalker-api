@@ -22,6 +22,10 @@ class ConditionTest < ActiveSupport::TestCase
     definition.effects = { 'on_tick' => [{ 'type' => 'apply_condition', 'condition' => 'poison' }] }
     assert_raises(Effects::DefinitionError) { definition.validate! }
 
+    definition.effects = { 'on_tick' => [{ 'type' => 'damage', 'on' => 'self', 'amount' => 3, 'damage_type' => 'posion' }] }
+    error = assert_raises(Effects::DefinitionError) { definition.validate! }
+    assert_match(/invalid damage_type "posion"/, error.message)
+
     definition.effects = { 'on_tick' => [{ 'type' => 'damage', 'on' => 'target', 'amount' => 3, 'damage_type' => 'poison' }] }
     assert_raises(Effects::DefinitionError, "conditions have no 'target' role") { definition.validate! }
 
