@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 700) do
+ActiveRecord::Schema[7.0].define(version: 701) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pgcrypto"
   enable_extension "plpgsql"
@@ -27,11 +27,7 @@ ActiveRecord::Schema[7.0].define(version: 700) do
   end
 
   create_table "actions", force: :cascade do |t|
-    t.string "actor_type", null: false
-    t.bigint "actor_id", null: false
     t.bigint "action_type_id", null: false
-    t.string "target_type"
-    t.bigint "target_id"
     t.bigint "battle_id"
     t.integer "sequence"
     t.jsonb "input_data", default: {}
@@ -39,6 +35,10 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.datetime "executed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "actor_type", null: false
+    t.uuid "actor_id", null: false
+    t.string "target_type"
+    t.uuid "target_id"
     t.index ["action_type_id"], name: "index_actions_on_action_type_id"
     t.index ["actor_type", "actor_id"], name: "index_actions_on_actor"
     t.index ["battle_id"], name: "index_actions_on_battle_id"
