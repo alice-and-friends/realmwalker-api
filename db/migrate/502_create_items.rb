@@ -2,7 +2,8 @@
 
 class CreateItems < ActiveRecord::Migration[7.0]
   def change
-    create_table :items do |t|
+    create_table(:items, id: false) do |t|
+      t.integer :id,                            primary_key: true, auto_increment: false
       t.string :name,                           null: false, index: { unique: true }
       t.string :type,                           null: false
       t.string :icon,                           null: false

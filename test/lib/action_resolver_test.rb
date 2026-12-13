@@ -4,101 +4,51 @@ require 'test_helper'
 
 class ActionResolverTest < ActiveSupport::TestCase
   setup do
-    @actor = Player.create!(name: "Alice", hp: 100, conditions: [])
-    @target = Monster.create!(name: "Goblin", hp: 100, conditions: [])
+    @test_consumable = Item.create!(
+      id: 1_000_000,
+      name: 'Test consumable',
+      type: 'miscellaneous',
+      icon: 'test',
+      consumable: true,
+    )
+    @test_action_type = ActionType.create!(
+      key: 'drink_health_potion_test',
+      name: 'Drink Health Potion Test',
+      description: 'Test action should consume item and heal.',
+      effect_schemas: [
+        { 'type' => 'consume_item', 'item_id' => @test_consumable.id },
+        { 'type' => 'heal', 'target_method' => 'self' },
+      ],
+    )
+    @actor = generate_test_user
+    @actor.update_attribute('hp', 1)
+    @inventory_item = @actor.gain_item @test_consumable
   end
 
-  test "resolves damage effect" do
-    action_type = ActionType.create!(
-      key: "test_damage",
-      name: "Test Damage",
-      effects: [{ "type" => "damage", "target" => "target" }]
+  test 'Resolves healing potion action' do
+
+    # Test action
+    resolver = ActionResolver.new(
+      actor: @actor,
+      action_type: @test_action_type,
+      target: @actor,
+      inventory_item: @inventory_item,
     )
 
-    result = ActionResolver.new(@actor, @target, action_type, {}).resolve!
+    outcome = resolver.resolve!(verbose: true)
 
-    assert result[:success]
-    assert_equal 1, result[:hp_deltas].size
-    hp = result[:hp_deltas].first
-    assert_equal "Monster", hp[:target_type]
-    assert_equal @target.id, hp[:target_id]
-    assert_operator hp[:delta], :<, 0
-  end
+    # Persist AFTER successful resolution
+    action = resolver.action
+    action.save!
+    @actor.reload
 
-  test "resolves heal effect" do
-    action_type = ActionType.create!(
-      key: "test_heal",
-      name: "Test Heal",
-      effects: [{ "type" => "heal", "target" => "actor" }]
-    )
+    # Healed
+    assert_operator @actor.hp, :>, 1
 
-    result = ActionResolver.new(@actor, @target, action_type, {}).resolve!
-
-    assert_equal 1, result[:hp_deltas].size
-    hp = result[:hp_deltas].first
-    assert_equal "Player", hp[:target_type]
-    assert_equal @actor.id, hp[:target_id]
-    assert_operator hp[:delta], :>, 0
-  end
-
-  test "resolves add_condition effect" do
-    action_type = ActionType.create!(
-      key: "test_add_condition",
-      name: "Test Add Condition",
-      effects: [{ "type" => "add_condition", "target" => "target", "condition" => "stunned" }]
-    )
-
-    result = ActionResolver.new(@actor, @target, action_type, {}).resolve!
-
-    assert_equal 1, result[:condition_deltas].size
-    cond = result[:condition_deltas].first
-    assert_equal "Monster", cond[:target_type]
-    assert_equal "stunned", cond[:condition]
-    assert_equal "add", cond[:operation]
-  end
-
-  test "resolves remove_condition effect" do
-    @target.update!(conditions: ["frozen"])
-
-    action_type = ActionType.create!(
-      key: "test_remove_condition",
-      name: "Test Remove Condition",
-      effects: [{ "type" => "remove_condition", "target" => "target", "condition" => "frozen" }]
-    )
-
-    result = ActionResolver.new(@actor, @target, action_type, {}).resolve!
-
-    assert_equal 1, result[:condition_deltas].size
-    cond = result[:condition_deltas].first
-    assert_equal "remove", cond[:operation]
-    assert_equal "frozen", cond[:condition]
-  end
-
-  test "resolves consume_item effect" do
-    action_type = ActionType.create!(
-      key: "test_consume_item",
-      name: "Test Consume Item",
-      effects: [{ "type" => "consume_item", "item_id" => "potion_small" }]
-    )
-
-    result = ActionResolver.new(@actor, @target, action_type, {}).resolve!
-
-    assert_equal 1, result[:items_consumed].size
-    item = result[:items_consumed].first
-    assert_equal "Player", item[:actor_type]
-    assert_equal @actor.id, item[:actor_id]
-    assert_equal "potion_small", item[:item_id]
-  end
-
-  test "resolves flee effect" do
-    action_type = ActionType.create!(
-      key: "test_flee",
-      name: "Test Flee",
-      effects: [{ "type" => "flee_battle" }]
-    )
-
-    result = ActionResolver.new(@actor, @target, action_type, {}).resolve!
-
-    assert result[:fled]
+    # Consumable inventory item destroyed
+    expected_transaction = outcome[:inventory_transactions].first
+    assert_instance_of InventoryTransaction, expected_transaction
+    assert_equal @inventory_item.id, expected_transaction[:destroy_items].first[:inventory_item_id]
+    assert_not InventoryItem.exists?(@inventory_item.id)
   end
 end

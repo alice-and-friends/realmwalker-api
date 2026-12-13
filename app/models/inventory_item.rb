@@ -11,12 +11,12 @@ class InventoryItem < ApplicationRecord
   scope :alphabetical, -> { joins(:item).order('items.name': :asc) }
   scope :ordered, -> { joins(:item).order(is_equipped: :desc, 'items.name': :asc) }
 
+  delegate :owner, to: :inventory
+  delegate :name, to: :item
+
   def equipped?
     is_equipped
   end
-
-  delegate :owner, to: :inventory
-  delegate :name, to: :item
 
   private
 

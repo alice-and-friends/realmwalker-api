@@ -7,8 +7,8 @@ class ActionTypeTest < ActiveSupport::TestCase
     @action_type_template = {
       key: 'attack_test',
       name: 'Attack Test',
-      effects: [
-        { 'type' => 'damage', 'damage_type' => 'bludgeoning', 'target' => 'target' },
+      effect_schemas: [
+        { 'type' => 'damage', 'damage_type' => 'bludgeoning', 'target_method' => Effects::TargetMethods::SPECIFY, 'target' => 'target' },
       ],
     }
   end
@@ -17,9 +17,9 @@ class ActionTypeTest < ActiveSupport::TestCase
   end
   test 'not allowed to overwrite action type effects' do
     action_type = ActionType.first
-    assert_not_nil action_type.effects
-    assert_raise(Exception) { action_type.effects = [] }
-    assert_raise(Exception) { action_type.effects << {} }
+    assert_not_nil action_type.effect_schemas
+    assert_raises(Exception) { action_type.effect_schemas = [] }
+    assert_raises(Exception) { action_type.effect_schemas << {} }
   end
   test 'create action type' do
     new_action_type = ActionType.new(@action_type_template)
@@ -29,7 +29,7 @@ class ActionTypeTest < ActiveSupport::TestCase
     invalid_action_type = ActionType.new(
       key: 'attack_test',
       name: 'Attack Test',
-      effects: [
+      effect_schemas: [
         { 'type' => 'damage' }, # Missing damage type
       ],
     )

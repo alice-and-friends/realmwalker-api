@@ -6,7 +6,7 @@ Sentry.init do |config|
 
   # Ensure Sentry captures logger messages
   config.logger = Rails.logger
-  config.logger.level = Logger::WARN
+  # config.logger.level = Logger::WARN
 
   # Optionally send environment information
   config.environment = Rails.env

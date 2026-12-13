@@ -2,165 +2,181 @@
 
 class ActionResolverError < StandardError; end
 
+# ActionResolver orchestrates:
+# 1) high-level validation (turn order, target required),
+# 2) effect instantiation from effect_schemas (using Effects::Factory),
+# 3) runtime validation + resolution,
+# 4) collecting a normalized outcome.
 class ActionResolver
-  # ActionResolver processes each Effect defined on an ActionType,
-  # dispatching to the corresponding resolve_<type>_effect method.
-  # def initialize(action)
-  #   @action = action
-  #   @action_type = action.action_type
-  #   @actor       = action.actor
-  #   @target      = action.target
-  #   @input_data  = action.input_data
-  # end
-
-  def initialize(actor:, action_type_key:, target: nil, inventory_item: nil, battle: nil)
+  def initialize(actor:, action_type:, target: nil, inventory_item: nil, battle: nil)
     @actor          = actor
-    @action_type    = ActionType.find_by!(key: action_type_key)
+    @action_type    = action_type
     @target         = target
     @inventory_item = inventory_item
     @battle         = battle
 
+    # Unsaved action to be persisted after successful resolution
     @action = Action.new(
       actor: @actor,
       action_type: @action_type,
       target: @target,
+      # inventory_item: @inventory_item, # TODO: How to save to database (for audit trail)? Should be future compatible so to allow multiple items
       battle: @battle,
     )
-
-    # Wrap raw effect hashes into Effect objects for processing
-    @effects = @action_type.effects.map { |effect_config| Effect.new(effect_config) }
-
-    # @result = {
-    #   effects: [],
-    #   success: true,
-    #   hp_deltas: [],
-    #   condition_deltas: [],
-    #   items_consumed: [],
-    #   fled_battle: false,
-    # }
-
   end
 
+  def self.mock
+    new(actor: User.first, action_type: ActionType.find_by(key: 'health_potion'))
+  end
+
+  # Expose the in-memory Action instance to callers
+  attr_reader :action
+
+  # High-level, pre-resolution checks
   def pre_resolve_validation
     raise ActionResolverError, 'Action requires a target' if @action_type.requires_target? && @target.blank?
-    raise ActionResolverError, 'Initialized Action failed validation:' + @action.errors.inspect unless @action.valid?
-    raise ActionResolverError, 'Action not allowed' unless ActionHelper.actor(@actor).can_take_action?(@action)
 
-    if @battle.present?
-      raise ActionResolverError, "Not allowed to act in Battle##{@battle.id}" unless @battle.next_actor == @actor
+    # turn/flow checks (if any)
+    raise ActionResolverError, "Not allowed to act in Battle##{@battle.id}" if @battle.present? && @battle.next_actor != @actor
+
+    # NEW: access check
+    # Ensure policy is loaded (depending on your autoload paths)
+    require_dependency 'policies/action_access_policy'
+
+    # decision = Policies::ActionAccessPolicy.check(
+    #   actor: @actor,
+    #   action_type: @action_type,
+    #   target: @target,
+    #   battle: @battle,
+    #   inputs: @inputs,
+    # )
+
+    # unless decision.allowed
+    #   msg = decision.reason.presence || "Actor does not have access to action type #{@action_type.key}"
+    #   raise ActionResolverError, msg
+    # end
+
+    # raise ActionResolverError, 'Action not allowed' unless ActionHelper.actor(@actor).can_take_action?(@action)
+    #
+    # if @battle.present? && @battle.next_actor != @actor
+    #   raise ActionResolverError, "Not allowed to act in Battle##{@battle.id}"
+    # end
+  end
+
+  # Resolve returns the outcome hash and sets @action.result_data and @action.executed_at.
+  # Does NOT persist or mutate models; call `action.save!` and `apply_outcome!` afterwards.
+  def resolve!(dry_run: false, verbose: false, rng_seed: nil)
+    pre_resolve_validation!
+
+    rng = rng_seed ? Random.new(rng_seed) : Random.new
+
+    # Single context that will be passed to each effect resolve. This the action's runtime state.
+    ctx = ActionResolutionContext.new(
+      actor: @actor,
+      action_type: @action_type,
+      target: @target,
+      inventory_item: @inventory_item,
+      battle: @battle,
+      dry_run: dry_run,
+      verbose: verbose,
+      rng: rng,
+    )
+
+    # Instantiate effects according to the action type schema and resolve one at a time
+    @action_type.effect_schemas.each do |schema|
+      effect = Effects::Factory.build(schema, ctx: ctx)
+      effect.validate!
+      effect.resolve! # resolution: effects emit deltas/resolutions to the context (ctx)
     end
+
+    outcome = ctx.outcome_hash
+    @action.result_data = outcome
+    @action.executed_at = Time.current
+
+    outcome
   end
 
-  def post_resolve_validation
-    raise ActionResolverError, 'Mismatch in number of effects' unless @action_type.effects.length == @action_effects.length
-  end
-
-  EffectResolution = Struct.new(:name, :address, keyword_init: true) do
-    def greeting
-      "Hello #{name}!"
-    end
-  end
-
-  def resolve(dry_run: false, verbose: false)
-    pre_resolve_validation
-
-    @working = true
-    @dry_run = dry_run
-    @verbose = verbose
-    @action_effects = @action_type.effects # Copy the prescribed effects from the action type.
-
-
-
-
-    # @action_type.effects provides a "recipe" for how the action should be performed, as a sequence of effects.
-    @effects.each do |effect|
-      effect_resolution = EffectResolution
-      handler = "resolve_#{effect['type']}_effect"
-      puts handler if @verbose
-      if respond_to?(handler, true)
-        send(handler, effect)
-      else
-        raise ActionResolverError, "Unhandled effect type: #{effect['type']}"
-      end
-    end
-
-    post_resolve_validation
-    @action_effects
-  end
+  # Apply the resolved outcome to domain models. Intended to be called AFTER action is persisted.
+  # def apply_outcome!(outcome = @action.result_data)
+  #   target_class = hp[:target_type].constantize
+  #
+  #   # HP changes
+  #   Array(outcome[:hp_deltas]).each do |hp|
+  #     rec = target_class.find(hp[:target_id])
+  #     new_hp = rec.hp.to_i + hp[:delta].to_i
+  #     new_hp = [[new_hp, 0].max, rec.max_hp].min if rec.respond_to?(:max_hp)
+  #     rec.update!(hp: new_hp)
+  #   end
+  #
+  #   # Conditions
+  #   Array(outcome[:condition_deltas]).each do |cd|
+  #     rec = target_class.find(cd[:target_id])
+  #     case cd[:operation]
+  #     when 'add'    then rec.conditions << cd[:condition]
+  #     when 'remove' then rec.conditions.delete(cd[:condition])
+  #     else
+  #       raise
+  #     end
+  #     rec.save!
+  #   end
+  #
+  #   # Items (stub — implement according to your inventory model)
+  #   transaction = InventoryTransaction.new
+  #   Array(outcome[:items_consumed]).each do |iid|
+  #     transaction.order_destroy_item iid
+  #   end
+  #   transaction.save_and_apply!
+  #
+  #   true
+  # end
 
   private
 
-  def resolve_recipient(tag)
-    case tag
-    when 'actor' then @actor
-    when 'target' then @target
-    else raise "Unknown recipient tag: #{tag}"
+  def pre_resolve_validation!
+    validate_action_shape!
+    validate_actor_can_use_action_type!
+    validate_battle_turn_order!
+    validate_targeting_requirements!
+    validate_item_accessibility!
+  end
+
+  def validate_action_shape!
+    if @action_type.requires_target? && @target.blank?
+      raise ActionResolverError, 'Target is required for this action.'
     end
+    if @action_type.requires_item? && @inventory_item.blank?
+      raise ActionResolverError, 'Inventory item is required for this action.'
+    end
+    return if @action.valid?
+
+    raise ActionResolverError, "Action invalid: #{@action.errors.full_messages.join(', ')}"
   end
 
-  def resolve_heal_effect(effect)
-    raise 'A target is required' if effect['target'].blank?
-    
-    puts effect.inspect
-    recipient = resolve_recipient(effect['target'])
-    amount = rand(40..60) # stub formula
-    recipient.hp += amount
-    effect['amount'] = amount
-    effect['resolved'] = true
+  def validate_actor_can_use_action_type!
+    allowed = ActionHelper.actor(@actor).can_use_action_type?(@action_type, in_battle: @battle.present?)
+    raise ActionResolverError, "Actor cannot use #{@action_type.name}" unless allowed
   end
 
-  def resolve_damage_effect(effect)
-    recipient = resolve_recipient(effect['target'])
-    amount = rand(10..20) # stub formula
-    result[:hp_deltas] << {
-      target_type: recipient.class.name,
-      target_id: recipient.id,
-      delta: -amount,
-    }
+  def validate_battle_turn_order!
+    return if @battle.blank?
+    return if @battle.next_actor == @actor
+
+    raise ActionResolverError, "Not your turn in battle ##{@battle.id}"
   end
 
-  # def resolve_life_drain_effect(effect)
-  #   healing_recipient = resolve_recipient(effect['actor'])
-  #   damage_recipient = resolve_recipient(effect['target'])
-  #   amount = rand(10..20) # stub formula
-  #   result[:hp_deltas] << {
-  #     target_type: healing_recipient.class.name,
-  #     target_id: healing_recipient.id,
-  #     delta: amount,
-  #   }
-  #   result[:hp_deltas] << {
-  #     target_type: damage_recipient.class.name,
-  #     target_id: damage_recipient.id,
-  #     delta: -amount,
-  #   }
-  # end
-  #
-  # def resolve_add_condition_effect(effect)
-  #   recipient = resolve_recipient(effect['target'])
-  #   result[:condition_deltas] << {
-  #     target_type: recipient.class.name,
-  #     target_id: recipient.id,
-  #     condition: effect['condition'],
-  #     operation: 'add',
-  #   }
-  # end
-  #
-  # def resolve_remove_condition_effect(effect)
-  #   recipient = resolve_recipient(effect['target'])
-  #   result[:condition_deltas] << {
-  #     target_type: recipient.class.name,
-  #     target_id: recipient.id,
-  #     condition: effect['condition'],
-  #     operation: 'remove',
-  #   }
-  # end
+  def validate_targeting_requirements!
+    return if @target.nil?
+    return if @target.eql? @actor
+    return if @battle.present? && @battle.participant_ids.include?(@target.id)
 
-  def resolve_consume_item_effect(effect)
-    required_item_id = effect['item_id']
-    effect['skipped'] = true
+    raise ActionResolverError, 'Target not reachable.'
   end
 
-  # def resolve_flee_effect(effect)
-  #   result[:fled] = true
-  # end
+  def validate_item_accessibility!
+    # TODO: Consider moving this to ConsumeItemEffect. Accessibility could potentially differ based on the action type. (not implemented)
+    return if @inventory_item.nil?
+    return if @inventory_item.inventory_id == @actor.inventory.id
+
+    raise ActionResolverError, 'Item is not in actor inventory.'
+  end
 end

@@ -20,7 +20,7 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.string "key", null: false
     t.string "name", null: false
     t.text "description"
-    t.jsonb "effects", default: []
+    t.jsonb "effect_schemas", default: [], null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["key"], name: "index_action_types_on_key", unique: true
@@ -29,14 +29,14 @@ ActiveRecord::Schema[7.0].define(version: 700) do
   create_table "actions", force: :cascade do |t|
     t.string "actor_type", null: false
     t.bigint "actor_id", null: false
+    t.bigint "action_type_id", null: false
     t.string "target_type"
     t.bigint "target_id"
-    t.bigint "action_type_id", null: false
     t.bigint "battle_id"
     t.integer "sequence"
     t.jsonb "input_data", default: {}
     t.jsonb "result_data", default: {}
-    t.datetime "executed_at", null: false
+    t.datetime "executed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["action_type_id"], name: "index_actions_on_action_type_id"
@@ -118,7 +118,7 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.datetime "updated_at", null: false
   end
 
-  create_table "items", force: :cascade do |t|
+  create_table "items", id: :serial, force: :cascade do |t|
     t.string "name", null: false
     t.string "type", null: false
     t.string "icon", null: false

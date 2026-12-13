@@ -9,7 +9,7 @@ class ActionHelper
     @actor = actor
   end
 
-  def available_actions
+  def available_actions(context: nil)
     ActionType.all
   end
 
@@ -17,7 +17,7 @@ class ActionHelper
   #   available_actions.select { |action| action[:type] == 'attack' }
   # end
 
-  def can_take_action?(action_id)
+  def can_use_action_type?(action_type, in_battle:)
     true # TODO
     # action_id.in? gather_action_ids
   end

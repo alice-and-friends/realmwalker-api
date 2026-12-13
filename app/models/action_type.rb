@@ -6,42 +6,50 @@ module ActiveRecord
 end
 
 class ActionType < ApplicationRecord
-  attr_readonly :effects
+  attr_readonly :effects_schemas
 
   validates :key, presence: true, uniqueness: true
   validates :name, presence: true
-  validate :validate_effects
+  validate :validate_effect_schemas
 
-  def effect_data
-    self[:effects] || []
-  end
-
-  def effects
-    effect_data.map { |e| ActionEffect.new(**e.symbolize_keys) }.freeze
+  after_initialize do
+    effect_schemas&.freeze #unless new_record?
   end
 
   # TODO: Update to Rails 7.1, which allows setting config.active_record.raise_on_assign_to_attr_readonly = true
   # ...which should mean we can get rid of this custom setter.
-  def effects=(*args)
+  def effect_schemas=(*args)
     raise ActiveRecord::ReadonlyAttributeError unless new_record?
 
     super
   end
 
-  # Returns true if any effect is targeted at an external entity
+  # Returns true if any effect uses a target_method that requires an explicit target
   def requires_target?
-    effect_data.any? { |effect| effect['target'] == 'target' }
+    @requires_target ||= effect_schemas.any? { |schema| Effects::SchemaHelper.requires_target?(schema) }
+  end
+
+  # Returns true if any effect requires an item
+  def requires_item?
+    @requires_item ||= effect_schemas.any? { |schema| Effects::SchemaHelper.requires_item?(schema) }
   end
 
   private
 
-  def validate_effects
-    effects.each_with_index do |effect, index|
-      next if effect.valid?
+  # Compile-time validation of effect schemas (shape + known types).
+  def validate_effect_schemas
+    unless effect_schemas.is_a?(Array)
+      errors.add(:effect_schemas, 'must be an array (of effect schemas)')
+      return
+    end
 
-      effect.errors.full_messages.each do |msg|
-        errors.add(:effects, "Effect ##{index + 1}: #{msg}")
-      end
+    # Ensure Effects::Factory is loaded if effects live with the resolver code.
+    require_dependency 'action_resolver'
+
+    effect_schemas.each_with_index do |effect_schema, index|
+      Effects::SchemaHelper.validate!(effect_schema)
+    rescue StandardError => e
+      errors.add(:effect_schemas, "##{index} invalid: #{e.message}")
     end
   end
 end

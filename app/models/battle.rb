@@ -4,6 +4,8 @@ class Battle < ApplicationRecord
   belongs_to :monster, optional: true # Useful for information retrieval after the Dungeon has been deleted
   belongs_to :player, class_name: 'User'
   belongs_to :opponent, polymorphic: true # User or Dungeon
+  has_many :actions, dependent: :delete_all
+  alias_attribute :turns, :actions
 
   enum status: {
     ongoing: 'ongoing',
@@ -39,21 +41,23 @@ class Battle < ApplicationRecord
     [player, opponent]
   end
 
-  def turns
-    []
+  def participant_ids
+    [player_id, opponent_id]
   end
 
-  def last_turn
-
+  def participant?(identity)
+    if identity.respond_to?(:id)
+      participant_ids.include? identity.id
+    else
+      participant_ids.include? identity
+    end
   end
 
   # Returns the participant which is expected to act next (if any)
   def next_actor
-    raise StandardError, errors.inspect unless valid? # TODO: Not sure if needed anymore?
+    return nil unless battle_ongoing?
 
-    raise StandardError, 'Battle has concluded' unless battle_ongoing?
-
-    return opponent if last_turn&.actor == player
+    return opponent if actions.last&.actor == player
 
     player # Player is the default actor. Generally only applies on the first turn.
   end
@@ -61,6 +65,10 @@ class Battle < ApplicationRecord
   # Returns whichever participant is not the next actor
   def next_actor_inverse
     (participants - [next_actor])[0]
+  end
+
+  def accept_action_from?(requester)
+    requester == next_actor
   end
 
   private

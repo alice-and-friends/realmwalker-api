@@ -10,6 +10,7 @@ class CreateActions < ActiveRecord::Migration[7.0]
       t.integer :sequence
       t.jsonb :input_data, default: {}
       t.jsonb :result_data, default: {}
+      t.datetime :executed_at
       t.timestamps
     end
   end

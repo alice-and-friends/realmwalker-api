@@ -2,8 +2,10 @@
 
 class Item < ApplicationRecord
   self.inheritance_column = nil
+  self.primary_key = 'id'
+
   EQUIPMENT_TYPES = %w[amulet helmet armor legs boots ring shield weapon].freeze
-  ITEM_TYPES = %w[valuable creature_product plants_and_herbs tool miscellaneous] + EQUIPMENT_TYPES.freeze
+  ITEM_TYPES = %w[valuable creature_product plants_and_herbs tool miscellaneous documents food_and_drink] + EQUIPMENT_TYPES.freeze
   RARITIES = %w[always very_common common uncommon rare epic legendary].freeze
 
   has_many :trade_offers, dependent: :delete_all
@@ -16,7 +18,7 @@ class Item < ApplicationRecord
   validates :type, presence: true, inclusion: { in: ITEM_TYPES }
   validates :rarity, presence: true, inclusion: { in: RARITIES }, if: :lootable? || :equipment?
   validate :must_be_weapon_if_two_handed
-  validates :name, presence: true, uniqueness: true
+  validates :id, :name, presence: true, uniqueness: true
   validate :must_be_meaningful_bonus
   validate :must_have_stats_for_equipment
   validate :must_have_appropriate_rarity
@@ -30,6 +32,11 @@ class Item < ApplicationRecord
   scope :epic, -> { where(rarity: 'epic') }
   scope :legendary, -> { where(rarity: 'legendary') }
   scope :stackable, -> { where(stackable: 'true') }
+
+  # Tell ActiveRecord this is not an auto-incrementing id column
+  def self.sequence_name
+    nil
+  end
 
   def sell_offers
     TradeOffer.where('trade_offers.sell_offer IS NOT NULL AND trade_offers.item_id IN (?)', id)

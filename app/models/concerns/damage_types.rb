@@ -22,10 +22,10 @@ module DamageTypes
     life-drain
   ].freeze
 
-  TYPES = PHYSICAL + OTHER
+  ALL = PHYSICAL + OTHER
 
   def self.valid?(type)
-    TYPES.include?(type.to_s)
+    ALL.include?(type.to_s)
   end
 
   def self.physical?(type)

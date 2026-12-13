@@ -34,6 +34,8 @@ Rails.application.routes.draw do
       resource :daily_rewards, only: [:show] do
         post 'claim', on: :collection
       end
+      get 'actions', to: 'actions#index', as: :actions
+      post 'actions', to: 'actions#create', as: :take_action
 
       # World info
       get 'home', to: 'home#home', as: :home

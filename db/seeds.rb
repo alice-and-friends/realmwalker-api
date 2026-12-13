@@ -183,10 +183,14 @@ class SeedHelper
       item.xp_bonus = row['xp_bonus']
       item.loot_bonus = row['loot_bonus']
 
+      # Associated actions
+      # item.actions = row['actions']
+
       # Lootable
       item.rarity = row['rarity'].downcase.tr(' ', '_') if row['rarity'].present?
       if row['dropped_by_monsters'].present?
-        item.monsters = Monster.where(id: row['dropped_by_monsters'].delete(' ').split(',').map(&:to_i))
+        monster_ids = row['dropped_by_monsters'].delete(' ').split(',').map(&:to_i)
+        item.monsters = Monster.where(id: monster_ids)
       end
 
       items << item
@@ -197,58 +201,75 @@ class SeedHelper
   def action_types
     action_types = []
     action_types << ActionType.new(
-      key: 'drink_health_potion',
+      key: 'health_potion',
       name: 'Drink Health Potion',
       description: 'Restores a moderate amount of health to the target.',
-      effects: [
-        { 'type' => 'consume_item', 'item_id' => 'health_potion' },
-        { 'type' => 'heal', 'target' => 'target' },
+      effect_schemas: [
+        { 'type' => 'consume_item', 'item_id' => Item.find_by!(name: 'Health Potion').id },
+        { 'type' => 'heal', 'target_method' => 'self_unless_specified' },
       ],
     )
     # action_types << ActionType.new(
     #   key: 'drink_greater_health_potion',
     #   name: 'Drink Greater Health Potion',
     #   description: 'Restores a large amount of health to the target.',
-    #   effects: [
+    #   effect_schemas: [
     #     { 'type' => 'consume_item', 'item_id' => 'greater_health_potion' },
-    #     { 'type' => 'heal', 'target' => 'target' },
+    #     { 'type' => 'heal', 'target_method' => 'specify' },
     #   ],
     # )
     action_types << ActionType.new(
       key: 'basic_attack',
-      name: 'Basic Attack',
+      name: 'Unarmed Strike',
       description: 'A standard melee attack against a single target.',
-      effects: [
-        { 'type' => 'damage', 'damage_type' => 'bludgeoning', 'target' => 'target' },
+      effect_schemas: [
+        { 'type' => 'damage', 'damage_type' => 'bludgeoning', 'target_method' => 'specify_other' },
+      ],
+    )
+    action_types << ActionType.new(
+      key: 'blood_maledict',
+      name: 'Blood Maledict',
+      description: 'Sacrifice some of your vital essence to curse the target.',
+      effect_schemas: [
+        { 'type' => 'damage', 'damage_type' => 'necrotic', 'target_method' => 'self' },
+        { 'type' => 'damage', 'damage_type' => 'necrotic', 'target_method' => 'specify_other' },
+      ],
+    )
+    action_types << ActionType.new(
+      key: 'fireball',
+      name: 'Fireball',
+      description: 'An explosion of fire that damages everyone.',
+      effect_schemas: [
+        { 'type' => 'damage', 'damage_type' => 'fire', 'target_method' => 'everyone' },
       ],
     )
     # action_types << ActionType.new(
     #   key: 'vampiric_bite',
     #   name: 'Vampiric Bite',
     #   description: 'Bites the target, causing damage and bleeding, and heals the actor.',
-    #   effects: [
-    #     { 'type' => 'damage', 'target' => 'target' },
-    #     { 'type' => 'heal', 'target' => 'actor' },
-    #     { 'type' => 'add_condition', 'target' => 'target', 'condition' => 'bleeding' },
+    #   effect_schemas: [
+    #     { 'type' => 'damage', 'target_method' => 'specify_other' },
+    #     { 'type' => 'heal', 'target_method' => 'self' },
+    #     { 'type' => 'add_condition', 'target_method' => 'specify_other', 'condition' => 'bleeding' },
     #   ],
     # )
     # action_types << ActionType.new(
     #   key: 'cure_poison',
     #   name: 'Cure Poison',
     #   description: 'Removes poison from the target.',
-    #   effects: [
+    #   effect_schemas: [
     #     { 'type' => 'consume_item', 'item_id' => 'antidote' },
-    #     { 'type' => 'remove_condition', 'target' => 'target', 'condition' => 'poisoned' },
+    #     { 'type' => 'remove_condition', 'target_method' => 'specify', 'condition' => 'poisoned' },
     #   ],
     # )
-    action_types << ActionType.new(
-      key: 'flee',
-      name: 'Flee',
-      description: 'Attempts to flee from combat.',
-      effects: [
-        { 'type' => 'flee_battle' },
-      ],
-    )
+    # action_types << ActionType.new(
+    #   key: 'flee',
+    #   name: 'Flee',
+    #   description: 'Attempts to flee from combat.',
+    #   effect_schemas: [
+    #     { 'type' => 'flee_battle' },
+    #   ],
+    # )
     import(ActionType, action_types, bulk: false)
   end
 
@@ -530,6 +551,7 @@ class SeedHelper
         data_to_import = data
       end
       model.import(data_to_import, batch_size: @batch_size, validate: validate, on_duplicate_key_ignore: skip_duplicates, recursive: recursive)
+      ActiveRecord::Base.connection.reset_pk_sequence!(model.name)
     else
       data.each do |o|
         if o.valid?
