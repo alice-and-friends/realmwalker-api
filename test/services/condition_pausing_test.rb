@@ -1,0 +1,112 @@
+# frozen_string_literal: true
+
+require 'test_helper'
+
+# In battle the condition clock pauses and each battle turn counts as one tick.
+# Placeholder numbers from ConditionTypes: poison -5 HP every 60 s for 10 min (10 ticks), regeneration +1 HP every 60 s.
+class ConditionPausingTest < ActiveSupport::TestCase
+  setup do
+    @t0 = Time.zone.parse('2026-01-01 12:00:00')
+    @player = generate_test_user
+    @player.update_columns(hp: 100, max_hp: 100)
+    @dragon = Dungeon.create!
+  end
+
+  test 'pausing and resuming sets the pause state' do
+    assert_not @player.conditions_paused?
+    @player.pause_conditions!(now: @t0)
+    assert @player.conditions_paused?
+    assert @player.reload.conditions_paused?
+
+    @player.pause_conditions!(now: @t0 + 1.minute)
+    assert_equal @t0, @player.reload.conditions_paused_at, 'pausing twice keeps the first pause time'
+
+    @player.resume_conditions!(now: @t0 + 2.minutes)
+    assert_not @player.reload.conditions_paused?
+  end
+
+  test 'pausing settles due ticks, then time stops counting' do
+    @player.apply_condition!('poison', source: @dragon, now: @t0)
+    @player.pause_conditions!(now: @t0 + 2.minutes)
+    assert_equal 90, @player.reload.hp
+
+    result = @player.evaluate_conditions!(now: @t0 + 1.hour)
+    assert_empty result.ticks
+    assert_equal 90, @player.reload.hp
+  end
+
+  test 'each battle turn applies one tick' do
+    @player.apply_condition!('poison', source: @dragon, now: @t0)
+    @player.pause_conditions!(now: @t0)
+
+    3.times { |turn| @player.tick_conditions_for_turn!(now: @t0 + (turn * 10).seconds) }
+    assert_equal 85, @player.reload.hp
+
+    ticks = @player.condition_ticks.chronological
+    assert_equal %w[turn turn turn], ticks.map(&:trigger)
+    assert_equal [@t0, @t0 + 10.seconds, @t0 + 20.seconds], ticks.map(&:due_at)
+    assert_equal [@dragon.id] * 3, ticks.map(&:source_id)
+  end
+
+  test 'poison runs out after its number of ticks when counted in turns' do
+    @player.apply_condition!('poison', source: @dragon, now: @t0)
+    @player.pause_conditions!(now: @t0)
+
+    10.times { |turn| @player.tick_conditions_for_turn!(now: @t0 + turn.seconds) }
+    assert_equal 50, @player.reload.hp
+    assert_not @player.affected_by?('poison')
+
+    @player.tick_conditions_for_turn!(now: @t0 + 20.seconds)
+    assert_equal 50, @player.reload.hp
+  end
+
+  test 'resuming keeps used-up ticks and the time left until the next tick' do
+    @player.apply_condition!('poison', source: @dragon, now: @t0)
+    @player.evaluate_conditions!(now: @t0 + 90.seconds) # 1 tick by time, next due at t0 + 120 s
+    @player.pause_conditions!(now: @t0 + 90.seconds)
+    2.times { @player.tick_conditions_for_turn!(now: @t0 + 100.seconds) } # 2 ticks by turns
+    assert_equal 85, @player.reload.hp
+
+    resumed_at = @t0 + 1.hour + 90.seconds # Paused for exactly 1 hour
+    @player.resume_conditions!(now: resumed_at)
+    poison = @player.condition_instances.find_by!(key: 'poison')
+    assert_equal @t0 + 1.hour + 240.seconds, poison.next_tick_at
+    assert_equal @t0 + 1.hour + 600.seconds, poison.expires_at
+
+    @player.evaluate_conditions!(now: @t0 + 1.hour + 240.seconds)
+    assert_equal 80, @player.reload.hp
+
+    @player.evaluate_conditions!(now: @t0 + 2.hours) # 10 ticks in total, then gone
+    assert_equal 50, @player.reload.hp
+    assert_not @player.affected_by?('poison')
+  end
+
+  test 'a condition applied during battle starts paused' do
+    @player.pause_conditions!(now: @t0)
+    poison = @player.apply_condition!('poison', source: @dragon, now: @t0 + 10.seconds)
+    assert poison.paused?
+
+    @player.evaluate_conditions!(now: @t0 + 1.hour)
+    assert_equal 100, @player.reload.hp
+
+    @player.tick_conditions_for_turn!(now: @t0 + 1.hour)
+    assert_equal 95, @player.reload.hp
+  end
+
+  test 'a turn tick outside battle does nothing' do
+    @player.apply_condition!('poison', source: @dragon, now: @t0)
+    result = @player.tick_conditions_for_turn!(now: @t0 + 10.seconds)
+
+    assert_empty result.ticks
+    assert_equal 100, @player.reload.hp
+  end
+
+  test 'regeneration also ticks once per turn in battle' do
+    @player.update_columns(hp: 90)
+    @player.apply_condition!('regeneration', now: @t0)
+    @player.pause_conditions!(now: @t0)
+
+    3.times { @player.tick_conditions_for_turn!(now: @t0 + 5.seconds) }
+    assert_equal 93, @player.reload.hp
+  end
+end

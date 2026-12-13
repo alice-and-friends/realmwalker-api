@@ -12,11 +12,25 @@ Alice proposed this as the first piece of work: build a really good condition sy
 - Regeneration is **not** given to anyone automatically yet. That's step 3.
 - The association is called `condition_instances` because the old `conditions` `text[]` column still exists (step 7).
 
+## In battle: the clock pauses, one turn = one tick (Alice, 2026-12-13, built)
+
+This replaces the earlier leaning that conditions tick by real time during battle.
+
+- When a player enters battle, their condition clock **pauses**. Each battle turn applies **one tick** of every paused condition (poison −5, regeneration +1, ...), logged with `trigger: 'turn'`. A condition with N ticks lasts N turns in battle.
+- When the battle ends, the clock **resumes**. Ticks used up by turns stay used up, and the time left until the next tick is kept (everything ahead is pushed back by the time spent paused).
+- Conditions applied during battle start paused.
+- **AFK exploit:** a poisoned player could otherwise hide in a battle. So the battle gets a **turn timer**: a skipped turn still counts as a tick, and after a few skipped turns the player is dropped from the battle. The timer is battle work. The condition model already supports it: the battle calls `tick_conditions_for_turn!` for a skipped turn too, and `resume_conditions!` when it drops the player.
+- Built (migration `703_add_condition_pausing`): `pause_conditions!`, `resume_conditions!`, `tick_conditions_for_turn!`, `conditions_paused?`, a `conditions_paused_at` column on `users` and `realm_locations`, `paused_at` on `conditions`, and `trigger` on `condition_ticks`. Tests are in `test/services/condition_pausing_test.rb`.
+- **For the battle work:**
+  - Every way a battle ends must call `resume_conditions!`: won, died, fled, abandoned, or dropped by the turn timer. The existing abandon code on `main` and `turnbased` (`User#abandon_ongoing_battles!` and `#abandon_stale_battles!`, using `Battle.stale` = ongoing and not updated for 1 hour) uses `update_all`, which skips this. It has to resume the player's conditions when it's ported. It also only runs when the player starts a new battle, so a cron job may be needed.
+  - **Open:** does a dungeon's clock pause too? With several players fighting it, "one tick per monster turn" would make poison on a shared monster tick once per turn in every battle, so faster with more players (the earlier shared-monster concern). The alternative is to keep dungeons on real time.
+  - **Open:** turn timer length and the number of skipped turns before a player is dropped (tuning parameters).
+
 ## What's already decided
 
 - HP belongs to players (`users`) and dungeons (`realm_locations`) and carries over between fights. Both tables already have `hp`, `max_hp` and a `conditions` `text[]` column, which nothing uses.
 - HP regeneration is a permanent condition (direction, not final).
-- Conditions are time-based and evaluated lazily from timestamps, in and out of battle.
+- Conditions are time-based and evaluated lazily from timestamps outside battle. In battle the clock pauses and each turn is one tick (see above).
 - Each condition instance has a source (the caster), so ticks can be attributed.
 - Every tick produces a log entry, which a battle log can show later.
 - The model must leave room for per-turn effects such as stun later. They aren't built now.

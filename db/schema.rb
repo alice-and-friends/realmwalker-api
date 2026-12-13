@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 702) do
+ActiveRecord::Schema[7.0].define(version: 703) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pgcrypto"
   enable_extension "plpgsql"
@@ -77,6 +77,7 @@ ActiveRecord::Schema[7.0].define(version: 702) do
     t.integer "overkill", default: 0, null: false
     t.integer "overheal", default: 0, null: false
     t.datetime "created_at", null: false
+    t.string "trigger", default: "time", null: false
     t.index ["condition_id"], name: "index_condition_ticks_on_condition_id"
     t.index ["source_type", "source_id"], name: "index_condition_ticks_on_source"
     t.index ["subject_type", "subject_id", "due_at"], name: "index_condition_ticks_on_subject_and_due_at"
@@ -100,6 +101,7 @@ ActiveRecord::Schema[7.0].define(version: 702) do
     t.datetime "expires_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "paused_at"
     t.index ["source_action_id"], name: "index_conditions_on_source_action_id"
     t.index ["source_type", "source_id"], name: "index_conditions_on_source"
     t.index ["subject_type", "subject_id", "key", "source_type", "source_id"], name: "index_conditions_on_subject_key_and_source", unique: true
@@ -272,6 +274,7 @@ ActiveRecord::Schema[7.0].define(version: 702) do
     t.string "runestone_id"
     t.bigint "writing_id"
     t.datetime "captured_at"
+    t.datetime "conditions_paused_at"
     t.index ["coordinates"], name: "index_realm_locations_on_coordinates", using: :gist
     t.index ["monster_id"], name: "index_realm_locations_on_monster_id"
     t.index ["owner_id"], name: "index_realm_locations_on_owner_id", unique: true
@@ -331,6 +334,7 @@ ActiveRecord::Schema[7.0].define(version: 702) do
     t.integer "reward_streak", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "conditions_paused_at"
     t.index ["auth0_user_id"], name: "index_users_on_auth0_user_id", unique: true
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["portrait_id"], name: "index_users_on_portrait_id"

@@ -19,7 +19,10 @@ class Condition < ApplicationRecord
   validate :must_expire_after_being_applied
 
   scope :permanent, -> { where(expires_at: nil) }
-  scope :due, ->(now = Time.current) { where('next_tick_at <= :now OR expires_at <= :now', now: now) }
+  scope :running, -> { where(paused_at: nil) }
+  scope :paused, -> { where.not(paused_at: nil) }
+  # Running conditions that have a tick due or have expired. Paused conditions are never due by time.
+  scope :due, ->(now = Time.current) { running.where('next_tick_at <= :now OR expires_at <= :now', now: now) }
 
   def definition
     ConditionTypes.find(key)
@@ -46,9 +49,18 @@ class Condition < ApplicationRecord
     hp_per_tick * stacks
   end
 
-  # A tick is due if its time has come and the condition hadn't expired by then
+  def paused?
+    paused_at.present?
+  end
+
+  # False once the last tick before expiry has been applied (the row then lingers until expires_at)
+  def ticks_remaining?
+    expires_at.nil? || next_tick_at <= expires_at
+  end
+
+  # A tick is due by time if the condition is running, its time has come and it hadn't expired by then
   def tick_due?(now)
-    timing == 'time' && next_tick_at <= now && (expires_at.nil? || next_tick_at <= expires_at)
+    timing == 'time' && !paused? && next_tick_at <= now && ticks_remaining?
   end
 
   def expired?(now)
@@ -59,6 +71,17 @@ class Condition < ApplicationRecord
   def advance_tick!
     self.last_ticked_at = next_tick_at
     self.next_tick_at = next_tick_at + tick_interval
+  end
+
+  # Restarts the clock after a pause. Everything still ahead is pushed back by the time spent paused,
+  # so ticks consumed by battle turns stay consumed and the time left until the next tick is kept.
+  def resume!(now)
+    return unless paused?
+
+    paused_for = now - paused_at
+    self.next_tick_at = next_tick_at + paused_for
+    self.expires_at = expires_at + paused_for if expires_at.present?
+    self.paused_at = nil
   end
 
   # Skips every due tick up to now (or expiry) without applying them.

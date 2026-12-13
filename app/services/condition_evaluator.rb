@@ -22,6 +22,11 @@ class ConditionEvaluator
     new(subject, now: now).evaluate!
   end
 
+  # One battle turn = one tick of every paused condition (see #tick_turn_without_lock!)
+  def self.tick_turn!(subject, now: Time.current)
+    new(subject, now: now).tick_turn!
+  end
+
   def initialize(subject, now: Time.current)
     @subject = subject
     @now = now
@@ -32,6 +37,40 @@ class ConditionEvaluator
     @subject.with_condition_lock do |locked_subject|
       self.class.new(locked_subject, now: @now).evaluate_without_lock!
     end
+  end
+
+  def tick_turn!
+    @subject.with_condition_lock do |locked_subject|
+      self.class.new(locked_subject, now: @now).tick_turn_without_lock!
+    end
+  end
+
+  # While the subject is in battle its conditions are paused, and each battle turn applies exactly one tick
+  # of every paused, time-based condition that has ticks left, in the order they were applied.
+  # Ticks are logged with trigger 'turn' and due_at = now. A condition whose last tick was used up is removed.
+  # Running (unpaused) conditions are not touched, so calling this outside battle does nothing.
+  def tick_turn_without_lock!
+    conditions = @subject.condition_instances.paused.where(timing: 'time').order(:id).to_a
+    hp = hp_before = current_hp
+    ticks = []
+
+    conditions.select(&:ticks_remaining?).each do |condition|
+      new_hp = (hp + condition.hp_change_per_tick).clamp(0, max_hp)
+      ticks << build_tick(condition, hp, new_hp, due_at: @now, trigger: 'turn') if new_hp != hp
+      hp = new_hp
+      condition.advance_tick!
+    end
+
+    expired = conditions.reject(&:ticks_remaining?)
+    persist!(conditions - expired, expired, ticks, hp_before, hp)
+
+    Result.new(
+      ticks: ticks,
+      expired: expired,
+      hp_before: hp_before,
+      hp_after: hp,
+      reached_zero: hp.zero? && ticks.any? { |tick| tick.hp_delta.negative? },
+    )
   end
 
   # For callers that already hold the subject's lock (e.g. HasConditions#apply_condition!)
@@ -91,7 +130,7 @@ class ConditionEvaluator
       (hp <= 0 && due.all? { |c| c.hp_change_per_tick <= 0 })
   end
 
-  def build_tick(condition, hp_before, hp_after)
+  def build_tick(condition, hp_before, hp_after, due_at: condition.next_tick_at, trigger: 'time')
     intended = condition.hp_change_per_tick
     applied = hp_after - hp_before
     ConditionTick.new(
@@ -100,7 +139,8 @@ class ConditionEvaluator
       condition_key: condition.key,
       source_type: condition.source_type,
       source_id: condition.source_id,
-      due_at: condition.next_tick_at,
+      due_at: due_at,
+      trigger: trigger,
       hp_before: hp_before,
       hp_delta: applied,
       hp_after: hp_after,
