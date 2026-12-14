@@ -171,6 +171,41 @@ class RegenerationTest < ActiveSupport::TestCase
     assert_equal 0, @player.reload.hp
   end
 
+  test 'time spent at max hp earns nothing, even when a later tick in the same evaluation hurts' do
+    @player.update_columns(hp: 100)
+    settle
+    @player.apply_condition!('regeneration', now: @t0) # Bonus ticks at full hp are fast-forwarded
+    @player.apply_condition!('poison', source: @dragon, stacks: 5, now: @t0, tick_interval_seconds: 3600, duration_seconds: 3600)
+
+    result = @player.evaluate_conditions!(now: @t0 + 1.hour)
+    assert_equal 85, @player.reload.hp
+    assert_equal 0, result.regenerated
+    assert_in_delta 0.0, @player.hp_regen_progress, 1e-6
+
+    @player.evaluate_conditions!(now: @t0 + 1.hour + 12.minutes)
+    # Only after the tick: 12 bonus ticks + 12 minutes of basic regeneration (2.5)
+    assert_equal 85 + 12 + 2, @player.reload.hp
+  end
+
+  test 'partial regeneration is reset at 0 hp (pending Alice)' do
+    @player.update_columns(hp: 0, hp_regen_progress: 0.9)
+    settle
+    @player.evaluate_conditions!(now: @t0 + 1.minute)
+    assert_in_delta 0.0, @player.reload.hp_regen_progress, 1e-6
+
+    @player.update_columns(hp: 10) # Healed by something
+    @player.evaluate_conditions!(now: @t0 + 2.minutes)
+    assert_equal 10, @player.reload.hp, 'the 0.9 from before going down is gone'
+    assert_in_delta 12.5 / 60, @player.hp_regen_progress, 1e-6
+  end
+
+  test 'regeneration bookkeeping alone does not count as changed' do
+    settle
+    result = @player.evaluate_conditions!(now: @t0 + 1.minute)
+    assert_not result.changed?
+    assert_in_delta 12.5 / 60, @player.reload.hp_regen_progress, 1e-6
+  end
+
   test 'dungeons do not regenerate' do
     @dragon.update_columns(hp: 100, max_hp: 200)
     settle(@dragon)

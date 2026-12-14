@@ -3,15 +3,17 @@
 # Applies every condition tick that is due for one subject (User or Dungeon), lazily.
 #
 # Conditions are time-based, so instead of a background job ticking every player, we evaluate a subject
-# whenever it is read or acts. Due ticks from all of its conditions are applied in time order (ties by
-# condition id). Each tick runs the condition type's on_tick effects through the effects engine
-# (EffectContext + HpLedger, scaled by stacks, never rolling). Every effect result that did something is
-# logged as a ConditionTick. Expired conditions run their on_expire effects and are removed.
+# whenever it is read or acts. Due ticks and expiries from all of its conditions form one queue, handled in
+# time order. Ties at the same time: ticks before expiries (a condition's last tick, due at its expiry, runs
+# before its on_expire), then by condition id. Each tick runs the condition type's on_tick effects through the
+# effects engine (EffectContext + HpLedger, scaled by stacks, never rolling); each expiry runs on_expire, and
+# expired conditions are removed. Every effect result that did something is logged as a ConditionTick.
 # Evaluating twice for the same `now` changes nothing.
 #
 # Basic HP regeneration (Regenerates) is accrued here too, lazily and interleaved in time order with the
-# condition ticks: before each tick, and at the end up to `now`. It isn't logged as a ConditionTick. Whole
-# points go through the HpLedger; the fraction carries over in hp_regen_progress. See #accrue_regeneration_to.
+# queue: up to each event's time before the event, and at the end up to `now`. It isn't logged as a
+# ConditionTick. Whole points go through the HpLedger; the fraction carries over in hp_regen_progress.
+# See #accrue_regeneration_to.
 #
 # Reaching 0 HP is only reported (Result#reached_zero). What it means outside battle is an open decision
 # (docs/conditions.md), so nothing dies here yet.
@@ -21,6 +23,8 @@ class ConditionEvaluator
 
   # regenerated: HP gained from basic regeneration in this evaluation
   Result = Struct.new(:ticks, :expired, :hp_before, :hp_after, :reached_zero, :regenerated, keyword_init: true) do
+    # True if anything a player could see changed: a logged tick, an expiry or HP gained from regeneration.
+    # Bookkeeping alone (moving the regeneration clock, a fraction of a point of progress) doesn't count.
     def changed?
       ticks.any? || expired.any? || regenerated.to_i.positive?
     end
@@ -63,32 +67,40 @@ class ConditionEvaluator
       return finish!([], [])
     end
 
+    expired = []
     tick_count = 0
     loop do
-      due = conditions.select { |condition| condition.tick_due?(@now) }
-      break if due.empty?
+      pending_expiries = conditions.select { |condition| condition.expired?(@now) } - expired
+      next_expiry = pending_expiries.min_by { |condition| [condition.expires_at, condition.id] }
+      # Ticks due before the next expiry (or by now). A tick at the expiry time itself comes first (tie rule).
+      horizon = next_expiry ? next_expiry.expires_at : @now
+      due = conditions.select { |condition| condition.tick_due?(horizon) }
+      break if due.empty? && next_expiry.nil?
 
-      # Nothing would change (e.g. regeneration at full HP, poison at 0 HP): skip ahead instead of looping
-      if due.all? { |condition| noop_tick?(condition) }
-        due.each { |condition| condition.fast_forward!(@now) }
-        next
+      if due.any?
+        # Nothing would change (e.g. bonus regeneration at full HP, poison at 0 HP): skip ahead to the horizon
+        # instead of looping. Only HP-changing events can make a tick matter again, and none come before it.
+        if due.all? { |condition| noop_tick?(condition) }
+          due.each { |condition| condition.fast_forward!(horizon) }
+          next
+        end
+
+        condition = due.min_by { |c| [c.next_tick_at, c.id] }
+        accrue_regeneration_to(condition.next_tick_at)
+        run_trigger(condition, 'on_tick', event: 'tick', due_at: condition.next_tick_at, clock: 'time')
+        condition.advance_tick!
+
+        tick_count += 1
+        if tick_count > MAX_TICKS_PER_EVALUATION
+          raise "ConditionEvaluator: more than #{MAX_TICKS_PER_EVALUATION} ticks for #{@subject.class.name} #{@subject.id}"
+        end
+      else
+        accrue_regeneration_to(next_expiry.expires_at)
+        run_trigger(next_expiry, 'on_expire', event: 'expire', due_at: next_expiry.expires_at, clock: 'time')
+        expired << next_expiry
       end
-
-      condition = due.min_by { |c| [c.next_tick_at, c.id] }
-      accrue_regeneration_to(condition.next_tick_at)
-      run_trigger(condition, 'on_tick', event: 'tick', due_at: condition.next_tick_at, clock: 'time')
-      condition.advance_tick!
-
-      tick_count += 1
-      raise "ConditionEvaluator: more than #{MAX_TICKS_PER_EVALUATION} ticks for #{@subject.class.name} #{@subject.id}" if tick_count > MAX_TICKS_PER_EVALUATION
     end
 
-    expired = conditions.select { |condition| condition.expired?(@now) }
-    expired = expired.sort_by { |condition| [condition.expires_at, condition.id] } # In time order, for regeneration
-    expired.each do |condition|
-      accrue_regeneration_to(condition.expires_at)
-      run_trigger(condition, 'on_expire', event: 'expire', due_at: condition.expires_at, clock: 'time')
-    end
     finish_regeneration!
     finish!(conditions - expired, expired)
   end
@@ -159,7 +171,10 @@ class ConditionEvaluator
   def accrue_regeneration(seconds)
     hp = @ledger.hp_of(@subject)
     max = @ledger.max_hp_of(@subject)
-    return if hp <= 0 # Regeneration never revives (Alice, 2026-12-13)
+    # Regeneration never revives (Alice, 2026-12-13).
+    # Pending Alice: reset partial regen at 0 HP, so a fraction earned before going down doesn't pay out early
+    # after a heal. Keeping it instead is a one-line change (drop the assignment).
+    return @regen_progress = 0.0 if hp <= 0
     return @regen_progress = 0.0 if hp >= max # Nothing is banked at full HP
 
     @regen_progress += @regen_rate * seconds / 3600.0
