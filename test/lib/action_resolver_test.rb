@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'minitest/mock'
 
 # Uses the placeholder moves in ActionTypes. Rolls are forced so the tests don't depend on the RNG.
 class ActionResolverTest < ActiveSupport::TestCase
@@ -59,6 +60,14 @@ class ActionResolverTest < ActiveSupport::TestCase
 
     assert_equal 95, @actor.reload.hp
     assert_equal 200, @dragon.reload.hp
+  end
+
+  test 'conditions an action applies use the action timestamp' do
+    clock = @t0
+    Time.stub(:current, -> { clock += 1.second }) do # Every read of the clock is a second later
+      action = ActionResolver.new(actor: @actor, action_type: 'venom_strike', target: @dragon, roll: 'hit').execute!
+      assert_equal action.executed_at, @dragon.condition_instances.find_by!(key: 'poison').applied_at
+    end
   end
 
   test 'the roll is reproducible from the seed' do

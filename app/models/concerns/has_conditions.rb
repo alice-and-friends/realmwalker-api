@@ -10,6 +10,9 @@ module HasConditions
     has_many :condition_ticks, as: :subject, dependent: :delete_all
   end
 
+  # Options apply_condition! accepts on top of its keywords (see there)
+  CONDITION_OVERRIDES = %i[tick_interval_seconds duration_seconds].freeze
+
   # Applies a condition to this subject. Due ticks are settled first. What reapplying does depends on the
   # condition type's stacking rule (ConditionTypes): 'stack' adds stacks up to max_stacks, 'refresh' keeps one
   # stack per source, 'unique' keeps one instance whatever the source. Reapplying always restarts the duration,
@@ -17,8 +20,17 @@ module HasConditions
   # reapplying quickly can't postpone ticks. Different sources get separate instances (except 'unique').
   # Runs the type's on_apply effects with the stacks just added. Returns the condition.
   # overrides: tick_interval_seconds, duration_seconds (for tests and special cases; new instances only use the interval).
-  def apply_condition!(key, source: nil, source_action: nil, stacks: 1, now: Time.current, **overrides)
+  # It uses the current time, like the other public methods that settle or change conditions (Alice, 2026-12-20).
+  def apply_condition!(key, source: nil, source_action: nil, stacks: 1, **overrides)
+    apply_condition_at!(Time.current, key, source: source, source_action: source_action, stacks: stacks, **overrides)
+  end
+
+  # Internal: apply_condition! at a given time, for an operation that must use one timestamp throughout
+  # (ActionResolver, through EffectContext). Everything else calls apply_condition!.
+  def apply_condition_at!(now, key, source: nil, source_action: nil, stacks: 1, **overrides)
     raise ArgumentError, "stacks must be an Integer >= 1, got #{stacks.inspect}" unless stacks.is_a?(Integer) && stacks >= 1
+
+    must_be_known_overrides(overrides)
 
     definition = ConditionTypes.find(key)
     interval = overrides.fetch(:tick_interval_seconds, definition.tick_interval_seconds)
@@ -65,7 +77,12 @@ module HasConditions
 
   # Removes conditions of a type (from any source, or from one source). Due ticks are settled first,
   # and each removed instance runs its on_expire effects. Returns the number of removed instances.
-  def remove_condition!(key, source: :any, now: Time.current)
+  def remove_condition!(key, source: :any)
+    remove_condition_at!(Time.current, key, source: source)
+  end
+
+  # Internal: remove_condition! at a given time (see apply_condition_at!)
+  def remove_condition_at!(now, key, source: :any)
     with_condition_lock do |locked|
       evaluator = ConditionEvaluator.new(locked, now: now)
       evaluator.evaluate_without_lock!
@@ -83,34 +100,37 @@ module HasConditions
 
   # Sum of every active 'modifier' effect for a stat (attack, defense, hit_chance), each times its stacks.
   # Instances from different sources add up (placeholder; docs/effects.md).
-  def condition_modifier(stat, now: Time.current)
-    active_condition_instances(now).sum do |condition|
+  def condition_modifier(stat)
+    active_condition_instances.sum do |condition|
       amounts = condition.effects_for('while_active').select { |e| e['type'] == 'modifier' && e['stat'] == stat.to_s }
       amounts.sum { |e| e['amount'] } * condition.stacks
     end
   end
 
   # False while a condition with a 'prevent_action' effect is active (e.g. stunned). Settles due ticks first.
-  def can_act?(now: Time.current)
+  def can_act?
+    now = Time.current
     ConditionEvaluator.evaluate!(self, now: now)
     !conditions_prevent_action?(now)
   end
 
   # True while a condition with a 'prevent_regeneration' effect is active (e.g. bleeding): basic HP
   # regeneration (Regenerates) is stopped. Settles due ticks first.
-  def regeneration_blocked?(now: Time.current)
-    active_condition_instances(now).any? do |condition|
+  def regeneration_blocked?
+    active_condition_instances.any? do |condition|
       condition.effects_for('while_active').any? { |e| e['type'] == 'prevent_regeneration' }
     end
   end
 
   # Settles due ticks and expiries, then returns the conditions still active
-  def active_condition_instances(now = Time.current)
+  def active_condition_instances
+    now = Time.current
     ConditionEvaluator.evaluate!(self, now: now)
     conditions_active_at(now)
   end
 
   # Read-only: the conditions not expired by `now`, without settling anything (no ticks are written).
+  # Takes a time so one operation can use one timestamp throughout (ActionResolver); it defaults to now.
   # Callers that need an exact answer settle first (can_act?, or ActionResolver#execute!).
   def conditions_active_at(now = Time.current)
     condition_instances.reload.reject { |condition| condition.expired?(now) }
@@ -153,7 +173,8 @@ module HasConditions
   end
 
   # Settles everything due up to now, then stops the clock. Conditions applied while paused start paused.
-  def pause_conditions!(now: Time.current)
+  def pause_conditions!
+    now = Time.current
     with_condition_lock do |locked|
       next if locked.conditions_paused?
 
@@ -166,7 +187,8 @@ module HasConditions
   # Restarts the clock: remaining time is pushed back by the time spent paused. Call this whenever a battle
   # ends, including when it is abandoned or the player is dropped for skipping turns.
   # Basic regeneration restarts from now: the time in battle gives none.
-  def resume_conditions!(now: Time.current)
+  def resume_conditions!
+    now = Time.current
     with_condition_lock do |locked|
       next unless locked.conditions_paused?
 
@@ -182,11 +204,19 @@ module HasConditions
   end
 
   # One battle turn: one tick of every paused condition. Returns a ConditionEvaluator::Result.
-  def tick_conditions_for_turn!(now: Time.current)
-    ConditionEvaluator.tick_turn!(self, now: now)
+  def tick_conditions_for_turn!
+    ConditionEvaluator.tick_turn!(self, now: Time.current)
   end
 
   def affected_by?(key)
     condition_instances.exists?(key: key.to_s)
+  end
+
+  private
+
+  # Catches typos, and a time passed in out of habit: these methods always use the current time
+  def must_be_known_overrides(overrides)
+    unknown = overrides.keys - CONDITION_OVERRIDES
+    raise ArgumentError, "unknown options: #{unknown.join(', ')}" if unknown.any?
   end
 end

@@ -106,10 +106,10 @@ class EffectContext
 
   def run_condition_operation!(change, source_action)
     if change[:operation] == :apply
-      change[:recipient].apply_condition!(change[:key], source: entity('self'), source_action: source_action,
-                                                        stacks: change[:stacks], now: now)
+      change[:recipient].apply_condition_at!(now, change[:key], source: entity('self'), source_action: source_action,
+                                                                stacks: change[:stacks])
     else
-      change[:recipient].remove_condition!(change[:key], now: now)
+      change[:recipient].remove_condition_at!(now, change[:key])
     end
   end
 

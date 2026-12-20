@@ -19,7 +19,7 @@ class ActionResolver
   attr_reader :action_type, :actor, :target, :action, :ctx, :outcome
 
   # roll: force 'miss', 'hit' or 'crit' (tests, simulations). rng_seed: makes the roll reproducible.
-  def initialize(actor:, action_type:, target: nil, inventory_item: nil, battle: nil, roll: nil, rng_seed: nil, now: Time.current)
+  def initialize(actor:, action_type:, target: nil, inventory_item: nil, battle: nil, roll: nil, rng_seed: nil)
     @actor = actor
     @action_type = action_type.is_a?(ActionTypes::Definition) ? action_type : ActionTypes.find(action_type)
     @target = target || (%w[self self_or_ally].include?(@action_type.targets) ? actor : nil)
@@ -27,7 +27,7 @@ class ActionResolver
     @battle = battle
     @forced_roll = roll&.to_s
     @rng_seed = rng_seed || Random.new_seed % (2**31)
-    @now = now
+    @now = Time.current # One timestamp for the whole action
   end
 
   # Preview: writes nothing

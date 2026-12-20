@@ -97,6 +97,12 @@ class ConditionTest < ActiveSupport::TestCase
     assert_equal ConditionTypes.find('poison').max_stacks, poison.stacks
   end
 
+  test 'unknown options are rejected, including a time' do
+    assert_raises(ArgumentError) { @player.apply_condition!('poison', source: @dragon, now: @t0) }
+    assert_raises(ArgumentError) { @player.apply_condition!('poison', source: @dragon, tick_interval: 5) }
+    assert_not @player.affected_by?('poison')
+  end
+
   test 'stacks below 1 are rejected and create nothing' do
     Timecop.freeze(@t0)
     [0, -1].each do |stacks|
