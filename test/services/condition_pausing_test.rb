@@ -13,34 +13,45 @@ class ConditionPausingTest < ActiveSupport::TestCase
     @dragon = Dungeon.create!
   end
 
+  teardown do
+    Timecop.return
+  end
+
   test 'pausing and resuming sets the pause state' do
     assert_not @player.conditions_paused?
-    @player.pause_conditions!(now: @t0)
+    Timecop.freeze(@t0)
+    @player.pause_conditions!
     assert @player.conditions_paused?
     assert @player.reload.conditions_paused?
 
-    @player.pause_conditions!(now: @t0 + 1.minute)
+    Timecop.freeze(@t0 + 1.minute)
+    @player.pause_conditions!
     assert_equal @t0, @player.reload.conditions_paused_at, 'pausing twice keeps the first pause time'
 
-    @player.resume_conditions!(now: @t0 + 2.minutes)
+    Timecop.freeze(@t0 + 2.minutes)
+    @player.resume_conditions!
     assert_not @player.reload.conditions_paused?
   end
 
   test 'pausing settles due ticks, then time stops counting' do
-    @player.apply_condition!('poison', source: @dragon, now: @t0)
-    @player.pause_conditions!(now: @t0 + 2.minutes)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    Timecop.freeze(@t0 + 2.minutes)
+    @player.pause_conditions!
     assert_equal 94, @player.reload.hp
 
-    result = @player.evaluate_conditions!(now: @t0 + 1.hour)
+    Timecop.freeze(@t0 + 1.hour)
+    result = @player.evaluate_conditions!
     assert_empty result.ticks
     assert_equal 94, @player.reload.hp
   end
 
   test 'each battle turn applies one tick' do
-    @player.apply_condition!('poison', source: @dragon, now: @t0)
-    @player.pause_conditions!(now: @t0)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    @player.pause_conditions!
 
-    3.times { |turn| @player.tick_conditions_for_turn!(now: @t0 + (turn * 10).seconds) }
+    3.times { |turn| Timecop.freeze(@t0 + (turn * 10).seconds) { @player.tick_conditions_for_turn! } }
     assert_equal 91, @player.reload.hp
 
     ticks = @player.condition_ticks.chronological
@@ -50,34 +61,41 @@ class ConditionPausingTest < ActiveSupport::TestCase
   end
 
   test 'poison runs out after its number of ticks when counted in turns' do
-    @player.apply_condition!('poison', source: @dragon, now: @t0)
-    @player.pause_conditions!(now: @t0)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    @player.pause_conditions!
 
-    10.times { |turn| @player.tick_conditions_for_turn!(now: @t0 + turn.seconds) }
+    10.times { |turn| Timecop.freeze(@t0 + turn.seconds) { @player.tick_conditions_for_turn! } }
     assert_equal 70, @player.reload.hp
     assert_not @player.affected_by?('poison')
 
-    @player.tick_conditions_for_turn!(now: @t0 + 20.seconds)
+    Timecop.freeze(@t0 + 20.seconds)
+    @player.tick_conditions_for_turn!
     assert_equal 70, @player.reload.hp
   end
 
   test 'resuming keeps used-up ticks and the time left until the next tick' do
-    @player.apply_condition!('poison', source: @dragon, now: @t0)
-    @player.evaluate_conditions!(now: @t0 + 90.seconds) # 1 tick by time, next due at t0 + 120 s
-    @player.pause_conditions!(now: @t0 + 90.seconds)
-    2.times { @player.tick_conditions_for_turn!(now: @t0 + 100.seconds) } # 2 ticks by turns
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    Timecop.freeze(@t0 + 90.seconds)
+    @player.evaluate_conditions! # 1 tick by time, next due at t0 + 120 s
+    @player.pause_conditions!
+    2.times { Timecop.freeze(@t0 + 100.seconds) { @player.tick_conditions_for_turn! } } # 2 ticks by turns
     assert_equal 91, @player.reload.hp
 
     resumed_at = @t0 + 1.hour + 90.seconds # Paused for exactly 1 hour
-    @player.resume_conditions!(now: resumed_at)
+    Timecop.freeze(resumed_at)
+    @player.resume_conditions!
     poison = @player.condition_instances.find_by!(key: 'poison')
     assert_equal @t0 + 1.hour + 240.seconds, poison.next_tick_at
     assert_equal @t0 + 1.hour + 600.seconds, poison.expires_at
 
-    @player.evaluate_conditions!(now: @t0 + 1.hour + 240.seconds)
+    Timecop.freeze(@t0 + 1.hour + 240.seconds)
+    @player.evaluate_conditions!
     assert_equal 88, @player.reload.hp
 
-    @player.evaluate_conditions!(now: @t0 + 2.hours) # 10 ticks in total, then gone
+    Timecop.freeze(@t0 + 2.hours)
+    @player.evaluate_conditions! # 10 ticks in total, then gone
     assert_equal(-30, @player.condition_ticks.where(condition_key: 'poison').sum(:hp_delta))
     # Basic regeneration ran below max HP for 30 s before the pause (60-90 s) and from the resume to 2 h (3510 s),
     # not during the hour in battle: 3540 s at 12.5 HP/h = 12.29, so +12 HP (it would be +24 with the battle hour).
@@ -86,12 +104,16 @@ class ConditionPausingTest < ActiveSupport::TestCase
   end
 
   test 'no extra tick after resume' do
-    @player.apply_condition!('poison', source: @dragon, now: @t0, duration_seconds: 120) # 2 ticks
-    @player.pause_conditions!(now: @t0)
-    @player.tick_conditions_for_turn!(now: @t0 + 10.seconds)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon, duration_seconds: 120) # 2 ticks
+    @player.pause_conditions!
+    Timecop.freeze(@t0 + 10.seconds)
+    @player.tick_conditions_for_turn!
 
-    @player.resume_conditions!(now: @t0 + 1.hour)
-    @player.evaluate_conditions!(now: @t0 + 30.days)
+    Timecop.freeze(@t0 + 1.hour)
+    @player.resume_conditions!
+    Timecop.freeze(@t0 + 30.days)
+    @player.evaluate_conditions!
 
     ticks = @player.condition_ticks.where(condition_key: 'poison', event: 'tick')
     assert_equal 2, ticks.count
@@ -102,14 +124,19 @@ class ConditionPausingTest < ActiveSupport::TestCase
   end
 
   test 'no extra tick after resume when battle turns used up every tick' do
-    @player.apply_condition!('poison', source: @dragon, now: @t0, duration_seconds: 120) # 2 ticks
-    @player.pause_conditions!(now: @t0)
-    @player.tick_conditions_for_turn!(now: @t0 + 10.seconds)
-    @player.tick_conditions_for_turn!(now: @t0 + 20.seconds)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon, duration_seconds: 120) # 2 ticks
+    @player.pause_conditions!
+    Timecop.freeze(@t0 + 10.seconds)
+    @player.tick_conditions_for_turn!
+    Timecop.freeze(@t0 + 20.seconds)
+    @player.tick_conditions_for_turn!
     assert_not @player.affected_by?('poison'), 'deleted at the second turn tick'
 
-    @player.resume_conditions!(now: @t0 + 1.hour)
-    @player.evaluate_conditions!(now: @t0 + 30.days)
+    Timecop.freeze(@t0 + 1.hour)
+    @player.resume_conditions!
+    Timecop.freeze(@t0 + 30.days)
+    @player.evaluate_conditions!
 
     ticks = @player.condition_ticks.where(condition_key: 'poison', event: 'tick')
     assert_equal 2, ticks.count
@@ -118,20 +145,25 @@ class ConditionPausingTest < ActiveSupport::TestCase
   end
 
   test 'a condition applied during battle starts paused' do
-    @player.pause_conditions!(now: @t0)
-    poison = @player.apply_condition!('poison', source: @dragon, now: @t0 + 10.seconds)
+    Timecop.freeze(@t0)
+    @player.pause_conditions!
+    Timecop.freeze(@t0 + 10.seconds)
+    poison = @player.apply_condition!('poison', source: @dragon)
     assert poison.paused?
 
-    @player.evaluate_conditions!(now: @t0 + 1.hour)
+    Timecop.freeze(@t0 + 1.hour)
+    @player.evaluate_conditions!
     assert_equal 100, @player.reload.hp
 
-    @player.tick_conditions_for_turn!(now: @t0 + 1.hour)
+    @player.tick_conditions_for_turn!
     assert_equal 97, @player.reload.hp
   end
 
   test 'a turn tick outside battle does nothing' do
-    @player.apply_condition!('poison', source: @dragon, now: @t0)
-    result = @player.tick_conditions_for_turn!(now: @t0 + 10.seconds)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    Timecop.freeze(@t0 + 10.seconds)
+    result = @player.tick_conditions_for_turn!
 
     assert_empty result.ticks
     assert_equal 100, @player.reload.hp
@@ -139,26 +171,32 @@ class ConditionPausingTest < ActiveSupport::TestCase
 
   test 'regeneration also ticks once per turn in battle' do
     @player.update_columns(hp: 90)
-    @player.apply_condition!('regeneration', now: @t0)
-    @player.pause_conditions!(now: @t0)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('regeneration')
+    @player.pause_conditions!
 
-    3.times { @player.tick_conditions_for_turn!(now: @t0 + 5.seconds) }
+    3.times { Timecop.freeze(@t0 + 5.seconds) { @player.tick_conditions_for_turn! } }
     assert_equal 93, @player.reload.hp
   end
 
   test 'a stun applied in battle lasts one turn' do
-    @player.pause_conditions!(now: @t0)
-    @player.apply_condition!('stunned', source: @dragon, now: @t0)
-    assert_not @player.can_act?(now: @t0 + 1.hour)
+    Timecop.freeze(@t0)
+    @player.pause_conditions!
+    @player.apply_condition!('stunned', source: @dragon)
+    Timecop.freeze(@t0 + 1.hour)
+    assert_not @player.can_act?
 
-    @player.tick_conditions_for_turn!(now: @t0 + 1.hour)
-    assert @player.can_act?(now: @t0 + 1.hour)
+    @player.tick_conditions_for_turn!
+    assert @player.can_act?
   end
 
   test 'reapplying during battle restarts the duration from the pause' do
-    @player.apply_condition!('poison', source: @dragon, now: @t0)
-    @player.pause_conditions!(now: @t0 + 5.minutes)
-    poison = @player.apply_condition!('poison', source: @dragon, now: @t0 + 1.hour)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    Timecop.freeze(@t0 + 5.minutes)
+    @player.pause_conditions!
+    Timecop.freeze(@t0 + 1.hour)
+    poison = @player.apply_condition!('poison', source: @dragon)
 
     assert_equal 2, poison.stacks
     assert_equal @t0 + 15.minutes, poison.expires_at, 'counted from when the clock paused'

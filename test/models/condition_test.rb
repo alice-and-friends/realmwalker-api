@@ -10,6 +10,10 @@ class ConditionTest < ActiveSupport::TestCase
     @dragon = Dungeon.create!
   end
 
+  teardown do
+    Timecop.return
+  end
+
   test 'condition types are defined and their effects are valid' do
     assert ConditionTypes.valid?('poison')
     assert ConditionTypes.valid?('regeneration')
@@ -41,7 +45,8 @@ class ConditionTest < ActiveSupport::TestCase
   end
 
   test 'apply_condition! uses the definition and sets expiry' do
-    poison = @player.apply_condition!('poison', source: @dragon, now: @t0)
+    Timecop.freeze(@t0)
+    poison = @player.apply_condition!('poison', source: @dragon)
 
     assert_equal 1, poison.stacks
     assert_equal @t0 + 60.seconds, poison.next_tick_at
@@ -51,62 +56,73 @@ class ConditionTest < ActiveSupport::TestCase
   end
 
   test 'regeneration is permanent and has no source' do
-    regeneration = @player.apply_condition!('regeneration', now: @t0)
+    Timecop.freeze(@t0)
+    regeneration = @player.apply_condition!('regeneration')
 
     assert regeneration.permanent?
     assert_nil regeneration.source
   end
 
   test 'overrides replace the definition values' do
-    poison = @player.apply_condition!('poison', source: @dragon, now: @t0, tick_interval_seconds: 30, duration_seconds: 120)
+    Timecop.freeze(@t0)
+    poison = @player.apply_condition!('poison', source: @dragon, tick_interval_seconds: 30, duration_seconds: 120)
 
     assert_equal 30, poison.tick_interval_seconds
     assert_equal @t0 + 120.seconds, poison.expires_at
   end
 
   test 'reapplying a stacking condition from the same source adds a stack and restarts the duration' do
-    @player.apply_condition!('poison', source: @dragon, now: @t0)
-    stacked = @player.apply_condition!('poison', source: @dragon, now: @t0 + 5.minutes)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    Timecop.freeze(@t0 + 5.minutes)
+    stacked = @player.apply_condition!('poison', source: @dragon)
 
     assert_equal 1, @player.condition_instances.where(key: 'poison').count
     assert_equal 2, stacked.stacks
     assert_equal @t0 + 15.minutes, stacked.expires_at
     assert_equal 85, @player.reload.hp, 'the five ticks before reapplying are applied first'
 
-    @player.evaluate_conditions!(now: @t0 + 6.minutes)
+    Timecop.freeze(@t0 + 6.minutes)
+    @player.evaluate_conditions!
     assert_equal(-6, @player.condition_ticks.chronological.last.hp_delta, 'two stacks do double damage')
     # Basic regeneration (12.5 HP/h) has accrued 5 minutes below max HP by now: +1
     assert_equal 80, @player.reload.hp
   end
 
   test 'stacks are capped at max_stacks' do
-    poison = @player.apply_condition!('poison', source: @dragon, stacks: 4, now: @t0)
-    poison = @player.apply_condition!('poison', source: @dragon, stacks: 4, now: @t0)
+    Timecop.freeze(@t0)
+    poison = @player.apply_condition!('poison', source: @dragon, stacks: 4)
+    poison = @player.apply_condition!('poison', source: @dragon, stacks: 4)
 
     assert_equal ConditionTypes.find('poison').max_stacks, poison.stacks
   end
 
   test 'stacks below 1 are rejected and create nothing' do
+    Timecop.freeze(@t0)
     [0, -1].each do |stacks|
-      assert_raises(ArgumentError) { @player.apply_condition!('poison', source: @dragon, stacks: stacks, now: @t0) }
+      assert_raises(ArgumentError) { @player.apply_condition!('poison', source: @dragon, stacks: stacks) }
     end
-    assert_raises(ArgumentError) { @player.apply_condition!('poison', source: @dragon, stacks: 1.5, now: @t0) }
+    assert_raises(ArgumentError) { @player.apply_condition!('poison', source: @dragon, stacks: 1.5) }
 
     assert_not @player.affected_by?('poison')
     assert_equal 0, @player.condition_ticks.count
   end
 
   test 'reapplying does not postpone the next tick' do
-    @player.apply_condition!('poison', source: @dragon, now: @t0)
-    poison = @player.apply_condition!('poison', source: @dragon, now: @t0 + 50.seconds)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    Timecop.freeze(@t0 + 50.seconds)
+    poison = @player.apply_condition!('poison', source: @dragon)
 
     assert_equal @t0 + 60.seconds, poison.next_tick_at
   end
 
   test 'unique conditions keep one instance whatever the source' do
     other_dungeon = Dungeon.create!
-    @player.apply_condition!('stunned', source: @dragon, now: @t0)
-    stunned = @player.apply_condition!('stunned', source: other_dungeon, now: @t0 + 30.seconds)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('stunned', source: @dragon)
+    Timecop.freeze(@t0 + 30.seconds)
+    stunned = @player.apply_condition!('stunned', source: other_dungeon)
 
     assert_equal 1, @player.condition_instances.where(key: 'stunned').count
     assert_equal 1, stunned.stacks
@@ -116,15 +132,18 @@ class ConditionTest < ActiveSupport::TestCase
 
   test 'different sources get separate instances' do
     other_dungeon = Dungeon.create!
-    @player.apply_condition!('poison', source: @dragon, now: @t0)
-    @player.apply_condition!('poison', source: other_dungeon, now: @t0)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    @player.apply_condition!('poison', source: other_dungeon)
 
     assert_equal 2, @player.condition_instances.where(key: 'poison').count
   end
 
   test 'remove_condition! settles due ticks, then removes' do
-    @player.apply_condition!('poison', source: @dragon, now: @t0)
-    removed = @player.remove_condition!('poison', now: @t0 + 2.minutes)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    Timecop.freeze(@t0 + 2.minutes)
+    removed = @player.remove_condition!('poison')
 
     assert_equal 1, removed
     assert_not @player.affected_by?('poison')
@@ -133,16 +152,19 @@ class ConditionTest < ActiveSupport::TestCase
 
   test 'remove_condition! can target one source' do
     other_dungeon = Dungeon.create!
-    @player.apply_condition!('poison', source: @dragon, now: @t0)
-    @player.apply_condition!('poison', source: other_dungeon, now: @t0)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    @player.apply_condition!('poison', source: other_dungeon)
 
-    @player.remove_condition!('poison', source: @dragon, now: @t0)
+    @player.remove_condition!('poison', source: @dragon)
     assert_equal [other_dungeon.id], @player.condition_instances.pluck(:source_id)
   end
 
   test 'in-memory hp is synced after evaluation' do
-    @player.apply_condition!('poison', source: @dragon, now: @t0)
-    @player.evaluate_conditions!(now: @t0 + 60.seconds)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    Timecop.freeze(@t0 + 60.seconds)
+    @player.evaluate_conditions!
 
     assert_equal 97, @player.hp
     assert_not @player.hp_changed?
@@ -150,19 +172,25 @@ class ConditionTest < ActiveSupport::TestCase
 
   test 'while_active modifiers add up across stacks and sources' do
     other_dungeon = Dungeon.create!
-    @player.apply_condition!('sundered', source: @dragon, stacks: 2, now: @t0)
-    @player.apply_condition!('sundered', source: other_dungeon, now: @t0)
+    Timecop.freeze(@t0)
+    @player.apply_condition!('sundered', source: @dragon, stacks: 2)
+    @player.apply_condition!('sundered', source: other_dungeon)
 
-    assert_equal(-6, @player.condition_modifier(:defense, now: @t0 + 1.minute))
-    assert_equal 0, @player.condition_modifier(:attack, now: @t0 + 1.minute)
-    assert_equal 0, @player.condition_modifier(:defense, now: @t0 + 6.minutes), 'expired'
+    Timecop.freeze(@t0 + 1.minute)
+    assert_equal(-6, @player.condition_modifier(:defense))
+    assert_equal 0, @player.condition_modifier(:attack)
+    Timecop.freeze(@t0 + 6.minutes)
+    assert_equal 0, @player.condition_modifier(:defense), 'expired'
   end
 
   test 'stunned prevents acting until it expires' do
-    assert @player.can_act?(now: @t0)
-    @player.apply_condition!('stunned', source: @dragon, now: @t0)
+    Timecop.freeze(@t0)
+    assert @player.can_act?
+    @player.apply_condition!('stunned', source: @dragon)
 
-    assert_not @player.can_act?(now: @t0 + 30.seconds)
-    assert @player.can_act?(now: @t0 + 61.seconds)
+    Timecop.freeze(@t0 + 30.seconds)
+    assert_not @player.can_act?
+    Timecop.freeze(@t0 + 61.seconds)
+    assert @player.can_act?
   end
 end

@@ -20,6 +20,10 @@ class ConditionEventOrderTest < ActiveSupport::TestCase
     @dragon = Dungeon.create!
   end
 
+  teardown do
+    Timecop.return
+  end
+
   def with_flare(&block)
     find = ConditionTypes.method(:find)
     ConditionTypes.stub(:find, ->(key) { key.to_s == 'test_flare' ? FLARE : find.call(key) }) do
@@ -29,10 +33,12 @@ class ConditionEventOrderTest < ActiveSupport::TestCase
 
   test 'an on_expire effect lands between the ticks around it, after the regeneration due before it' do
     with_flare do
-      @player.evaluate_conditions!(now: @t0) # Starts the regeneration clock
-      @player.apply_condition!('poison', source: @dragon, now: @t0)
-      @player.apply_condition!('test_flare', now: @t0) # Expires at 1:30
-      result = @player.evaluate_conditions!(now: @t0 + 3.minutes)
+      Timecop.freeze(@t0)
+      @player.evaluate_conditions! # Starts the regeneration clock
+      @player.apply_condition!('poison', source: @dragon)
+      @player.apply_condition!('test_flare') # Expires at 1:30
+      Timecop.freeze(@t0 + 3.minutes)
+      result = @player.evaluate_conditions!
 
       # 1:00 regeneration 0.9 + 0.21 = +1 (51), poison 51 -> 48; 1:30 flare heals 48 -> 68;
       # 2:00 poison 68 -> 65; 3:00 poison 65 -> 62. Expiring after all ticks would have given hp_before 48, 45, 42.
@@ -51,10 +57,14 @@ class ConditionEventOrderTest < ActiveSupport::TestCase
   test 'a tick due at the same time as an expiry runs first' do
     with_flare do
       @player.update_columns(hp_regen_progress: 0.0)
-      @player.evaluate_conditions!(now: @t0)
-      @player.apply_condition!('test_flare', now: @t0 - 30.seconds) # Expires at 1:00
-      @player.apply_condition!('poison', source: @dragon, now: @t0) # First tick at 1:00
-      result = @player.evaluate_conditions!(now: @t0 + 1.minute)
+      Timecop.freeze(@t0)
+      @player.evaluate_conditions!
+      Timecop.freeze(@t0 - 30.seconds)
+      @player.apply_condition!('test_flare') # Expires at 1:00
+      Timecop.freeze(@t0)
+      @player.apply_condition!('poison', source: @dragon) # First tick at 1:00
+      Timecop.freeze(@t0 + 1.minute)
+      result = @player.evaluate_conditions!
 
       events = result.ticks.map { |tick| [tick.condition_key, tick.event] }
       assert_equal [%w[poison tick], %w[test_flare expire]], events

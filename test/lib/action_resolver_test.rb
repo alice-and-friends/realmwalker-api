@@ -12,8 +12,13 @@ class ActionResolverTest < ActiveSupport::TestCase
     @dragon.update_columns(hp: 200, max_hp: 200)
   end
 
+  teardown do
+    Timecop.return
+  end
+
   def execute(action_type, roll: nil, target: @dragon, **options)
-    ActionResolver.new(actor: @actor, action_type: action_type, target: target, roll: roll, now: @t0, **options).execute!
+    Timecop.freeze(@t0)
+    ActionResolver.new(actor: @actor, action_type: action_type, target: target, roll: roll, **options).execute!
   end
 
   test 'action type definitions are valid' do
@@ -57,14 +62,16 @@ class ActionResolverTest < ActiveSupport::TestCase
   end
 
   test 'the roll is reproducible from the seed' do
-    first = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, rng_seed: 42, now: @t0)
-    second = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, rng_seed: 42, now: @t0)
+    Timecop.freeze(@t0)
+    first = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, rng_seed: 42)
+    second = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, rng_seed: 42)
 
     assert_equal first.resolve!['roll'], second.resolve!['roll']
   end
 
   test 'resolve! alone writes nothing' do
-    resolver = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, roll: 'hit', now: @t0)
+    Timecop.freeze(@t0)
+    resolver = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, roll: 'hit')
     resolver.resolve!
 
     assert_equal 200, @dragon.reload.hp
@@ -86,7 +93,8 @@ class ActionResolverTest < ActiveSupport::TestCase
   end
 
   test 'cleanse removes poison' do
-    @actor.apply_condition!('poison', source: @dragon, now: @t0)
+    Timecop.freeze(@t0)
+    @actor.apply_condition!('poison', source: @dragon)
     execute('cleanse', target: nil)
 
     assert_not @actor.affected_by?('poison')
@@ -98,7 +106,8 @@ class ActionResolverTest < ActiveSupport::TestCase
   end
 
   test 'a stunned actor cannot act' do
-    @actor.apply_condition!('stunned', source: @dragon, now: @t0)
+    Timecop.freeze(@t0)
+    @actor.apply_condition!('stunned', source: @dragon)
     assert_raises(ActionResolverError) { execute('basic_attack', roll: 'hit') }
   end
 
@@ -130,27 +139,32 @@ class ActionResolverTest < ActiveSupport::TestCase
   end
 
   test 'resolve! is a pure preview, even for a stunned or poisoned actor' do
-    @actor.apply_condition!('poison', source: @dragon, now: @t0 - 5.minutes)
-    @actor.apply_condition!('stunned', source: @dragon, now: @t0 - 5.minutes) # Expired by @t0
+    Timecop.freeze(@t0 - 5.minutes)
+    @actor.apply_condition!('poison', source: @dragon)
+    @actor.apply_condition!('stunned', source: @dragon) # Expired by @t0
     ticks_before = ConditionTick.count
     hp_before = @actor.reload.hp
 
-    resolver = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, roll: 'hit', now: @t0)
+    Timecop.freeze(@t0)
+    resolver = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, roll: 'hit')
     resolver.resolve!
     assert_equal ticks_before, ConditionTick.count
     assert_equal hp_before, @actor.reload.hp
 
-    @actor.apply_condition!('stunned', source: @dragon, now: @t0)
+    @actor.apply_condition!('stunned', source: @dragon)
     ticks_before = ConditionTick.count
-    stunned = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, roll: 'hit', now: @t0 + 30.seconds)
+    Timecop.freeze(@t0 + 30.seconds)
+    stunned = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, roll: 'hit')
     assert_raises(ActionResolverError) { stunned.resolve! }
     assert_equal ticks_before, ConditionTick.count
     assert_equal 200, @dragon.reload.hp
   end
 
   test 'execute! settles due condition ticks on both participants before resolving' do
-    @dragon.apply_condition!('poison', source: @actor, now: @t0 - 2.minutes)
-    @actor.apply_condition!('poison', source: @dragon, now: @t0 - 1.minute)
+    Timecop.freeze(@t0 - 2.minutes)
+    @dragon.apply_condition!('poison', source: @actor)
+    Timecop.freeze(@t0 - 1.minute)
+    @actor.apply_condition!('poison', source: @dragon)
 
     action = execute('basic_attack', roll: 'hit')
 
