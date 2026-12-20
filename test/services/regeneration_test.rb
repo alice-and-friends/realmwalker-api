@@ -187,7 +187,7 @@ class RegenerationTest < ActiveSupport::TestCase
     assert_equal 85 + 12 + 2, @player.reload.hp
   end
 
-  test 'partial regeneration is reset at 0 hp (pending Alice)' do
+  test 'partial regeneration is reset at 0 hp' do
     @player.update_columns(hp: 0, hp_regen_progress: 0.9)
     settle
     @player.evaluate_conditions!(now: @t0 + 1.minute)

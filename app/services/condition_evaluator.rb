@@ -172,8 +172,8 @@ class ConditionEvaluator
     hp = @ledger.hp_of(@subject)
     max = @ledger.max_hp_of(@subject)
     # Regeneration never revives (Alice, 2026-12-13).
-    # Pending Alice: reset partial regen at 0 HP, so a fraction earned before going down doesn't pay out early
-    # after a heal. Keeping it instead is a one-line change (drop the assignment).
+    # Decided by Alice (2026-12-18): partial regen resets at 0 HP, so a fraction earned before going down
+    # doesn't pay out early after a heal.
     return @regen_progress = 0.0 if hp <= 0
     return @regen_progress = 0.0 if hp >= max # Nothing is banked at full HP
 
