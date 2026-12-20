@@ -109,4 +109,16 @@ class EffectsTest < ActiveSupport::TestCase
     assert_raises(Effects::DefinitionError) { Effects.validate_definition!(damage(on: 'self', amount: 5, requires_hit: true), trigger: 'on_tick') }
     assert_raises(Effects::DefinitionError) { Effects.validate_definition!({ 'type' => 'modifier', 'stat' => 'defense', 'amount' => -2 }, trigger: 'on_use') }
   end
+
+  # Conditions settle HP only: an evaluation never applies these, so they are rejected when a condition type is
+  # defined (at boot) instead of being silently dropped
+  test 'condition triggers reject effects that change conditions or items' do
+    [{ 'type' => 'apply_condition', 'condition' => 'poison' }, { 'type' => 'remove_condition', 'condition' => 'poison' },
+     { 'type' => 'consume_item' }].each do |schema|
+      %w[on_apply on_tick on_expire].each do |trigger|
+        assert_raises(Effects::DefinitionError, "#{schema['type']} on #{trigger}") { Effects.validate_definition!(schema, trigger: trigger) }
+      end
+    end
+  end
+
 end

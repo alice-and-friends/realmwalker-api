@@ -149,15 +149,16 @@ module HasConditions
     ConditionEvaluator.evaluate!(self, now: Time.current)
   end
 
-  # Locks this subject's row in a transaction and yields a freshly loaded, locked copy.
+  # Locks this subject's row in a transaction and yields a freshly loaded, locked copy. The rows of sources its
+  # conditions can write to are locked too, all in one global order (ConditionLocks).
   # Rails' with_lock refuses records with unsaved changes, and User sets defaults in after_initialize,
   # so we lock a separate copy instead. Afterwards this object's hp, regeneration and pause state are synced
   # without marking it dirty.
   SYNCED_AFTER_LOCK = %i[hp hp_regen_settled_at hp_regen_progress conditions_paused_at].freeze
 
   def with_condition_lock
-    self.class.transaction do
-      locked = self.class.lock.find(id)
+    ConditionLocks.lock!([self]) do |locked_rows|
+      locked = locked_rows.fetch(ConditionLocks.sort_key(self))
       result = yield locked
       SYNCED_AFTER_LOCK.each { |attribute| self[attribute] = locked[attribute] }
       clear_attribute_changes(SYNCED_AFTER_LOCK)

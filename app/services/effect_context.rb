@@ -82,6 +82,11 @@ class EffectContext
     record(effect, recipient, 'condition' => key, 'operation' => operation.to_s, 'stacks' => stacks)
   end
 
+  # True if effects queued condition or item changes that only apply! (or live mode) would write
+  def pending_writes_beyond_hp?
+    @condition_operations.any? || @items_to_consume.any?
+  end
+
   def skip(effect, reason)
     record(effect, effect.recipient, 'skipped' => reason)
   end

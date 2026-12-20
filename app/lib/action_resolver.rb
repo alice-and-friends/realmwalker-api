@@ -94,18 +94,17 @@ class ActionResolver
     )
   end
 
-  # Replaces @actor and @target with freshly loaded, locked copies. Rows are locked in a fixed order
-  # (class, then id) so two actions between the same participants can't deadlock. Fresh copies are used because
+  # Replaces @actor and @target with freshly loaded, locked copies. Their rows, and the rows of sources their
+  # conditions can write to, are locked in one global order (ConditionLocks) so actions and evaluations can't
+  # deadlock. Fresh copies are used because
   # lock! refuses dirty records (User sets defaults in after_initialize). Afterwards the caller's objects still
   # hold their old values; reload them to see the outcome.
   def lock_participants!
     same = same_entity?(@actor, @target)
     participants = same || @target.nil? ? [@actor] : [@actor, @target]
-    locked = participants.sort_by { |entity| [entity.class.base_class.name, entity.id.to_s] }.index_with do |entity|
-      entity.class.base_class.lock.find(entity.id)
-    end
-    @actor = locked.fetch(participants.first)
-    @target = same ? @actor : (@target && locked.fetch(participants.last))
+    locked = ConditionLocks.lock_in_transaction!(participants)
+    @actor = locked.fetch(ConditionLocks.sort_key(participants.first))
+    @target = same ? @actor : (@target && locked.fetch(ConditionLocks.sort_key(participants.last)))
   end
 
   def roll_for_hit

@@ -240,6 +240,9 @@ class ConditionEvaluator
       ledger: @ledger,
     )
     Effects.run(effects, ctx)
+    # Condition triggers only settle HP. Their definitions are validated against this at boot; never drop silently.
+    raise Effects::DefinitionError, "#{condition.key}: #{trigger} effects can't change conditions or items" if ctx.pending_writes_beyond_hp?
+
     ctx.results.each do |result|
       next if result.key?('skipped')
       next if result.key?('hp_delta') && result['hp_delta'].zero?
