@@ -6,7 +6,7 @@ Alice proposed this as the first piece of work: build a really good condition sy
 
 **What was built, and the defaults chosen for open decisions** (simple and reversible, flagged for Alice):
 - `Condition`, `ConditionTick`, `ConditionTypes` (in code, with effects by trigger: `poison` 3 damage per stack every 60 s for 10 min, stacks to 5; `regeneration` +1 HP every 60 s, permanent, now only *bonus* regeneration; `bleeding` 2 damage per stack every 60 s for 5 min, stacks to 3, blocks basic regeneration; `sundered` −2 defence per stack; `stunned` can't act; **placeholder numbers**), the `HasConditions` concern on `User` and `Dungeon`, and `ConditionEvaluator`. Migrations 702, 703, 705.
-- API: `apply_condition!(key, source:, source_action:, stacks:, now:, **overrides)`, `remove_condition!(key, source: :any)`, `evaluate_conditions!(now:)`, `condition_modifier(stat)`, `can_act?`, `affected_by?(key)`, `condition_instances`, `condition_ticks`.
+- API: `apply_condition!(key, source:, source_action:, stacks:, now:, **overrides)`, `remove_condition!(key, source: :any)`, `evaluate_conditions!` (no `now:`: it always uses the current time, Alice 2026-12-20; tests move the clock with Timecop), `condition_modifier(stat)`, `can_act?`, `affected_by?(key)`, `condition_instances`, `condition_ticks`.
 - **Stacking is decided per condition type** (Alice): `stack`, `refresh` or `unique`. See effects.md.
 - **0 HP is only reported** (`Result#reached_zero`, plus overkill on the tick). Nothing dies.
 - **Basic regeneration is part of HP, not a condition** (see below). The `regeneration` condition is only bonus regeneration, and nothing applies it yet.
@@ -24,6 +24,18 @@ Alice decided that basic regeneration is **part of HP, not a condition**. This r
 - **One time-ordered queue** (after the Codex review, 2026-12-14): due ticks and expiries are handled in time order, with regeneration accrued up to each event first. Ties at the same time: ticks before expiries (a condition's last tick before its `on_expire`), then condition id. Before this, `on_expire` effects ran after all ticks of the evaluation.
 - Battle turns (`tick_conditions_for_turn!`) give no basic regeneration.
 - `regeneration_blocked?(now:)` answers whether something blocks it. Tests: `test/services/regeneration_test.rb`.
+
+**Trying it in the console** (real time, no time travel). At 100 max HP a player regenerates 12.5 HP/h, about 0.0035 of a point per second:
+
+```ruby
+u = User.first
+u.evaluate_conditions!   # the first call starts the regeneration clock (and settles any due condition ticks)
+# wait a few minutes
+u.evaluate_conditions!
+u.attributes.slice("hp", "hp_regen_progress", "hp_regen_settled_at")   # one more HP every ~4.8 minutes
+```
+
+Regeneration only shows up when something evaluates: a plain `u.hp` is the stored value. Nothing happens at max HP (progress stays 0.0) or at 0 HP.
 
 ## In battle: the clock pauses, one turn = one tick (Alice, 2026-12-13, built)
 

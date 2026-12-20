@@ -92,7 +92,7 @@ module HasConditions
 
   # False while a condition with a 'prevent_action' effect is active (e.g. stunned). Settles due ticks first.
   def can_act?(now: Time.current)
-    evaluate_conditions!(now: now)
+    ConditionEvaluator.evaluate!(self, now: now)
     !conditions_prevent_action?(now)
   end
 
@@ -106,7 +106,7 @@ module HasConditions
 
   # Settles due ticks and expiries, then returns the conditions still active
   def active_condition_instances(now = Time.current)
-    evaluate_conditions!(now: now)
+    ConditionEvaluator.evaluate!(self, now: now)
     conditions_active_at(now)
   end
 
@@ -123,9 +123,10 @@ module HasConditions
     end
   end
 
-  # Applies every condition tick that is due by `now` and returns a ConditionEvaluator::Result
-  def evaluate_conditions!(now: Time.current)
-    ConditionEvaluator.evaluate!(self, now: now)
+  # Applies every condition tick and regeneration due by now and returns a ConditionEvaluator::Result.
+  # It always uses the current time (Alice, 2026-12-20); tests move the clock with Timecop.
+  def evaluate_conditions!
+    ConditionEvaluator.evaluate!(self, now: Time.current)
   end
 
   # Locks this subject's row in a transaction and yields a freshly loaded, locked copy.
