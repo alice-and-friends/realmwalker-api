@@ -26,7 +26,7 @@ module ConditionLocks
   def writable_sources(subject)
     return [] unless subject.respond_to?(:condition_instances)
 
-    subject.condition_instances.where.not(source_id: nil).select { |condition| writes_source?(condition) }
+    subject.condition_instances.where.not(source_id: nil).includes(:source).select { |condition| writes_source?(condition) }
            .filter_map(&:source).select { |source| source.respond_to?(:max_hp) }
   end
 

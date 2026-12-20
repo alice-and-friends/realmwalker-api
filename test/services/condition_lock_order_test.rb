@@ -97,6 +97,8 @@ class ConditionLockOrderTest < ActiveSupport::TestCase
     end
   end
 
+  # A smoke test: threads can't be forced to interleave here, so it can pass by running one after the other.
+  # The lock order itself is proven by the SQL tests above.
   test 'two subjects draining each other can be evaluated at the same time without deadlocking' do
     with_drain do
       Timecop.freeze(@t0)
@@ -105,16 +107,19 @@ class ConditionLockOrderTest < ActiveSupport::TestCase
       Timecop.freeze(@t0 + 1.minute)
 
       errors = Queue.new
+      start = Queue.new
       threads = [@alice.id, @bob.id].map do |id|
         Thread.new do
           ActiveRecord::Base.connection_pool.with_connection do
             ActiveRecord::Base.connection.execute("SET lock_timeout = '3s'")
+            start.pop # Both threads start evaluating together
             5.times { User.find(id).evaluate_conditions! } # The clock is frozen for every thread
           end
         rescue StandardError => e
           errors << e
         end
       end
+      2.times { start << true }
       threads.each(&:join)
 
       assert errors.empty?, "no deadlock or lock timeout: #{errors.size.times.map { errors.pop.message }}"
