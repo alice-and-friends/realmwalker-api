@@ -46,6 +46,13 @@ class ConditionEvaluator
     @now = now
   end
 
+  # Read-only: the Result an evaluation at `now` would give, without writing or locking anything. Works on a freshly
+  # loaded copy, so the given object isn't changed. nil if the row is gone.
+  def self.preview(subject, now: Time.current)
+    copy = subject.class.base_class.find_by(id: subject.id)
+    copy && new(copy, now: now).preview_without_lock
+  end
+
   # Locks the subject row, then evaluates
   def evaluate!
     @subject.with_condition_lock do |locked_subject|
@@ -61,50 +68,15 @@ class ConditionEvaluator
 
   # For callers that already hold the subject's lock (e.g. HasConditions#apply_condition!)
   def evaluate_without_lock!
-    start!
-    start_regeneration!
-    conditions = @subject.condition_instances.due(@now).order(:id).to_a.select(&:known_type?)
-    if conditions.empty?
-      finish_regeneration!
-      return finish!([], []).tap { HpSettlement.settled!(@subject) }
-    end
+    remaining, expired = advance_to_now
+    store_regeneration!
+    finish!(remaining, expired).tap { HpSettlement.settled!(@subject) }
+  end
 
-    expired = []
-    tick_count = 0
-    loop do
-      pending_expiries = conditions.select { |condition| condition.expired?(@now) } - expired
-      next_expiry = pending_expiries.min_by { |condition| [condition.expires_at, condition.id] }
-      # Ticks due before the next expiry (or by now). A tick at the expiry time itself comes first (tie rule).
-      horizon = next_expiry ? next_expiry.expires_at : @now
-      due = conditions.select { |condition| condition.tick_due?(horizon) }
-      break if due.empty? && next_expiry.nil?
-
-      if due.any?
-        # Nothing would change (e.g. bonus regeneration at full HP, poison at 0 HP): skip ahead to the horizon
-        # instead of looping. Only HP-changing events can make a tick matter again, and none come before it.
-        if due.all? { |condition| noop_tick?(condition) }
-          due.each { |condition| condition.fast_forward!(horizon) }
-          next
-        end
-
-        condition = due.min_by { |c| [c.next_tick_at, c.id] }
-        accrue_regeneration_to(condition.next_tick_at)
-        run_trigger(condition, 'on_tick', event: 'tick', due_at: condition.next_tick_at, clock: 'time')
-        condition.advance_tick!
-
-        tick_count += 1
-        if tick_count > MAX_TICKS_PER_EVALUATION
-          raise "ConditionEvaluator: more than #{MAX_TICKS_PER_EVALUATION} ticks for #{@subject.class.name} #{@subject.id}"
-        end
-      else
-        accrue_regeneration_to(next_expiry.expires_at)
-        run_trigger(next_expiry, 'on_expire', event: 'expire', due_at: next_expiry.expires_at, clock: 'time')
-        expired << next_expiry
-      end
-    end
-
-    finish_regeneration!
-    finish!(conditions - expired, expired).tap { HpSettlement.settled!(@subject) }
+  # The same computation, but nothing is saved: the subject, its conditions and the ticks only change in memory
+  def preview_without_lock
+    _remaining, expired = advance_to_now
+    build_result(expired)
   end
 
   # While the subject is in battle its conditions are paused, and each battle turn applies exactly one tick
@@ -144,6 +116,50 @@ class ConditionEvaluator
     @ticks = []
     @hp_before = @ledger.hp_of(@subject)
     @regenerated = 0
+  end
+
+  # Works out everything due up to now, in memory only: HP in the ledger, ticks in @ticks, the conditions' next tick
+  # times and the regeneration clock. Returns the due conditions that remain and those that expired.
+  def advance_to_now
+    start!
+    start_regeneration!
+    conditions = @subject.condition_instances.due(@now).order(:id).to_a.select(&:known_type?)
+    expired = []
+    tick_count = 0
+    loop do
+      pending_expiries = conditions.select { |condition| condition.expired?(@now) } - expired
+      next_expiry = pending_expiries.min_by { |condition| [condition.expires_at, condition.id] }
+      # Ticks due before the next expiry (or by now). A tick at the expiry time itself comes first (tie rule).
+      horizon = next_expiry ? next_expiry.expires_at : @now
+      due = conditions.select { |condition| condition.tick_due?(horizon) }
+      break if due.empty? && next_expiry.nil?
+
+      if due.any?
+        # Nothing would change (e.g. bonus regeneration at full HP, poison at 0 HP): skip ahead to the horizon
+        # instead of looping. Only HP-changing events can make a tick matter again, and none come before it.
+        if due.all? { |condition| noop_tick?(condition) }
+          due.each { |condition| condition.fast_forward!(horizon) }
+          next
+        end
+
+        condition = due.min_by { |c| [c.next_tick_at, c.id] }
+        accrue_regeneration_to(condition.next_tick_at)
+        run_trigger(condition, 'on_tick', event: 'tick', due_at: condition.next_tick_at, clock: 'time')
+        condition.advance_tick!
+
+        tick_count += 1
+        if tick_count > MAX_TICKS_PER_EVALUATION
+          raise "ConditionEvaluator: more than #{MAX_TICKS_PER_EVALUATION} ticks for #{@subject.class.name} #{@subject.id}"
+        end
+      else
+        accrue_regeneration_to(next_expiry.expires_at)
+        run_trigger(next_expiry, 'on_expire', event: 'expire', due_at: next_expiry.expires_at, clock: 'time')
+        expired << next_expiry
+      end
+    end
+
+    accrue_regeneration_to(@now)
+    [conditions - expired, expired]
   end
 
   # --- Basic HP regeneration (Regenerates). Only evaluate_without_lock! accrues it; battle turns don't.
@@ -205,9 +221,8 @@ class ConditionEvaluator
     free
   end
 
-  # Accrues up to now and stores where regeneration was settled, without leaving the subject dirty
-  def finish_regeneration!
-    accrue_regeneration_to(@now)
+  # Stores where regeneration was settled, without leaving the subject dirty
+  def store_regeneration!
     settled_at = [@subject.hp_regen_settled_at, @now].compact.max
     return if settled_at == @subject.hp_regen_settled_at && @regen_progress == @subject.hp_regen_progress
 
@@ -219,7 +234,10 @@ class ConditionEvaluator
     Condition.where(id: expired.map(&:id)).delete_all if expired.any?
     @ledger.apply!
     @ticks.each(&:save!)
+    build_result(expired)
+  end
 
+  def build_result(expired)
     hp_after = @ledger.hp_of(@subject)
     Result.new(
       ticks: @ticks,

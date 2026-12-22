@@ -51,6 +51,10 @@ module RealmwalkerApi
     # Use RackAttack to prevent DDOS and similar
     config.middleware.use Rack::Attack
 
+    # In the Rails console, reading hp that a settle would change prints a warning (HpConsoleWarning). A config value,
+    # because it has to survive reload!
+    console { |app| app.config.x.warn_about_stale_hp = true }
+
     # Log errors to Sentry (see Sentry initializer for additional config)
     if defined? SentryLogger
       Rails.application.configure do

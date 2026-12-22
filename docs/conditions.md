@@ -38,7 +38,7 @@ u.evaluate_conditions!
 u.attributes.slice("hp", "hp_regen_progress", "hp_regen_settled_at")   # one more HP every ~4.8 minutes
 ```
 
-Regeneration only shows up when something settles: a plain `u.hp` is the stored value. In the console there is no guard (see below), so `u.hp` just shows what was stored; `u.settle!` returns a fresh `HpReading`. Nothing happens at max HP (progress stays 0.0) or at 0 HP.
+Regeneration only shows up when something settles: a plain `u.hp` is the stored value. In the console `u.hp` returns what was stored and prints a warning if a settle would change it (see "In the Rails console" below); `u.settle!` returns a fresh `HpReading`. Nothing happens at max HP (progress stays 0.0) or at 0 HP.
 
 ## In battle: the clock pauses, one turn = one tick (Alice, 2026-12-13, built)
 
@@ -109,7 +109,7 @@ HP stays a stored column. It is only up to date after the subject is **settled**
 - **Inside action and battle locks:** `ActionResolver#execute!` settles both participants after locking them; pause, resume and turn ticks settle too.
 - **No background job for now.** One can be added later if something must happen with nobody looking.
 
-**The guard (`HpSettlement`).** Every API request is a tracked scope (an `around_action`), and jobs can use `HpSettlement.track { ... }`. Inside a scope the registry records which rows were settled, as `[base class, id]`, so any object of a settled row counts, locked copies included. Reading `hp` on a row that wasn't settled in that scope raises `HpSettlement::UnsettledRead` in development and test; in production it reports to Sentry and returns the stored value. Outside a tracked scope (console, scripts, migrations) there is no guard. New records aren't guarded.
+**The guard (`HpSettlement`).** Every API request is a tracked scope (an `around_action`), and jobs can use `HpSettlement.track { ... }`. Inside a scope the registry records which rows were settled, as `[base class, id]`, so any object of a settled row counts, locked copies included. Reading `hp` on a row that wasn't settled in that scope raises `HpSettlement::UnsettledRead` in development and test; in production it reports to Sentry and returns the stored value. Outside a tracked scope there is no guard for scripts, the runner and migrations, and the Rails console prints a warning instead (next section). New records aren't guarded.
 
 - Code on the settle path reads the raw column, `self[:hp]` / `entity[:hp]`: the evaluator and ledger, validations (`read_attribute_for_validation`), and `User`'s `after_initialize` default. `test/lib/hp_reads_test.rb` lists every public `.hp` read in `app/`, so a new one is a deliberate choice.
 - Writes still go only through `HpLedger` and the condition locks (`ConditionLocks`).
@@ -123,6 +123,22 @@ HP stays a stored column. It is only up to date after the subject is **settled**
   - Only the `hp` reader is guarded. `self[:hp]`, `attributes`, `pluck` and SQL return the stored value unchecked.
   - An action preview (`ActionResolver#resolve!`) uses stored HP and doesn't settle, so it can differ from `execute!`.
   - Sidekiq workers aren't wrapped in a tracked scope yet; none of them read HP.
+
+### In the Rails console: a warning (Alice, 2026-12-22, `HpConsoleWarning`)
+
+Reading `hp` on a User or Dungeon still returns the stored number, and prints one line to stderr when `settle!` would change something right now:
+
+```
+⚠ hp may be stale (would be 44 after settle!; 2 ticks due). Call settle! on it to update.
+```
+
+- **When:** regeneration would add at least one whole HP, or a running condition has a tick or expiry due that does something. Also when the object was loaded before the row was settled elsewhere. The check is a dry run of the evaluator on a fresh copy (`ConditionEvaluator.preview`): the same rules as `settle!` (paused in battle, 0 HP, max HP, blocked), no writes, no locks. Ticks that change nothing (bonus regeneration at full HP) don't warn.
+- **Not repeated** for the same row and stored value within 5 seconds, so loops stay readable. An `hp` you assigned but haven't saved doesn't warn.
+- **Console only:** `config/application.rb` sets `config.x.warn_about_stale_hp` in a `console` block. Requests and tracked jobs raise as before, also from the console (`app.get`). Scripts, `rails runner` and migrations print nothing.
+
+**Setting HP by hand.** After `u.settle!; u.hp = 90; u.save`, the stored 90 is accurate until regeneration has added a whole point. At 100 max HP that takes at most 4.8 minutes (less if a fraction was already carried over), and from then on `u.reload.hp` returns 90 with a warning that it would be 91.
+
+Saving `hp` does **not** move the regeneration clock (`hp_regen_settled_at`): only settling does. So without a settle first, the next settle also adds the regeneration from before the save: 60 saved after 2 unsettled hours becomes 85. The warning shows this right away, because it reports what `settle!` will really do. Call `u.settle!` before setting HP by hand. Changing the save path to move the clock was left alone, because it would change more than the console.
 
 ## Applying and removing conditions
 

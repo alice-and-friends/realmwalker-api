@@ -6,8 +6,8 @@
 # evaluated), so a plain read of the column can be out of date. Inside a tracked scope (every API request, and
 # any job wrapped in HpSettlement.track), this registry records which rows were settled, as [base class, id].
 # Reading `hp` on a row that wasn't settled in that scope raises UnsettledRead in development and test, and in
-# production reports to Sentry and returns the stored value. Outside a tracked scope (console, scripts,
-# migrations) there is no guard. See docs/conditions.md, "Where HP is settled".
+# production reports to Sentry and returns the stored value. Outside a tracked scope (scripts, migrations) there
+# is no guard; the Rails console prints a warning instead (HpConsoleWarning). See docs/conditions.md, "Where HP is settled".
 class HpSettlement < ActiveSupport::CurrentAttributes
   class UnsettledRead < StandardError; end
 
@@ -68,6 +68,7 @@ class HpSettlement < ActiveSupport::CurrentAttributes
 
     # Called by the public hp reader
     def check_read!(subject)
+      return HpConsoleWarning.check(subject) if !tracking? && HpConsoleWarning.enabled?
       return if settled?(subject)
 
       message = "#{subject.class.name} #{subject.id}: hp read before it was settled in this request or job " \
