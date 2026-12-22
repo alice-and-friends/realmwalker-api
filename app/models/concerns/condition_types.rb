@@ -147,8 +147,7 @@ module ConditionTypes
     return unless reported_unknown_keys.add?(key.to_s)
 
     message = "Unknown condition type #{key.inspect} on a stored condition: skipped. Was it renamed or removed?"
-    Rails.logger.warn(message)
-    Sentry.capture_message(message, level: :warning)
+    Rails.logger.error(message) # SentryLogger forwards errors to Sentry
   end
 
   @reported_unknown_keys = Concurrent::Set.new

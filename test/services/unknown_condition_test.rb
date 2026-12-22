@@ -25,7 +25,7 @@ class UnknownConditionTest < ActiveSupport::TestCase
 
   def capture_reports(&block)
     reports = []
-    Sentry.stub(:capture_message, ->(message, **) { reports << message }, &block)
+    Rails.logger.stub(:error, ->(message = nil, &_block) { reports << message }, &block)
     reports
   end
 
@@ -72,7 +72,7 @@ class UnknownConditionRequestTest < ActionDispatch::IntegrationTest
   test 'a player with an unknown condition can still use the API' do
     condition = User.first.apply_condition!('sundered')
     condition.update_columns(key: 'retired_type') # rubocop:disable Rails/SkipsModelValidations
-    Sentry.stub(:capture_message, nil) { get '/api/v1/users/me', headers: generate_headers }
+    Rails.logger.stub(:error, nil) { get '/api/v1/users/me', headers: generate_headers }
     assert_equal 200, status
   end
 end

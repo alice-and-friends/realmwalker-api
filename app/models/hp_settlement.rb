@@ -75,7 +75,7 @@ class HpSettlement < ActiveSupport::CurrentAttributes
                 '(call settle! first, or settle it where the request loads it)'
       raise UnsettledRead, message unless Rails.env.production?
 
-      Sentry.capture_message(message, level: :warning)
+      Rails.logger.error(message) # SentryLogger forwards errors to Sentry
     end
 
     # Settles many subjects. One query finds which have conditions; those with no conditions and no regeneration

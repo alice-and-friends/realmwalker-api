@@ -72,10 +72,10 @@ class HpSettlementTest < ActiveSupport::TestCase
     HpSettlement.track { assert_equal 100, User.new.hp }
   end
 
-  test 'in production an unsettled read is reported and returns the stored value' do
+  test 'in production an unsettled read is logged as an error and returns the stored value' do
     reported = []
     Rails.env.stub(:production?, true) do
-      Sentry.stub(:capture_message, ->(message, **) { reported << message }) do
+      Rails.logger.stub(:error, ->(message = nil, &_block) { reported << message }) do
         HpSettlement.track { assert_equal 50, User.find(@player.id).hp }
       end
     end
