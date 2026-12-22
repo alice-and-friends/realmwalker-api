@@ -118,7 +118,8 @@ class ActionResolver
 
   def validate!
     raise ActionResolverError, "Invalid roll #{@forced_roll.inspect}" if @forced_roll && !Effects::ROLLS.include?(@forced_roll)
-    raise ActionResolverError, 'You are down and cannot act.' if @actor.hp.to_i <= 0 && !@actor.hp.nil?
+    # Raw column: execute! settles the actor first, and a preview (resolve!) must not settle or trip the guard
+    raise ActionResolverError, 'You are down and cannot act.' if !@actor[:hp].nil? && @actor[:hp].to_i <= 0
     # Read-only check: a preview must not write ticks. execute! settles conditions before validating.
     if @actor.respond_to?(:conditions_prevent_action?) && @actor.conditions_prevent_action?(@now)
       raise ActionResolverError, 'A condition prevents you from acting.'

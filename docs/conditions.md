@@ -105,7 +105,7 @@ Evaluating twice for the same `now` must change nothing (idempotent). A player w
 HP stays a stored column. It is only up to date after the subject is **settled**: `settle!` (or `evaluate_conditions!`, which does the same work and returns the evaluation details) writes regeneration and due condition ticks. Settling happens at known points:
 
 - **The current user, on every API request:** `ApiController` settles `@current_user` in a `before_action` right after `authorize`.
-- **A dungeon, when the API loads it:** `DungeonsController#find_dungeon` (show, analyze, battle, search). `HpSettlement.settle_all(subjects)` settles many subjects with one conditions query and skips those that can't change (no conditions and no regeneration, which is every dungeon without a condition), for when a list starts showing HP. The map lists (`GET /home`, `/realm_locations`) don't show HP, so they don't settle.
+- **A dungeon, when the API loads it:** `DungeonsController#find_dungeon` (show, analyze, battle, search). `HpSettlement.settle_all(subjects)` finds with one query which subjects have conditions, only marks those that can't change (no conditions and no regeneration, which is every dungeon without a condition), and settles the rest one by one, each under its own lock; for when a list starts showing HP. The map lists (`GET /home`, `/realm_locations`) don't show HP, so they don't settle.
 - **Inside action and battle locks:** `ActionResolver#execute!` settles both participants after locking them; pause, resume and turn ticks settle too.
 - **No background job for now.** One can be added later if something must happen with nobody looking.
 

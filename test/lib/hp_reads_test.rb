@@ -8,7 +8,6 @@ require 'test_helper'
 # is a deliberate choice.
 class HpReadsTest < ActiveSupport::TestCase
   ALLOWED = {
-    'app/lib/action_resolver.rb' => 'the actor is locked and settled in execute! before validate!',
     'app/models/dungeon.rb' => 'monster.hp: a Monster, which has no stored HP to settle',
   }.freeze
 

@@ -52,6 +52,14 @@ class HpSettlementTest < ActiveSupport::TestCase
     end
   end
 
+  test 'an action preview works on an unsettled actor in a tracked scope, without settling it' do
+    HpSettlement.track do
+      actor = User.find(@player.id)
+      ActionResolver.new(actor: actor, action_type: 'basic_attack', target: @dragon, roll: 'hit').resolve!
+      assert_nil actor.reload[:hp_regen_settled_at], 'a preview writes nothing'
+    end
+  end
+
   test 'validations and defaults read the raw column, so saving or loading an unsettled subject works' do
     HpSettlement.track do
       user = User.find(@player.id)

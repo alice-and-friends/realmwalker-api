@@ -48,8 +48,9 @@ class HpSettlement < ActiveSupport::CurrentAttributes
       Sentry.capture_message(message, level: :warning)
     end
 
-    # Settles many subjects with one conditions query. Subjects with no conditions and no regeneration can't
-    # change over time, so they are only marked as settled. Returns the subjects.
+    # Settles many subjects. One query finds which have conditions; those with no conditions and no regeneration
+    # can't change over time, so they are only marked as settled. The rest are settled one by one, each under its
+    # own lock, so the cost grows with the subjects that can change, not with the list. Returns the subjects.
     def settle_all(subjects)
       subjects = subjects.compact
       return subjects if subjects.empty?
