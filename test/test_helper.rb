@@ -4,6 +4,7 @@ ENV['RAILS_ENV'] ||= 'test'
 require_relative '../config/environment'
 require 'database_cleaner/active_record'
 require 'rails/test_help'
+require 'sidekiq/testing' # Fakes jobs: perform_async and friends only record them (Worker.jobs)
 
 class ActiveSupport::TestCase
   # Run tests in parallel with specified workers
@@ -15,6 +16,8 @@ class ActiveSupport::TestCase
   Rails.application.load_seed
   self.use_instantiated_fixtures = true
   fixtures :all
+
+  setup { Sidekiq::Job.clear_all }
 
   def generate_test_user_location
     RealWorldLocation.point_factory.point(10.702654, 59.926097) # Do not edit
