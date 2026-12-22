@@ -162,7 +162,8 @@ module HasConditions
   # conditions can write to are locked too, all in one global order (ConditionLocks).
   # Rails' with_lock refuses records with unsaved changes, and User sets defaults in after_initialize,
   # so we lock a separate copy instead. Afterwards this object's hp, regeneration and pause state are synced
-  # without marking it dirty.
+  # without marking it dirty, and its loaded conditions and condition_ticks are dropped, so the next read
+  # queries them again instead of showing e.g. a condition that has just expired.
   SYNCED_AFTER_LOCK = %i[hp hp_regen_settled_at hp_regen_progress conditions_paused_at].freeze
 
   def with_condition_lock
@@ -171,6 +172,8 @@ module HasConditions
       result = yield locked
       SYNCED_AFTER_LOCK.each { |attribute| self[attribute] = locked[attribute] }
       clear_attribute_changes(SYNCED_AFTER_LOCK)
+      conditions.reset
+      condition_ticks.reset
       result
     end
   end

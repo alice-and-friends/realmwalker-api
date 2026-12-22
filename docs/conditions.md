@@ -119,6 +119,7 @@ HP stays a stored column. It is only up to date after the subject is **settled**
 - **Changing `max_hp`** changes the regeneration rate, so saving a new `max_hp` settles the time until then at the old rate first (`HasConditions#settle_before_max_hp_change`). HP set in the same save is kept. `update_columns` and `update_all` skip this.
 - **Unknown condition types:** if a type is renamed or removed in code while a row still uses it, the row is skipped, kept in the table and reported once per process with `Rails.logger.error`, which reaches Sentry through `SentryLogger`. It never ticks or expires. Migrate such rows, or remove them with `remove_condition!('old_key')`. If the key comes back, ticks missed in between are applied, up to the expiry.
 - Known limits:
+  - `settle!` and the other methods that lock a subject refresh the object they are called on: its HP, and its `conditions` and `condition_ticks`, which are queried again on the next read. Other objects of the same row are not refreshed.
   - The registry is per row, so an object loaded *before* its row was settled elsewhere in the same request still holds its older value (reload it).
   - Only the `hp` reader is guarded. `self[:hp]`, `attributes`, `pluck` and SQL return the stored value unchecked.
   - An action preview (`ActionResolver#resolve!`) uses stored HP and doesn't settle, so it can differ from `execute!`.

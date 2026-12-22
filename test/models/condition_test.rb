@@ -71,6 +71,45 @@ class ConditionTest < ActiveSupport::TestCase
     assert_equal @t0 + 120.seconds, poison.expires_at
   end
 
+  test 'settle! refreshes conditions and condition_ticks that were already loaded' do
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon, tick_interval_seconds: 5, duration_seconds: 15)
+    assert_equal ['poison'], @player.conditions.map(&:key)
+    assert_empty @player.condition_ticks.to_a
+
+    Timecop.freeze(@t0 + 1.minute)
+    @player.settle!
+
+    assert_empty @player.conditions.to_a, 'the expired poison is gone without a reload'
+    assert_equal 3, @player.condition_ticks.to_a.size
+  end
+
+  test 'applying and removing a condition refresh conditions that were already loaded' do
+    Timecop.freeze(@t0)
+    assert_empty @player.conditions.to_a
+
+    @player.apply_condition!('poison', source: @dragon)
+    assert_equal ['poison'], @player.conditions.map(&:key)
+
+    @player.remove_condition!('poison')
+    assert_empty @player.conditions.to_a
+  end
+
+  test 'pausing, a battle turn and resuming refresh conditions that were already loaded' do
+    Timecop.freeze(@t0)
+    @player.apply_condition!('poison', source: @dragon)
+    assert_not @player.conditions.to_a.first.paused?
+
+    @player.pause_conditions!
+    assert @player.conditions.to_a.first.paused?
+
+    @player.tick_conditions_for_turn!
+    assert_equal @t0 + 2.minutes, @player.conditions.to_a.first.next_tick_at
+
+    @player.resume_conditions!
+    assert_not @player.conditions.to_a.first.paused?
+  end
+
   test 'reapplying a stacking condition from the same source adds a stack and restarts the duration' do
     Timecop.freeze(@t0)
     @player.apply_condition!('poison', source: @dragon)
