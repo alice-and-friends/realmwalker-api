@@ -2,10 +2,21 @@
 
 # All other API controllers are subclasses of this class
 class Api::V1::ApiController < ApplicationController
+  around_action :track_hp_settlement # Reading unsettled HP in a request raises in dev and test (HpSettlement)
   before_action :authorize
+  before_action :settle_current_user
   before_action :auth_debug if Rails.env.development?
 
   private
+
+  def track_hp_settlement(&block)
+    HpSettlement.track(&block)
+  end
+
+  # The current user's HP is settled once per request, right after authorization
+  def settle_current_user
+    @current_user&.settle! if @current_user&.persisted?
+  end
 
   def geolocate
     latitude, longitude = request.headers['Geolocation']&.split&.map(&:to_f)

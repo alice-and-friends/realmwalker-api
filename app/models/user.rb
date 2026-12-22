@@ -457,7 +457,7 @@ class User < ApplicationRecord
   end
 
   def set_default_character_stats
-    self.hp = self.max_hp = 100 if hp.nil? # TODO: Review
+    self.hp = self.max_hp = 100 if self[:hp].nil? # TODO: Review. Raw column: runs on every load (HpSettlement)
   end
 
   def sanitize_username

@@ -149,6 +149,14 @@ module HasConditions
     ConditionEvaluator.evaluate!(self, now: Time.current)
   end
 
+  # Settles this subject (regeneration and due condition ticks, written) and returns an HpReading.
+  # The same work as evaluate_conditions!, for code that wants the HP rather than the evaluation details.
+  def settle!
+    now = Time.current
+    result = ConditionEvaluator.evaluate!(self, now: now)
+    HpReading.new(value: result.hp_after, max_hp: self[:max_hp], as_of: now)
+  end
+
   # Locks this subject's row in a transaction and yields a freshly loaded, locked copy. The rows of sources its
   # conditions can write to are locked too, all in one global order (ConditionLocks).
   # Rails' with_lock refuses records with unsaved changes, and User sets defaults in after_initialize,

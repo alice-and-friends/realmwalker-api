@@ -38,7 +38,7 @@ u.evaluate_conditions!
 u.attributes.slice("hp", "hp_regen_progress", "hp_regen_settled_at")   # one more HP every ~4.8 minutes
 ```
 
-Regeneration only shows up when something evaluates: a plain `u.hp` is the stored value. Nothing happens at max HP (progress stays 0.0) or at 0 HP.
+Regeneration only shows up when something settles: a plain `u.hp` is the stored value. In the console there is no guard (see below), so `u.hp` just shows what was stored; `u.settle!` returns a fresh `HpReading`. Nothing happens at max HP (progress stays 0.0) or at 0 HP.
 
 ## In battle: the clock pauses, one turn = one tick (Alice, 2026-12-13, built)
 
@@ -100,12 +100,21 @@ The unused `conditions` `text[]` columns on `users` and `realm_locations` would 
 
 Evaluating twice for the same `now` must change nothing (idempotent). A player who comes back after days away can have thousands of due ticks. While no cap or death is reached, ticks are summed in bulk, and only the moments when capping matters are stepped through. There's a hard limit as a safety net.
 
-**When it runs (entry points):**
+## Where HP is settled (Alice, 2026-12-22: "reviewers' direction", built on `wip/settled-hp`)
 
-- **Current user, on every API request:** after `authorize` in `ApiController`. This is one indexed query when nothing is due.
-- **Dungeons, when read:** in `GET /dungeons/:id`, and for map markers in `GET /home`, only for dungeons that have due conditions.
-- **Battle moves, later:** inside the battle lock, at the start of each move.
+HP stays a stored column. It is only up to date after the subject is **settled**: `settle!` (or `evaluate_conditions!`, which does the same work and returns the evaluation details) writes regeneration and due condition ticks. Settling happens at known points:
+
+- **The current user, on every API request:** `ApiController` settles `@current_user` in a `before_action` right after `authorize`.
+- **A dungeon, when the API loads it:** `DungeonsController#find_dungeon` (show, analyze, battle, search). `HpSettlement.settle_all(subjects)` settles many subjects with one conditions query and skips those that can't change (no conditions and no regeneration, which is every dungeon without a condition), for when a list starts showing HP. The map lists (`GET /home`, `/realm_locations`) don't show HP, so they don't settle.
+- **Inside action and battle locks:** `ActionResolver#execute!` settles both participants after locking them; pause, resume and turn ticks settle too.
 - **No background job for now.** One can be added later if something must happen with nobody looking.
+
+**The guard (`HpSettlement`).** Every API request is a tracked scope (an `around_action`), and jobs can use `HpSettlement.track { ... }`. Inside a scope the registry records which rows were settled, as `[base class, id]`, so any object of a settled row counts, locked copies included. Reading `hp` on a row that wasn't settled in that scope raises `HpSettlement::UnsettledRead` in development and test; in production it reports to Sentry and returns the stored value. Outside a tracked scope (console, scripts, migrations) there is no guard. New records aren't guarded.
+
+- Code on the settle path reads the raw column, `self[:hp]` / `entity[:hp]`: the evaluator and ledger, validations (`read_attribute_for_validation`), and `User`'s `after_initialize` default. `test/lib/hp_reads_test.rb` lists every public `.hp` read in `app/`, so a new one is a deliberate choice.
+- Writes still go only through `HpLedger` and the condition locks (`ConditionLocks`).
+- **`HpReading`** (`value`, `max_hp`, `as_of`, frozen) is what `settle!` returns. Code that needs HP several times keeps the reading in a local variable instead of reading the model again; settle again for a newer one.
+- Known limits: the registry is per row, so an object loaded *before* its row was settled elsewhere in the same request still holds its older value (reload it). Sidekiq workers aren't wrapped in a tracked scope yet; none of them read HP.
 
 ## Applying and removing conditions
 

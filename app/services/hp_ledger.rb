@@ -73,7 +73,7 @@ class HpLedger
   def entry(entity)
     @entries[[entity.class.base_class.name, entity.id]] ||= {
       entity: entity,
-      hp: (entity.hp || entity.max_hp).to_i,
+      hp: (entity[:hp] || entity.max_hp).to_i, # Raw column: this is the settle path (HpSettlement)
       max: entity.max_hp.to_i,
       delta: 0,
     }

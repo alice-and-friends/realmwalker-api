@@ -64,7 +64,7 @@ class ConditionEvaluator
     conditions = @subject.condition_instances.due(@now).order(:id).to_a
     if conditions.empty?
       finish_regeneration!
-      return finish!([], [])
+      return finish!([], []).tap { HpSettlement.settled!(@subject) }
     end
 
     expired = []
@@ -102,7 +102,7 @@ class ConditionEvaluator
     end
 
     finish_regeneration!
-    finish!(conditions - expired, expired)
+    finish!(conditions - expired, expired).tap { HpSettlement.settled!(@subject) }
   end
 
   # While the subject is in battle its conditions are paused, and each battle turn applies exactly one tick
@@ -120,7 +120,7 @@ class ConditionEvaluator
 
     expired = conditions.reject(&:ticks_remaining?)
     expired.each { |condition| run_trigger(condition, 'on_expire', event: 'expire', due_at: @now, clock: 'turn') }
-    finish!(conditions - expired, expired)
+    finish!(conditions - expired, expired).tap { HpSettlement.settled!(@subject) }
   end
 
   # Runs one non-tick trigger of a condition right away and writes it (used by HasConditions for on_apply,

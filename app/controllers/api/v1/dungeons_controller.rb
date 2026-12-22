@@ -52,7 +52,9 @@ class Api::V1::DungeonsController < Api::V1::ApiController
   def find_dungeon
     dungeon_id = params[:action] == 'show' ? params[:id] : params[:dungeon_id]
     @dungeon = Dungeon.find_by(id: dungeon_id)
-    render status: :not_found unless @dungeon
+    render status: :not_found and return unless @dungeon
+
+    HpSettlement.settle_all([@dungeon]) # Its HP is shown and used below
   end
 
   def location_inspected
