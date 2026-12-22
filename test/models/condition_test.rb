@@ -77,7 +77,7 @@ class ConditionTest < ActiveSupport::TestCase
     Timecop.freeze(@t0 + 5.minutes)
     stacked = @player.apply_condition!('poison', source: @dragon)
 
-    assert_equal 1, @player.condition_instances.where(key: 'poison').count
+    assert_equal 1, @player.conditions.where(key: 'poison').count
     assert_equal 2, stacked.stacks
     assert_equal @t0 + 15.minutes, stacked.expires_at
     assert_equal 85, @player.reload.hp, 'the five ticks before reapplying are applied first'
@@ -130,7 +130,7 @@ class ConditionTest < ActiveSupport::TestCase
     Timecop.freeze(@t0 + 30.seconds)
     stunned = @player.apply_condition!('stunned', source: other_dungeon)
 
-    assert_equal 1, @player.condition_instances.where(key: 'stunned').count
+    assert_equal 1, @player.conditions.where(key: 'stunned').count
     assert_equal 1, stunned.stacks
     assert_equal @dragon.id, stunned.source_id, 'the first source is kept'
     assert_equal @t0 + 90.seconds, stunned.expires_at
@@ -142,7 +142,7 @@ class ConditionTest < ActiveSupport::TestCase
     @player.apply_condition!('poison', source: @dragon)
     @player.apply_condition!('poison', source: other_dungeon)
 
-    assert_equal 2, @player.condition_instances.where(key: 'poison').count
+    assert_equal 2, @player.conditions.where(key: 'poison').count
   end
 
   test 'remove_condition! settles due ticks, then removes' do
@@ -163,7 +163,7 @@ class ConditionTest < ActiveSupport::TestCase
     @player.apply_condition!('poison', source: other_dungeon)
 
     @player.remove_condition!('poison', source: @dragon)
-    assert_equal [other_dungeon.id], @player.condition_instances.pluck(:source_id)
+    assert_equal [other_dungeon.id], @player.conditions.pluck(:source_id)
   end
 
   test 'in-memory hp is synced after evaluation' do

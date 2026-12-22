@@ -34,7 +34,7 @@ class ActionResolverTest < ActiveSupport::TestCase
     assert_equal 'venom_strike', action.action_type_key
     assert_equal 196, @dragon.reload.hp
 
-    poison = @dragon.condition_instances.find_by!(key: 'poison')
+    poison = @dragon.conditions.find_by!(key: 'poison')
     assert_equal @actor.id, poison.source_id
     assert_equal action.id, poison.source_action_id
     assert_equal 1, poison.stacks
@@ -52,7 +52,7 @@ class ActionResolverTest < ActiveSupport::TestCase
     execute('venom_strike', roll: 'crit')
 
     assert_equal 192, @dragon.reload.hp
-    assert_equal 1, @dragon.condition_instances.find_by!(key: 'poison').stacks
+    assert_equal 1, @dragon.conditions.find_by!(key: 'poison').stacks
   end
 
   test 'a self-inflicted cost happens even on a miss' do
@@ -66,7 +66,7 @@ class ActionResolverTest < ActiveSupport::TestCase
     clock = @t0
     Time.stub(:current, -> { clock += 1.second }) do # Every read of the clock is a second later
       action = ActionResolver.new(actor: @actor, action_type: 'venom_strike', target: @dragon, roll: 'hit').execute!
-      assert_equal action.executed_at, @dragon.condition_instances.find_by!(key: 'poison').applied_at
+      assert_equal action.executed_at, @dragon.conditions.find_by!(key: 'poison').applied_at
     end
   end
 
@@ -143,7 +143,7 @@ class ActionResolverTest < ActiveSupport::TestCase
     assert_equal(%w[apply_condition damage], action.result_data['effects'].pluck('effect'))
     assert_equal 195, action.result_data['effects'].second['hp_after']
     assert_equal 195, @dragon.reload.hp
-    poison = @dragon.condition_instances.find_by!(key: 'poison')
+    poison = @dragon.conditions.find_by!(key: 'poison')
     assert_equal action.id, poison.source_action_id
   end
 

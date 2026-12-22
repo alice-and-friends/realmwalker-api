@@ -59,9 +59,9 @@ class HpConsoleWarningTest < ActiveSupport::TestCase
   test 'due ticks and expiries warn, and the check writes nothing' do
     @player.apply_condition!('poison', source: @dragon)
     Timecop.freeze(@t0 + 2.minutes)
-    before = [@player.reload.attributes.to_json, @player.condition_instances.reload.map(&:attributes)]
+    before = [@player.reload.attributes.to_json, @player.conditions.reload.map(&:attributes)]
     assert_match(/would be 44 after settle!; 2 ticks due\)/, warning_for(@player, 50))
-    assert_equal before, [@player.reload.attributes.to_json, @player.condition_instances.reload.map(&:attributes)]
+    assert_equal before, [@player.reload.attributes.to_json, @player.conditions.reload.map(&:attributes)]
     assert_equal 0, @player.condition_ticks.count
 
     HpConsoleWarning.reset!

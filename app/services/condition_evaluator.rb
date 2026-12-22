@@ -85,7 +85,7 @@ class ConditionEvaluator
   # Running (unpaused) conditions are not touched, so calling this outside battle does nothing.
   def tick_turn_without_lock!
     start!
-    conditions = @subject.condition_instances.paused.where(timing: 'time').order(:id).to_a.select(&:known_type?)
+    conditions = @subject.conditions.paused.where(timing: 'time').order(:id).to_a.select(&:known_type?)
 
     conditions.select(&:ticks_remaining?).each do |condition|
       run_trigger(condition, 'on_tick', event: 'tick', due_at: @now, clock: 'turn')
@@ -123,7 +123,7 @@ class ConditionEvaluator
   def advance_to_now
     start!
     start_regeneration!
-    conditions = @subject.condition_instances.due(@now).order(:id).to_a.select(&:known_type?)
+    conditions = @subject.conditions.due(@now).order(:id).to_a.select(&:known_type?)
     expired = []
     tick_count = 0
     loop do
@@ -171,7 +171,7 @@ class ConditionEvaluator
     @regen_progress = @subject.hp_regen_progress.to_f
     @regen_rate = @subject.regeneration_per_hour.to_f
     # Running conditions that block regeneration, as [from, to) windows (to = nil: until removed)
-    blocking = @subject.condition_instances.running.to_a.select do |condition|
+    blocking = @subject.conditions.running.to_a.select do |condition|
       condition.effects_for('while_active').any? { |e| e['type'] == 'prevent_regeneration' }
     end
     @regen_blocks = blocking.map { |condition| [condition.applied_at, condition.expires_at] }

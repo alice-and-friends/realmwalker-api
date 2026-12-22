@@ -42,7 +42,7 @@ class ActionResolver
       lock_participants!
       participants = [@actor, @target].compact.uniq
       participants.each do |entity|
-        ConditionEvaluator.new(entity, now: @now).evaluate_without_lock! if entity.respond_to?(:condition_instances)
+        ConditionEvaluator.new(entity, now: @now).evaluate_without_lock! if entity.respond_to?(:conditions)
       end
       # One participant's conditions can change the other's HP (a 'source' effect), so re-read both
       participants.each { |entity| HpLedger.refresh_hp!(entity) }

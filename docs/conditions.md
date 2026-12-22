@@ -6,14 +6,14 @@ Alice proposed this as the first piece of work: build a really good condition sy
 
 **What was built, and the defaults chosen for open decisions** (simple and reversible, flagged for Alice):
 - `Condition`, `ConditionTick`, `ConditionTypes` (in code, with effects by trigger: `poison` 3 damage per stack every 60 s for 10 min, stacks to 5; `regeneration` +1 HP every 60 s, permanent, now only *bonus* regeneration; `bleeding` 2 damage per stack every 60 s for 5 min, stacks to 3, blocks basic regeneration; `sundered` −2 defence per stack; `stunned` can't act; **placeholder numbers**), the `HasConditions` concern on `User` and `Dungeon`, and `ConditionEvaluator`. Migrations 702, 703, 705.
-- API: `apply_condition!(key, source:, source_action:, stacks:, **overrides)`, `remove_condition!(key, source: :any)`, `evaluate_conditions!`, `condition_modifier(stat)`, `can_act?`, `pause_conditions!`, `resume_conditions!`, `tick_conditions_for_turn!`, `regeneration_blocked?`, `affected_by?(key)`, `condition_instances`, `condition_ticks`.
+- API: `apply_condition!(key, source:, source_action:, stacks:, **overrides)`, `remove_condition!(key, source: :any)`, `evaluate_conditions!`, `condition_modifier(stat)`, `can_act?`, `pause_conditions!`, `resume_conditions!`, `tick_conditions_for_turn!`, `regeneration_blocked?`, `affected_by?(key)`, `conditions`, `condition_ticks`.
 - **No time parameter** (Alice, 2026-12-20: there is no need to change time outside testing). Every public method uses the current time, and `ActionResolver` takes one timestamp per action. Tests move the clock with Timecop. Only the internals take a time: `ConditionEvaluator`, `EffectContext`, `apply_condition_at!` / `remove_condition_at!` (so an action applies its conditions at the action's timestamp), and the read-only queries `conditions_active_at(time)` / `conditions_prevent_action?(time)`.
 - **Locking** (2026-12-20): an evaluation or action locks every row it may write up front, in one global order (class, then id): the subjects plus the sources of their conditions whose type has effects on 'source' (`ConditionLocks`). Without this, two players draining each other could deadlock. Known limit: the set is read before locking. At the top level a change in between rolls back and retries; inside another transaction (e.g. an action, which pre-locks its participants' sources) a source added in that window is locked last, out of order. Postgres then detects any resulting deadlock and aborts one side with `ActiveRecord::Deadlocked` rather than hanging. Reaching it needs a condition type with 'source' effects (none exist yet) applied with a new source at the same moment.
 - **Condition triggers only change HP.** `apply_condition`, `remove_condition` and `consume_item` are allowed on `on_use` only; condition types are validated at boot, and the evaluator raises if such an effect reaches a condition trigger anyway instead of dropping it.
 - **Stacking is decided per condition type** (Alice): `stack`, `refresh` or `unique`. See effects.md.
 - **0 HP is only reported** (`Result#reached_zero`, plus overkill on the tick). Nothing dies.
 - **Basic regeneration is part of HP, not a condition** (see below). The `regeneration` condition is only bonus regeneration, and nothing applies it yet.
-- The association is called `condition_instances` because the old `conditions` `text[]` column still exists (step 7).
+- The association is called `conditions`. It had another name until migration 707 dropped the old, unused `conditions` `text[]` columns, which hid it (Alice, 2026-12-22).
 
 ## Basic HP regeneration (Alice, 2026-12-13, built on `wip/hp-regen`)
 
@@ -56,7 +56,7 @@ This replaces the earlier leaning that conditions tick by real time during battl
 
 ## What's already decided
 
-- HP belongs to players (`users`) and dungeons (`realm_locations`) and carries over between fights. Both tables already have `hp`, `max_hp` and a `conditions` `text[]` column, which nothing uses.
+- HP belongs to players (`users`) and dungeons (`realm_locations`) and carries over between fights. Both tables already have `hp` and `max_hp`.
 - Basic HP regeneration is part of HP, not a condition (Alice, 2026-12-13). The `regeneration` condition is bonus regeneration.
 - Conditions are time-based and evaluated lazily from timestamps outside battle. In battle the clock pauses and each turn is one tick (see above).
 - Each condition instance has a source (the caster), so ticks can be attributed.
@@ -86,7 +86,7 @@ One row per effect result: `condition_id`, subject, source, `key`, `due_at` (whe
 
 **Condition types**: a registry in code (`ConditionTypes`): name, tick interval, duration, stacking rule, max stacks, whether it's harmful, and effects by trigger.
 
-The unused `conditions` `text[]` columns on `users` and `realm_locations` would be dropped once the new table is in use.
+The unused `conditions` `text[]` columns on `users` and `realm_locations` were dropped in migration 707.
 
 ## Evaluation
 
@@ -175,7 +175,7 @@ Each step is one small branch off `wip/turnbased-combat` (or off the previous st
 4. **API:** conditions and HP on `/users/me` and dungeons, plus the tick log endpoint.
 5. **Effects:** `add_condition` and `remove_condition`, and applying outcomes for out-of-battle actions. Seed a test poison and an antidote.
 6. **Optional, client:** HP and conditions on the character sheet. Alice wanted the HP design settled before HP goes on the character sheet.
-7. **Cleanup:** drop the old `conditions` `text[]` columns.
+7. **Built.** **Cleanup:** the old `conditions` `text[]` columns are dropped (migration 707).
 
 Battles then build on this: a move evaluates both participants first, and the battle log merges in their ticks.
 

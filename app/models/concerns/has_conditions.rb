@@ -5,8 +5,7 @@ module HasConditions
   extend ActiveSupport::Concern
 
   included do
-    # Named condition_instances because users and realm_locations still have an old, unused `conditions` text[] column
-    has_many :condition_instances, class_name: 'Condition', as: :subject, dependent: :delete_all
+    has_many :conditions, as: :subject, dependent: :delete_all
     has_many :condition_ticks, as: :subject, dependent: :delete_all
 
     before_validation :settle_before_max_hp_change, on: :update, if: :will_save_change_to_max_hp?
@@ -42,7 +41,7 @@ module HasConditions
       evaluator = ConditionEvaluator.new(locked, now: now)
       evaluator.evaluate_without_lock!
 
-      scope = locked.condition_instances.where(key: definition.key)
+      scope = locked.conditions.where(key: definition.key)
       condition =
         if definition.stacking == 'unique'
           scope.order(:id).first
@@ -89,7 +88,7 @@ module HasConditions
       evaluator = ConditionEvaluator.new(locked, now: now)
       evaluator.evaluate_without_lock!
 
-      scope = locked.condition_instances.where(key: key.to_s)
+      scope = locked.conditions.where(key: key.to_s)
       scope = scope.where(source_type: source&.class&.polymorphic_name, source_id: source&.id) unless source == :any
       removed = scope.to_a
       removed.each { |condition| evaluator.run_event_without_lock!(condition, 'on_expire', event: 'remove') }
@@ -103,7 +102,7 @@ module HasConditions
   # Sum of every active 'modifier' effect for a stat (attack, defense, hit_chance), each times its stacks.
   # Instances from different sources add up (placeholder; docs/effects.md).
   def condition_modifier(stat)
-    active_condition_instances.sum do |condition|
+    active_conditions.sum do |condition|
       amounts = condition.effects_for('while_active').select { |e| e['type'] == 'modifier' && e['stat'] == stat.to_s }
       amounts.sum { |e| e['amount'] } * condition.stacks
     end
@@ -119,13 +118,13 @@ module HasConditions
   # True while a condition with a 'prevent_regeneration' effect is active (e.g. bleeding): basic HP
   # regeneration (Regenerates) is stopped. Settles due ticks first.
   def regeneration_blocked?
-    active_condition_instances.any? do |condition|
+    active_conditions.any? do |condition|
       condition.effects_for('while_active').any? { |e| e['type'] == 'prevent_regeneration' }
     end
   end
 
   # Settles due ticks and expiries, then returns the conditions still active
-  def active_condition_instances
+  def active_conditions
     now = Time.current
     ConditionEvaluator.evaluate!(self, now: now)
     conditions_active_at(now)
@@ -135,7 +134,7 @@ module HasConditions
   # Takes a time so one operation can use one timestamp throughout (ActionResolver); it defaults to now.
   # Callers that need an exact answer settle first (can_act?, or ActionResolver#execute!).
   def conditions_active_at(now = Time.current)
-    condition_instances.reload.reject { |condition| condition.expired?(now) }
+    conditions.reload.reject { |condition| condition.expired?(now) }
   end
 
   # Read-only variant of !can_act?
@@ -190,7 +189,7 @@ module HasConditions
       next if locked.conditions_paused?
 
       ConditionEvaluator.new(locked, now: now).evaluate_without_lock!
-      locked.condition_instances.running.update_all(paused_at: now) # rubocop:disable Rails/SkipsModelValidations
+      locked.conditions.running.update_all(paused_at: now) # rubocop:disable Rails/SkipsModelValidations
       locked.update_columns(conditions_paused_at: now) # rubocop:disable Rails/SkipsModelValidations
     end
   end
@@ -205,7 +204,7 @@ module HasConditions
 
       locked.update_columns(hp_regen_settled_at: now) # rubocop:disable Rails/SkipsModelValidations
 
-      locked.condition_instances.paused.each do |condition|
+      locked.conditions.paused.each do |condition|
         condition.resume!(now)
         condition.save!
       end
@@ -220,7 +219,7 @@ module HasConditions
   end
 
   def affected_by?(key)
-    condition_instances.exists?(key: key.to_s)
+    conditions.exists?(key: key.to_s)
   end
 
   private

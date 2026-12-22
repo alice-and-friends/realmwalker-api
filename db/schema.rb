@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 706) do
+ActiveRecord::Schema[7.0].define(version: 707) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pgcrypto"
   enable_extension "plpgsql"
@@ -259,7 +259,6 @@ ActiveRecord::Schema[7.0].define(version: 706) do
     t.integer "level"
     t.integer "hp"
     t.integer "max_hp"
-    t.text "conditions", default: [], array: true
     t.datetime "defeated_at"
     t.string "expiry_job_id"
     t.datetime "expires_at"
@@ -320,7 +319,6 @@ ActiveRecord::Schema[7.0].define(version: 706) do
     t.integer "level", default: 1
     t.integer "hp", null: false
     t.integer "max_hp", null: false
-    t.text "conditions", default: [], array: true
     t.text "ability_score_improvements", default: [], array: true
     t.text "achievements", default: [], array: true
     t.text "discovered_runestones", default: [], array: true

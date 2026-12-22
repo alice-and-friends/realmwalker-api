@@ -86,7 +86,7 @@ class ConditionPausingTest < ActiveSupport::TestCase
     resumed_at = @t0 + 1.hour + 90.seconds # Paused for exactly 1 hour
     Timecop.freeze(resumed_at)
     @player.resume_conditions!
-    poison = @player.condition_instances.find_by!(key: 'poison')
+    poison = @player.conditions.find_by!(key: 'poison')
     assert_equal @t0 + 1.hour + 240.seconds, poison.next_tick_at
     assert_equal @t0 + 1.hour + 600.seconds, poison.expires_at
 

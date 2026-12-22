@@ -88,7 +88,7 @@ class ConditionEvaluatorTest < ActiveSupport::TestCase
     assert_equal 9, result.ticks.size, 'only ticks that changed hp are logged'
     assert @player.affected_by?('regeneration'), 'regeneration is permanent'
 
-    regeneration = @player.condition_instances.find_by!(key: 'regeneration')
+    regeneration = @player.conditions.find_by!(key: 'regeneration')
     assert_operator regeneration.next_tick_at, :>, @t0 + 1.hour
     assert_operator regeneration.next_tick_at, :<=, @t0 + 1.hour + 60.seconds
   end
@@ -103,7 +103,7 @@ class ConditionEvaluatorTest < ActiveSupport::TestCase
     assert_empty result.ticks
     assert_equal 0, @player.reload.hp
     assert_equal 0, @player.condition_ticks.count
-    regeneration = @player.condition_instances.find_by!(key: 'regeneration')
+    regeneration = @player.conditions.find_by!(key: 'regeneration')
     assert_operator regeneration.next_tick_at, :>, @t0 + 3.minutes, 'skipped ticks are fast-forwarded'
 
     @player.update_columns(hp: 10)
@@ -120,7 +120,7 @@ class ConditionEvaluatorTest < ActiveSupport::TestCase
     result = @player.evaluate_conditions!
 
     assert_empty result.ticks
-    regeneration = @player.condition_instances.find_by!(key: 'regeneration')
+    regeneration = @player.conditions.find_by!(key: 'regeneration')
     assert_operator regeneration.next_tick_at, :>, @t0 + 30.days
     assert_operator regeneration.next_tick_at, :<=, @t0 + 30.days + 60.seconds
   end
@@ -146,7 +146,7 @@ class ConditionEvaluatorTest < ActiveSupport::TestCase
     @dragon.apply_condition!('poison', source: alice)
     Timecop.freeze(@t0 + 30.seconds)
     @dragon.apply_condition!('poison', source: bob)
-    assert_equal 2, @dragon.condition_instances.count
+    assert_equal 2, @dragon.conditions.count
 
     Timecop.freeze(@t0 + 3.minutes)
     result = @dragon.evaluate_conditions!
