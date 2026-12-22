@@ -8,6 +8,8 @@ module HasConditions
     # Named condition_instances because users and realm_locations still have an old, unused `conditions` text[] column
     has_many :condition_instances, class_name: 'Condition', as: :subject, dependent: :delete_all
     has_many :condition_ticks, as: :subject, dependent: :delete_all
+
+    before_validation :settle_before_max_hp_change, on: :update, if: :will_save_change_to_max_hp?
   end
 
   # Options apply_condition! accepts on top of its keywords (see there)
@@ -222,6 +224,15 @@ module HasConditions
   end
 
   private
+
+  # The regeneration rate and the HP cap depend on max_hp, so the time until now is settled with the old value
+  # (the evaluator works on a freshly loaded copy) before a new one is saved. HP set in the same save is kept.
+  # Writes that skip callbacks (update_columns, update_all) or validations skip this too.
+  def settle_before_max_hp_change
+    new_hp = self[:hp] if will_save_change_to_hp?
+    settle!
+    self.hp = new_hp unless new_hp.nil?
+  end
 
   # Catches typos, and a time passed in out of habit: these methods always use the current time
   def must_be_known_overrides(overrides)

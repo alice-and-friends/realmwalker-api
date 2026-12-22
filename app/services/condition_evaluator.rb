@@ -15,6 +15,8 @@
 # ConditionTick. Whole points go through the HpLedger; the fraction carries over in hp_regen_progress.
 # See #accrue_regeneration_to.
 #
+# Conditions whose type no longer exists in ConditionTypes are skipped and left in the table (Condition#known_type?).
+#
 # Reaching 0 HP is only reported (Result#reached_zero). What it means outside battle is an open decision
 # (docs/conditions.md), so nothing dies here yet.
 class ConditionEvaluator
@@ -61,7 +63,7 @@ class ConditionEvaluator
   def evaluate_without_lock!
     start!
     start_regeneration!
-    conditions = @subject.condition_instances.due(@now).order(:id).to_a
+    conditions = @subject.condition_instances.due(@now).order(:id).to_a.select(&:known_type?)
     if conditions.empty?
       finish_regeneration!
       return finish!([], []).tap { HpSettlement.settled!(@subject) }
@@ -111,7 +113,7 @@ class ConditionEvaluator
   # Running (unpaused) conditions are not touched, so calling this outside battle does nothing.
   def tick_turn_without_lock!
     start!
-    conditions = @subject.condition_instances.paused.where(timing: 'time').order(:id).to_a
+    conditions = @subject.condition_instances.paused.where(timing: 'time').order(:id).to_a.select(&:known_type?)
 
     conditions.select(&:ticks_remaining?).each do |condition|
       run_trigger(condition, 'on_tick', event: 'tick', due_at: @now, clock: 'turn')
@@ -120,7 +122,8 @@ class ConditionEvaluator
 
     expired = conditions.reject(&:ticks_remaining?)
     expired.each { |condition| run_trigger(condition, 'on_expire', event: 'expire', due_at: @now, clock: 'turn') }
-    finish!(conditions - expired, expired).tap { HpSettlement.settled!(@subject) }
+    # Pausing settled everything due by time. Without a pause this did nothing, so nothing was settled either.
+    finish!(conditions - expired, expired).tap { HpSettlement.settled!(@subject) if @subject.conditions_paused? }
   end
 
   # Runs one non-tick trigger of a condition right away and writes it (used by HasConditions for on_apply,

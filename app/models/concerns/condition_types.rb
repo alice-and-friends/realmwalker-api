@@ -142,6 +142,21 @@ module ConditionTypes
     DEFINITIONS.fetch(key.to_s) { raise UnknownConditionType, "Unknown condition type: #{key.inspect}" }
   end
 
+  # Reports a stored condition whose type no longer exists, once per key and process (it is met on every request)
+  def self.report_unknown(key)
+    return unless reported_unknown_keys.add?(key.to_s)
+
+    message = "Unknown condition type #{key.inspect} on a stored condition: skipped. Was it renamed or removed?"
+    Rails.logger.warn(message)
+    Sentry.capture_message(message, level: :warning)
+  end
+
+  @reported_unknown_keys = Concurrent::Set.new
+
+  def self.reported_unknown_keys
+    @reported_unknown_keys
+  end
+
   def self.validate_all!
     all.each(&:validate!)
     true

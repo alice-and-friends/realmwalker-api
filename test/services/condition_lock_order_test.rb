@@ -3,11 +3,8 @@
 require 'test_helper'
 require 'minitest/mock'
 
-# A condition's 'source' effects (e.g. a life drain) write the source's HP while the subject is evaluated.
-# Every row an evaluation or action can write must be locked up front, in one global order (class, then id),
-# or two evaluations that drain each other can deadlock: A locks A then writes B, while B locks B then writes A.
-# Uses a temporary condition type with an on_tick heal on the source, because no real condition has one yet.
-class ConditionLockOrderTest < ActiveSupport::TestCase
+# A temporary condition type with an on_tick heal on the source, because no real condition has one yet
+module DrainCondition
   DRAIN = ConditionTypes::Definition.new(
     key: 'test_drain', name: 'Test Drain', harmful: true, stacking: 'refresh', max_stacks: 1,
     tick_interval_seconds: 60, duration_seconds: 600,
@@ -19,6 +16,20 @@ class ConditionLockOrderTest < ActiveSupport::TestCase
     }.freeze,
   ).freeze
 
+  def with_drain(&block)
+    find = ConditionTypes.method(:find)
+    ConditionTypes.stub(:find, ->(key) { key.to_s == 'test_drain' ? DRAIN : find.call(key) }) do
+      ConditionTypes.stub(:keys, ConditionTypes::DEFINITIONS.keys + ['test_drain'], &block)
+    end
+  end
+end
+
+# A condition's 'source' effects (e.g. a life drain) write the source's HP while the subject is evaluated.
+# Every row an evaluation or action can write must be locked up front, in one global order (class, then id),
+# or two evaluations that drain each other can deadlock: A locks A then writes B, while B locks B then writes A.
+class ConditionLockOrderTest < ActiveSupport::TestCase
+  include DrainCondition
+
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @alice, @bob = [generate_test_user, generate_test_user].sort_by { |user| user.id.to_s }
@@ -27,13 +38,6 @@ class ConditionLockOrderTest < ActiveSupport::TestCase
 
   teardown do
     Timecop.return
-  end
-
-  def with_drain(&block)
-    find = ConditionTypes.method(:find)
-    ConditionTypes.stub(:find, ->(key) { key.to_s == 'test_drain' ? DRAIN : find.call(key) }) do
-      ConditionTypes.stub(:keys, ConditionTypes::DEFINITIONS.keys + ['test_drain'], &block)
-    end
   end
 
   # The users rows each SQL statement locks (FOR UPDATE) or writes (UPDATE), in order, as [:lock or :write, id]
@@ -96,36 +100,65 @@ class ConditionLockOrderTest < ActiveSupport::TestCase
       assert_equal first_round.sort, first_round, 'participants and sources are locked together, in global order'
     end
   end
+end
 
-  # A smoke test: threads can't be forced to interleave here, so it can pass by running one after the other.
-  # The lock order itself is proven by the SQL tests above.
+# The same on two real database connections, so Postgres would detect a deadlock. Transactional tests share one
+# connection between threads, so they are off here and the test removes its own rows.
+class ConditionDeadlockTest < ActiveSupport::TestCase
+  include DrainCondition
+  self.use_transactional_tests = false
+
+  setup do
+    @t0 = Time.zone.parse('2026-01-01 12:00:00')
+    @users = [generate_test_user, generate_test_user]
+    @users.each { |user| user.update_columns(hp: 50, max_hp: 100) } # rubocop:disable Rails/SkipsModelValidations
+  end
+
+  teardown do
+    Timecop.return
+    User.where(id: @users.map(&:id)).destroy_all
+  end
+
   test 'two subjects draining each other can be evaluated at the same time without deadlocking' do
+    alice, bob = @users
     with_drain do
       Timecop.freeze(@t0)
-      @alice.apply_condition!('test_drain', source: @bob)
-      @bob.apply_condition!('test_drain', source: @alice)
+      alice.apply_condition!('test_drain', source: bob)
+      bob.apply_condition!('test_drain', source: alice)
       Timecop.freeze(@t0 + 1.minute)
 
-      errors = Queue.new
-      start = Queue.new
-      threads = [@alice.id, @bob.id].map do |id|
-        Thread.new do
-          ActiveRecord::Base.connection_pool.with_connection do
-            ActiveRecord::Base.connection.execute("SET lock_timeout = '3s'")
-            start.pop # Both threads start evaluating together
-            5.times { User.find(id).evaluate_conditions! } # The clock is frozen for every thread
-          end
-        rescue StandardError => e
-          errors << e
-        end
-      end
-      2.times { start << true }
-      threads.each(&:join)
+      # Each thread holds its first row lock for a moment. If they locked in opposite orders, both would then wait
+      # for the row the other holds.
+      first_lock = lambda do |*, payload|
+        next unless payload[:sql].include?('FOR UPDATE') && payload[:sql].include?('"users"') && !Thread.current[:locked]
 
-      assert errors.empty?, "no deadlock or lock timeout: #{errors.size.times.map { errors.pop.message }}"
+        Thread.current[:locked] = true
+        sleep 0.3
+      end
+
+      errors = Queue.new
+      backends = Queue.new
+      start = Queue.new
+      ActiveSupport::Notifications.subscribed(first_lock, 'sql.active_record') do
+        threads = @users.map do |user|
+          Thread.new do
+            ActiveRecord::Base.connection_pool.with_connection do |connection|
+              backends << connection.select_value('SELECT pg_backend_pid()')
+              start.pop
+              User.find(user.id).evaluate_conditions! # The clock is frozen for every thread
+            end
+          rescue StandardError => e
+            errors << e
+          end
+        end
+        2.times { start << true }
+        threads.each(&:join)
+      end
+
+      assert_equal 2, Array.new(backends.size) { backends.pop }.uniq.size, 'two database connections'
+      assert errors.empty?, "no deadlock: #{Array.new(errors.size) { errors.pop.message }}"
       # One tick each way: each loses 2 and gains 2
-      assert_equal 50, @alice.reload.hp
-      assert_equal 50, @bob.reload.hp
+      assert_equal [50, 50], @users.map { |user| user.reload.hp }
     end
   end
 end

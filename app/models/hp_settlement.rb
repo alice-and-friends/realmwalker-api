@@ -13,6 +13,27 @@ class HpSettlement < ActiveSupport::CurrentAttributes
 
   attribute :settled_keys # nil outside a tracked scope
 
+  # Enrolled in the open transaction like a saved record would be. When a transaction (or savepoint) commits,
+  # Rails hands its records to the parent, so a rollback at any level around the settling takes the key back.
+  class RollbackEntry
+    def initialize(keys, key)
+      @keys = keys
+      @key = key
+    end
+
+    def rolledback!(**)
+      @keys.delete(@key)
+    end
+
+    def trigger_transactional_callbacks?
+      true
+    end
+
+    def before_committed!(*); end
+
+    def committed!(**); end
+  end
+
   class << self
     # Runs the block as a tracked scope. Nested calls join the outer scope.
     def track(&block)
@@ -29,8 +50,16 @@ class HpSettlement < ActiveSupport::CurrentAttributes
       [subject.class.base_class.name, subject.id.to_s]
     end
 
+    # The settled HP is only real once its transaction commits, e.g. a refused action rolls it back. So the key is
+    # dropped again on rollback, unless the row was already settled before (that settling still stands).
     def settled!(subject)
-      settled_keys << key_for(subject) if tracking? && subject.id
+      return unless tracking? && subject.id
+
+      key = key_for(subject)
+      return unless settled_keys.add?(key)
+
+      connection = subject.class.connection
+      connection.add_transaction_record(RollbackEntry.new(settled_keys, key)) if connection.transaction_open?
     end
 
     def settled?(subject)

@@ -122,6 +122,70 @@ class HpSettlementTest < ActiveSupport::TestCase
     end
   end
 
+  # A refused action rolls back the settling it did, so what it settled must not count as settled afterwards
+  test 'a subject settled in a transaction that rolls back is unsettled again' do
+    Timecop.freeze(@t0)
+    @dragon.update_columns(hp: 100, max_hp: 100) # rubocop:disable Rails/SkipsModelValidations
+    @dragon.apply_condition!('poison', source: @player)
+    @player.apply_condition!('stunned', duration_seconds: 600) # The action is refused after both participants were settled
+
+    Timecop.freeze(@t0 + 1.minute)
+    HpSettlement.track do
+      resolver = ActionResolver.new(actor: @player, action_type: 'basic_attack', target: @dragon, roll: 'hit')
+      assert_raises(ActionResolverError) { resolver.execute! }
+
+      target = Dungeon.find(@dragon.id)
+      assert_equal 100, target[:hp], 'the poison tick was rolled back'
+      assert_raises(HpSettlement::UnsettledRead) { target.hp }
+      assert_equal 97, target.settle!.value
+      assert_equal 97, target.hp
+    end
+  end
+
+  test 'a rollback keeps what was settled before the transaction' do
+    HpSettlement.track do
+      @player.settle!
+      ActiveRecord::Base.transaction do
+        User.find(@player.id).settle!
+        @dragon.settle!
+        raise ActiveRecord::Rollback
+      end
+      assert_equal 50, @player.hp
+      assert_raises(HpSettlement::UnsettledRead) { @dragon.hp }
+    end
+  end
+
+  test 'settling in a committed inner transaction is undone when the outer one rolls back' do
+    HpSettlement.track do
+      ActiveRecord::Base.transaction do
+        ActiveRecord::Base.transaction(requires_new: true) { @player.settle! }
+        assert_equal 50, @player.hp, 'readable inside the transaction that settled it'
+        raise ActiveRecord::Rollback
+      end
+      assert_raises(HpSettlement::UnsettledRead) { @player.hp }
+    end
+  end
+
+  test 'a committed transaction leaves its subjects settled' do
+    HpSettlement.track do
+      ActiveRecord::Base.transaction { @player.settle! }
+      assert_equal 50, @player.hp
+    end
+  end
+
+  test 'a battle turn tick only settles a subject whose clock is paused' do
+    HpSettlement.track do
+      @player.tick_conditions_for_turn! # Not in battle: does nothing, so it settles nothing
+      assert_raises(HpSettlement::UnsettledRead) { @player.hp }
+    end
+
+    @player.pause_conditions!
+    HpSettlement.track do
+      @player.tick_conditions_for_turn!
+      assert_equal 50, @player.hp
+    end
+  end
+
   test 'settle_all settles many dungeons without a query per dungeon, and skips those that cannot change' do
     poisoned = Dungeon.create!
     poisoned.apply_condition!('poison', source: @player)

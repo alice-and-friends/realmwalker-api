@@ -11,7 +11,9 @@ class Condition < ApplicationRecord
   belongs_to :source, polymorphic: true, optional: true # nil for innate conditions such as regeneration
   belongs_to :source_action, class_name: 'Action', optional: true
 
-  validates :key, presence: true, inclusion: { in: ->(_condition) { ConditionTypes.keys } }
+  validates :key, presence: true
+  # Only when it's set: a row whose type was removed later must still be saveable (e.g. when a battle ends)
+  validates :key, inclusion: { in: ->(_condition) { ConditionTypes.keys } }, if: -> { new_record? || will_save_change_to_key? }
   validates :timing, inclusion: { in: TIMINGS }
   validates :tick_interval_seconds, numericality: { only_integer: true, greater_than: 0 }
   validates :stacks, numericality: { only_integer: true, greater_than_or_equal_to: 1 }
@@ -29,16 +31,26 @@ class Condition < ApplicationRecord
     ConditionTypes.find(key)
   end
 
+  # False if the type was renamed or removed in code while this row was active. Such a condition does nothing and
+  # stays in the table, so it can be migrated; settling runs on every API request and must not fail on it.
+  def known_type?
+    ConditionTypes.find(key)
+    true
+  rescue ConditionTypes::UnknownConditionType
+    ConditionTypes.report_unknown(key)
+    false
+  end
+
   def name
-    definition.name
+    known_type? ? definition.name : key.to_s.humanize
   end
 
   def harmful?
-    definition.harmful?
+    known_type? && definition.harmful?
   end
 
   def effects_for(trigger)
-    definition.effects_for(trigger)
+    known_type? ? definition.effects_for(trigger) : []
   end
 
   def permanent?

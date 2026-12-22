@@ -277,4 +277,34 @@ class RegenerationTest < ActiveSupport::TestCase
       Effects.validate_definition!({ 'type' => 'prevent_regeneration' }, trigger: 'on_tick')
     end
   end
+
+  # --- Changing max_hp changes the rate, so the time until then is settled at the old rate first
+
+  test 'changing max_hp settles the past at the old rate' do
+    player = generate_test_user
+    player.update_columns(hp: 50, max_hp: 100) # rubocop:disable Rails/SkipsModelValidations
+    t0 = Time.zone.parse('2026-01-01 12:00:00')
+    Timecop.freeze(t0) { player.settle! }
+
+    Timecop.freeze(t0 + 2.hours) do
+      player.update!(max_hp: 200)
+      assert_equal 75, player.reload[:hp], '2 h at 12.5 HP/h, not at 25'
+      assert_equal t0 + 2.hours, player.hp_regen_settled_at
+    end
+    Timecop.freeze(t0 + 3.hours) { assert_equal 100, player.settle!.value }
+  end
+
+  test 'setting hp together with max_hp keeps the hp that was set' do
+    player = generate_test_user
+    player.update_columns(hp: 50, max_hp: 100) # rubocop:disable Rails/SkipsModelValidations
+    t0 = Time.zone.parse('2026-01-01 12:00:00')
+    Timecop.freeze(t0) { player.settle! }
+
+    Timecop.freeze(t0 + 2.hours) do
+      player.update!(max_hp: 200, hp: 200)
+      assert_equal 200, player.reload[:hp]
+      player.update!(max_hp: 300, hp: 200)
+      assert_equal [200, 300], player.reload.attributes.values_at('hp', 'max_hp')
+    end
+  end
 end
