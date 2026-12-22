@@ -133,7 +133,7 @@ Reading `hp` on a User or Dungeon still returns the stored number, and prints on
 ```
 
 - **When:** regeneration would add at least one whole HP, or a running condition has a tick or expiry due that does something. Also when the object was loaded before the row was settled elsewhere. The check is a dry run of the evaluator on a fresh copy (`ConditionEvaluator.preview`): the same rules as `settle!` (paused in battle, 0 HP, max HP, blocked), no writes, no locks. Ticks that change nothing (bonus regeneration at full HP) don't warn.
-- **Not repeated** for the same row and stored value within 5 seconds, so loops stay readable. An `hp` you assigned but haven't saved doesn't warn.
+- **Not repeated** for the same row and stored value within 5 seconds, so loops stay readable. A change that becomes due in those seconds is reported on the first read after them. An `hp` you assigned but haven't saved doesn't warn.
 - **Console only:** `config/application.rb` sets `config.x.warn_about_stale_hp` in a `console` block. Requests and tracked jobs raise as before, also from the console (`app.get`). Scripts, `rails runner` and migrations print nothing.
 
 **Setting HP by hand.** After `u.settle!; u.hp = 90; u.save`, the stored 90 is accurate until regeneration has added a whole point. At 100 max HP that takes at most 4.8 minutes (less if a fraction was already carried over), and from then on `u.reload.hp` returns 90 with a warning that it would be 91.

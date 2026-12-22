@@ -135,6 +135,13 @@ class HpConsoleWarningTest < ActiveSupport::TestCase
     end
   end
 
+  test 'opening the Rails console turns the warning on, and nothing else does' do
+    Rails.application.config.x.warn_about_stale_hp = nil
+    assert_not HpConsoleWarning.enabled?
+    Rails.application.class.console.each { |block| block.call(Rails.application) } # What `rails console` runs
+    assert HpConsoleWarning.enabled?
+  end
+
   test 'outside the console nothing is printed' do
     Rails.application.config.x.warn_about_stale_hp = nil
     Timecop.freeze(@t0 + 1.hour)
