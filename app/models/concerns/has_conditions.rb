@@ -46,7 +46,8 @@ module HasConditions
 
       scope = locked.conditions.where(key: definition.key)
       # A player in battle has one paused clock, so reapplying finds conditions from before the battle too (they stay
-      # "from before"). A monster's real-time conditions and those of each battle run on different clocks: keep them apart.
+      # "from before", unless the type is removed at the end, see below). A monster's real-time conditions and those
+      # of each battle run on different clocks: keep them apart.
       scope = scope.where(battle_id: battle&.id) unless locked.conditions_paused?
       condition =
         if definition.stacking == 'unique'
@@ -75,6 +76,8 @@ module HasConditions
         frame = condition.paused_at || now
         condition.expires_at = duration && frame + duration.seconds
         condition.source_action = source_action if source_action
+        # A renewed stun must not leave the battle just because the player was already stunned when it started
+        condition.battle = battle if battle && definition.battle_end_rule(locked) == 'remove'
       end
       condition.save!
 

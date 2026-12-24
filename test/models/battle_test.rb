@@ -180,6 +180,17 @@ class BattleTest < ActiveSupport::TestCase
     assert_not @player.affected_by?('stunned')
   end
 
+  test 'a stun from before the battle is only removed at the end if it was renewed in battle' do
+    @player.apply_condition!('stunned', source: @dragon)
+    Battle.start!(@player, @dragon).abandon!
+    assert @player.affected_by?('stunned')
+
+    battle = Battle.start!(@player, @dragon)
+    @player.apply_condition!('stunned', source: @dragon, battle: battle)
+    battle.abandon!
+    assert_not @player.affected_by?('stunned')
+  end
+
   test "a condition on a monster from a battle doesn't tick by real time while the battle runs" do
     battle = Battle.start!(@player, @dragon)
     poison = @dragon.apply_condition!('poison', source: @player, battle: battle)
