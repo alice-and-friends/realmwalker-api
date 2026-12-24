@@ -1,12 +1,15 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_condition_numbers'
 require 'minitest/mock'
 
 # In the Rails console, reading hp that settle! would change prints one warning and still returns the stored number.
 # The console is simulated by its config flag (config/application.rb sets it in a `console` block).
-# At 100 max HP a player regenerates 12.5 HP/h: one point every 4.8 minutes.
+# With FixedConditionNumbers a player at 100 max HP regenerates 12.5 HP/h: one point every 4.8 minutes.
 class HpConsoleWarningTest < ActiveSupport::TestCase
+  include FixedConditionNumbers
+
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     Timecop.freeze(@t0)

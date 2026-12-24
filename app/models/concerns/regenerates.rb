@@ -11,8 +11,9 @@
 module Regenerates
   extend ActiveSupport::Concern
 
-  # PLACEHOLDER: a player regenerates from 0 to full HP in this many hours
-  PLAYER_HOURS_TO_FULL_HP = 8
+  # PLACEHOLDER, Tibia baseline (Alice, 2026-12-24): a player regenerates from 0 to full HP in this many minutes,
+  # i.e. 1 HP every 6 seconds at 100 max HP
+  PLAYER_MINUTES_TO_FULL_HP = 10
 
   # HP per hour, may be fractional. Subjects override this; nothing regenerates by default.
   def regeneration_per_hour

@@ -1,11 +1,14 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_condition_numbers'
 
-# Placeholder numbers from ConditionTypes: poison 3 damage per stack every 60 s for 10 min, regeneration (bonus) +1 HP
+# Pinned numbers (FixedConditionNumbers): poison 3 damage per stack every 60 s for 10 min, regeneration (bonus) +1 HP
 # every 60 s, permanent. Basic regeneration (Regenerates) also runs: 100 max HP / 8 h = 12.5 HP/h, about 0.21 HP per
 # minute below max HP. The tests below account for it explicitly; test/services/regeneration_test.rb tests it.
 class ConditionEvaluatorTest < ActiveSupport::TestCase
+  include FixedConditionNumbers
+
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @player = generate_test_user

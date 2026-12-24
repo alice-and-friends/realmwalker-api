@@ -59,9 +59,9 @@ class User < ApplicationRecord
     raise 'Relation not implemented due to complexity - Prefer querying on Battle class instead.'
   end
 
-  # PLACEHOLDER rate: full HP in Regenerates::PLAYER_HOURS_TO_FULL_HP hours
+  # PLACEHOLDER rate: full HP in Regenerates::PLAYER_MINUTES_TO_FULL_HP minutes
   def regeneration_per_hour
-    max_hp.to_f / PLAYER_HOURS_TO_FULL_HP
+    max_hp.to_f * 60 / PLAYER_MINUTES_TO_FULL_HP
   end
 
   def name

@@ -71,8 +71,8 @@ module ConditionTypes
       harmful: true,
       stacking: 'stack', # Strength is modulated by stacks (Alice, 2026-12-13)
       max_stacks: 5,
-      tick_interval_seconds: 60,
-      duration_seconds: 10 * 60,
+      tick_interval_seconds: 4, # Tibia baseline (Alice, 2026-12-24)
+      duration_seconds: 40,
       effects: {
         on_tick: [{ type: 'damage', on: 'self', amount: 3, damage_type: 'poison' }],
       },

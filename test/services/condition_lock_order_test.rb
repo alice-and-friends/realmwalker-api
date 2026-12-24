@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_condition_numbers'
 require 'minitest/mock'
 
 # A temporary condition type with an on_tick heal on the source, because no real condition has one yet
@@ -28,6 +29,7 @@ end
 # Every row an evaluation or action can write must be locked up front, in one global order (class, then id),
 # or two evaluations that drain each other can deadlock: A locks A then writes B, while B locks B then writes A.
 class ConditionLockOrderTest < ActiveSupport::TestCase
+  include FixedConditionNumbers
   include DrainCondition
 
   setup do
@@ -105,6 +107,7 @@ end
 # The same on two real database connections, so Postgres would detect a deadlock. Transactional tests share one
 # connection between threads, so they are off here and the test removes its own rows.
 class ConditionDeadlockTest < ActiveSupport::TestCase
+  include FixedConditionNumbers
   include DrainCondition
   self.use_transactional_tests = false
 

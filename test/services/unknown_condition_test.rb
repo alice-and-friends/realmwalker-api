@@ -1,11 +1,14 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_condition_numbers'
 require 'minitest/mock'
 
 # A condition type can be renamed or removed in code while a player still has it. Its rows must not break
 # settling (which runs on every API request): they do nothing, stay in the table, and are reported once.
 class UnknownConditionTest < ActiveSupport::TestCase
+  include FixedConditionNumbers
+
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @player = User.first # The API user in tests
@@ -69,6 +72,8 @@ class UnknownConditionTest < ActiveSupport::TestCase
 end
 
 class UnknownConditionRequestTest < ActionDispatch::IntegrationTest
+  include FixedConditionNumbers
+
   test 'a player with an unknown condition can still use the API' do
     condition = User.first.apply_condition!('sundered')
     condition.update_columns(key: 'retired_type') # rubocop:disable Rails/SkipsModelValidations

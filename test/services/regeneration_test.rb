@@ -1,11 +1,14 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_condition_numbers'
 
 # Basic HP regeneration (Regenerates), accrued lazily by ConditionEvaluator.
-# Placeholder numbers: players regenerate max_hp / 8 per hour, so 12.5 HP/h at 100 max HP.
+# Pinned numbers (FixedConditionNumbers): players regenerate max_hp / 8 per hour, so 12.5 HP/h at 100 max HP.
 # Bleeding: 2 damage per stack every 60 s for 5 min, and no basic regeneration while it's active.
 class RegenerationTest < ActiveSupport::TestCase
+  include FixedConditionNumbers
+
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @player = generate_test_user
