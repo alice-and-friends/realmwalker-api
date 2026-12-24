@@ -61,12 +61,22 @@ class HpReportTest < ActiveSupport::TestCase
     assert_equal 0.0, report[:regen_per_hour]
   end
 
-  test 'no progress is reported at 0 or max hp, also when that was only just reached' do
+  test 'no progress is reported at 0 or max hp, whatever is stored' do
     @player.update_columns(hp_regen_progress: 0.5) # rubocop:disable Rails/SkipsModelValidations
     [0, 100].each do |hp|
       @player.update_columns(hp: hp) # rubocop:disable Rails/SkipsModelValidations
       assert_equal 0.0, @player.hp_report[:progress]
     end
+  end
+
+  test 'no progress is reported when a tick has just brought hp to 0' do
+    @player.update_columns(hp: 1, hp_regen_progress: 0.1) # rubocop:disable Rails/SkipsModelValidations
+    @player.apply_condition!('poison')
+    report = report_at(@t0 + interval('poison'))
+
+    assert_equal 0, report[:current]
+    assert_operator @player.hp_regen_progress, :>, 0, 'the fraction is still stored until the next settling'
+    assert_equal 0.0, report[:progress]
   end
 
   test 'in battle nothing regenerates, and paused conditions are not a coming change' do
