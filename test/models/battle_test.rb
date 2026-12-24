@@ -25,7 +25,7 @@ class BattleTest < ActiveSupport::TestCase
 
   # --- start!
 
-  test "starting pauses the player's conditions but not the monster's" do
+  test "starting pauses the player's conditions but not the dungeon's" do
     @player.apply_condition!('poison', source: @dragon)
     @dragon.apply_condition!('poison', source: @other_player)
 
@@ -159,7 +159,7 @@ class BattleTest < ActiveSupport::TestCase
     assert_equal 94, @player.reload.hp
   end
 
-  test "poison the monster got during battle is removed at the end, but not poison from before or from others' battles" do
+  test "poison the dungeon got during battle is removed at the end, but not poison from before or from others' battles" do
     before = @dragon.apply_condition!('poison', source: @player)
     battle = Battle.start!(@player, @dragon)
     other_battle = Battle.start!(@other_player, @dragon)
@@ -191,7 +191,7 @@ class BattleTest < ActiveSupport::TestCase
     assert_not @player.affected_by?('stunned')
   end
 
-  test "a condition on a monster from a battle doesn't tick by real time while the battle runs" do
+  test "a condition on a dungeon from a battle doesn't tick by real time while the battle runs" do
     battle = Battle.start!(@player, @dragon)
     poison = @dragon.apply_condition!('poison', source: @player, battle: battle)
     at(1.hour)
@@ -200,7 +200,7 @@ class BattleTest < ActiveSupport::TestCase
     assert Condition.exists?(poison.id), "it doesn't expire by real time either"
   end
 
-  test 'reapplying during battle: separate from the old one on a monster, same one on the player' do
+  test 'reapplying during battle: separate from the old one on a dungeon, same one on the player' do
     2.times { @dragon.apply_condition!('poison', source: @player) }
     @player.apply_condition!('poison', source: @dragon)
     battle = Battle.start!(@player, @dragon)
@@ -214,8 +214,8 @@ class BattleTest < ActiveSupport::TestCase
     assert_equal [[nil, 3], [battle.id, 2]], @dragon.conditions.order(:id).pluck(:battle_id, :stacks)
   end
 
-  test 'a type that monsters keep runs on real time afterwards, joined with the one from before' do
-    with_poison_rule(player: 'keep', monster: 'keep') do
+  test 'a type that dungeons keep runs on real time afterwards, joined with the one from before' do
+    with_poison_rule(player: 'keep', dungeon: 'keep') do
       battle = Battle.start!(@player, @dragon)
       @dragon.apply_condition!('poison', source: @player, battle: battle)
       at(5.minutes)
@@ -287,7 +287,8 @@ class BattleTest < ActiveSupport::TestCase
   end
 
   test 'validate_all! rejects a bad battle_end' do
-    [{ player: 'keep', monster: 'maybe' }, { player: 'keep' }, { player: 'keep', monster: 'remove', npc: 'keep' }, nil].each do |bad|
+    [{ player: 'keep', dungeon: 'maybe' }, { player: 'keep' }, { player: 'keep', monster: 'remove' },
+     { player: 'keep', dungeon: 'remove', npc: 'keep' }, nil].each do |bad|
       with_poison_rule(bad) do
         assert_raises(Effects::DefinitionError, bad.inspect) { ConditionTypes.validate_all! }
       end

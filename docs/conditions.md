@@ -51,27 +51,27 @@ This replaces the earlier leaning that conditions tick by real time during battl
 - Built (migration `703_add_condition_pausing`): `pause_conditions!`, `resume_conditions!`, `tick_conditions_for_turn!`, `conditions_paused?`, a `conditions_paused_at` column on `users` and `realm_locations`, `paused_at` on `conditions`, and `trigger` on `condition_ticks`. Tests are in `test/services/condition_pausing_test.rb`.
 - **For the battle work:**
   - Every way a battle ends must go through `Battle#end!` (or `abandon!`), which resumes the player's conditions: won, died, fled, abandoned, or dropped by the turn timer. The existing abandon code on `main` and `turnbased` (`User#abandon_ongoing_battles!` and `#abandon_stale_battles!`, using `Battle.stale` = ongoing and not updated for 1 hour) uses `update_all`, which skips this. When it's ported it has to call `abandon!` on each battle. It also only runs when the player starts a new battle, so a cron job may be needed.
-  - **Decided (Alice, 2026-12-24, "approach C"): a dungeon's clock does not pause.** What a player puts on a monster during a battle ticks on the turns of **that player's battle** only, so it doesn't tick faster when more players fight the same monster. Conditions the monster has from outside battles keep running on real time. The next section describes how conditions go in and out of battle.
+  - **Decided (Alice, 2026-12-24, "approach C"): a dungeon's clock does not pause.** What a player puts on a dungeon during a battle ticks on the turns of **that player's battle** only, so it doesn't tick faster when more players fight the same dungeon. Conditions the dungeon has from outside battles keep running on real time. The next section describes how conditions go in and out of battle.
   - **Open:** turn timer length and the number of skipped turns before a player is dropped (tuning parameters).
 
 ## Carrying conditions in and out of battle (Alice, 2026-12-24, built on `wip/battle-start`, migration 708)
 
 - **In:** a player poisoned before the battle is still poisoned in it. `Battle.start!(player, opponent)` settles both sides and pauses the player's clock (and a player opponent's, in PvP).
-- **Out:** decided per condition type, and by who has it. Each type in `ConditionTypes` can set `battle_end: { player:, monster: }`, each `'keep'` or `'remove'`:
+- **Out:** decided per condition type, and by who has it. Each type in `ConditionTypes` can set `battle_end: { player:, dungeon: }`, each `'keep'` or `'remove'`:
 
-  | | Player | Monster |
+  | | Player | Dungeon |
   |---|---|---|
   | Default (types that omit it) | keep | remove |
   | `stunned` (Alice's example) | remove | remove |
 
-  So a player poisoned by a monster keeps the poison, also after fleeing or winning. A monster loses the poison a player gave it, which prevents wearing it down over several short battles.
+  So a player poisoned by a dungeon keeps the poison, also after fleeing or winning. A dungeon loses the poison a player gave it, which prevents wearing it down over several short battles.
 - **Only conditions applied in that battle are affected.** `apply_condition!(..., battle:)` stores `conditions.battle_id` while the battle is ongoing, and actions taken in a battle pass it on. Conditions from before the battle stay; the player's resume.
-- **On a monster**, a condition applied in a battle starts paused, so real time doesn't tick it. It is a separate instance from the same player's condition from before the battle, because the two run on different clocks (the unique index allows one of each). The turn ticks for it are step 2: until then it does nothing.
+- **On a dungeon**, a condition applied in a battle starts paused, so real time doesn't tick it. It is a separate instance from the same player's condition from before the battle, because the two run on different clocks (the unique index allows one of each). The turn ticks for it are step 2: until then it does nothing.
 - **On a player**, reapplying a condition from before the battle strengthens or refreshes that same instance, which still counts as from before. Exception: if the type is removed from players at the end (`stunned`), renewing it in battle makes it part of that battle, so it goes when the battle ends.
 - **`Battle#end!(reason:, winner: nil)`** applies the rules, resumes the players' clocks and stores `end_reason` (`won`, `died`, `fled`, `timed_out`, `abandoned`) and `ended_at`. `abandon!` is `end!(reason: 'abandoned')`, the only reason used so far. Removed conditions are deleted without running `on_expire`; their ticks stay in the log. Kept ones run on real time from that moment.
 - **`Battle.start!` refuses** a side at 0 HP, a defeated dungeon, and a player (on either side) who is already in an ongoing battle.
 - Destroying a battle, or a dungeon with ongoing battles, abandons those battles first, so no player stays paused. A dungeon's battle records are kept.
-- **Working assumption, not Alice's decision:** modifiers and blockers a player puts on a monster (e.g. `sundered`, `stunned`) only count in that player's battle. To be built in step 2 and easy to change. Today `condition_modifier` and `can_act?` count every instance.
+- **Working assumption, not Alice's decision:** modifiers and blockers a player puts on a dungeon (e.g. `sundered`, `stunned`) only count in that player's battle. To be built in step 2 and easy to change. Today `condition_modifier` and `can_act?` count every instance.
 - Tests: `test/models/battle_test.rb`.
 
 ## What's already decided

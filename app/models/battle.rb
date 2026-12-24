@@ -51,7 +51,7 @@ class Battle < ApplicationRecord
     type.in? %w[User Dungeon]
   end
 
-  # Starts a battle: settles both sides and pauses the players' condition clocks (a monster's keeps running).
+  # Starts a battle: settles both sides and pauses the players' condition clocks (a dungeon's keeps running).
   # Raises ActiveRecord::RecordInvalid if either side is at 0 HP, the opponent is a defeated dungeon, or a player in it
   # is already in an ongoing battle.
   def self.start!(player, opponent)
@@ -125,7 +125,7 @@ class Battle < ApplicationRecord
     participant.conditions.where(battle_id: id).order(:id).each do |condition|
       next condition.destroy! if condition.battle_end_rule == 'remove'
 
-      condition.resume!(now) unless participant.conditions_paused? # A monster: real time from now on
+      condition.resume!(now) unless participant.conditions_paused? # A dungeon: real time from now on
       existing = same_condition_outside_battle(participant, condition)
       existing ? existing.absorb!(condition, now) : condition.update!(battle: nil)
     end

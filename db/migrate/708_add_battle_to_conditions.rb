@@ -2,7 +2,7 @@
 
 # conditions.battle_id: the battle a condition was applied in, while that battle is ongoing. When it ends, the
 # condition type's battle_end rule decides whether the condition stays (battle_id is cleared) or goes. See docs/conditions.md.
-# The unique index is split in two, so a monster can have a player's poison from before the battle (real time) next to
+# The unique index is split in two, so a dungeon can have a player's poison from before the battle (real time) next to
 # the same player's poison from the battle (that battle's turns).
 class AddBattleToConditions < ActiveRecord::Migration[7.0]
   SAME_CONDITION = %i[subject_type subject_id key source_type source_id].freeze

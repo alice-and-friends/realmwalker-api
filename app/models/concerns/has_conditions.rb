@@ -21,7 +21,7 @@ module HasConditions
   # reapplying quickly can't postpone ticks. Different sources get separate instances (except 'unique').
   # Runs the type's on_apply effects with the stacks just added. Returns the condition.
   # battle: the ongoing battle it is applied in. It decides what happens when that battle ends (ConditionTypes battle_end).
-  # A monster's clock keeps running in battle, so there a battle's conditions are separate instances that start paused.
+  # A dungeon's clock keeps running in battle, so there a battle's conditions are separate instances that start paused.
   # overrides: tick_interval_seconds, duration_seconds (for tests and special cases; new instances only use the interval).
   # It uses the current time, like the other public methods that settle or change conditions (Alice, 2026-12-20).
   def apply_condition!(key, source: nil, source_action: nil, stacks: 1, battle: nil, **overrides)
@@ -46,7 +46,7 @@ module HasConditions
 
       scope = locked.conditions.where(key: definition.key)
       # A player in battle has one paused clock, so reapplying finds conditions from before the battle too (they stay
-      # "from before", unless the type is removed at the end, see below). A monster's real-time conditions and those
+      # "from before", unless the type is removed at the end, see below). A dungeon's real-time conditions and those
       # of each battle run on different clocks: keep them apart.
       scope = scope.where(battle_id: battle&.id) unless locked.conditions_paused?
       condition =
@@ -194,7 +194,7 @@ module HasConditions
   end
 
   # --- Battle: the condition clock pauses while the subject is in battle, and each turn counts as one tick.
-  # Battle.start! and Battle#end! pause and resume (only players: a monster's clock keeps running).
+  # Battle.start! and Battle#end! pause and resume (only players: a dungeon's clock keeps running).
   # A skipped turn (turn timer) should still call tick_conditions_for_turn!.
 
   def conditions_paused?
