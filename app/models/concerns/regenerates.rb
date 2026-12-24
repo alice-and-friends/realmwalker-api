@@ -18,4 +18,37 @@ module Regenerates
   def regeneration_per_hour
     0.0
   end
+
+  # HP for a client that shows it between requests (GET /users/me). Settle first: it reads the guarded `hp`, and
+  # describes the moment it was last settled. It writes nothing. Seconds are relative, so client clocks don't matter.
+  # - regen_per_hour: the rate in effect right now, 0 when a rule above stops it (not the subject's normal rate)
+  # - progress: the fraction (0 to 1) towards the next point
+  # - next_change_in_seconds: when a condition next ticks or expires, so the client knows when to ask again.
+  #   nil if none will. Basic regeneration isn't counted: the client can predict that itself.
+  def hp_report
+    running = conditions_active_at(hp_regen_settled_at || Time.current).reject(&:paused?)
+    {
+      current: hp,
+      max: max_hp,
+      regen_per_hour: effective_regeneration_per_hour(running),
+      progress: hp_regen_progress.to_f,
+      next_change_in_seconds: seconds_until_next_change(running),
+    }
+  end
+
+  private
+
+  # The same rules as ConditionEvaluator#accrue_regeneration_to and #accrue_regeneration
+  def effective_regeneration_per_hour(running_conditions)
+    return 0.0 if conditions_paused? || hp <= 0 || hp >= max_hp
+    return 0.0 if running_conditions.any? { |c| c.effects_for('while_active').any? { |e| e['type'] == 'prevent_regeneration' } }
+
+    regeneration_per_hour.to_f
+  end
+
+  # Rounded up, so the change is due once this many seconds have passed. 0 if it became due after settling.
+  def seconds_until_next_change(running_conditions)
+    next_change_at = running_conditions.filter_map(&:next_change_at).min
+    next_change_at && [(next_change_at - Time.current).ceil, 0].max
+  end
 end

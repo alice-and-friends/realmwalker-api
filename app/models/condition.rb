@@ -86,6 +86,15 @@ class Condition < ApplicationRecord
     !paused? && expires_at.present? && expires_at <= now
   end
 
+  # When settling next does something with this condition by time: its next tick that has effects, or its expiry.
+  # nil if never: paused, permanent without tick effects, or a type that no longer exists (settling skips those).
+  def next_change_at
+    return if paused? || !known_type?
+
+    ticks = timing == 'time' && ticks_remaining? && effects_for('on_tick').any?
+    [(next_tick_at if ticks), expires_at].compact.min
+  end
+
   # Marks the next tick as done and schedules the one after it
   def advance_tick!
     self.last_ticked_at = next_tick_at
