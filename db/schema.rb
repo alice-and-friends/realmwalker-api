@@ -351,7 +351,7 @@ ActiveRecord::Schema[7.0].define(version: 708) do
   end
 
   add_foreign_key "battles", "users", column: "player_id"
-  add_foreign_key "conditions", "battles", on_delete: :nullify
+  add_foreign_key "conditions", "battles"
   add_foreign_key "dungeon_searches", "realm_locations"
   add_foreign_key "dungeon_searches", "users"
   add_foreign_key "inventory_items", "inventories"

@@ -8,7 +8,7 @@ class AddBattleToConditions < ActiveRecord::Migration[7.0]
   SAME_CONDITION = %i[subject_type subject_id key source_type source_id].freeze
 
   def change
-    add_reference :conditions, :battle, null: true, index: true, foreign_key: { on_delete: :nullify }
+    add_reference :conditions, :battle, null: true, index: true, foreign_key: true
     remove_index :conditions, SAME_CONDITION, unique: true, name: 'index_conditions_on_subject_key_and_source'
     add_index :conditions, SAME_CONDITION, unique: true, where: 'battle_id IS NULL', name: 'index_conditions_on_subject_key_and_source'
     add_index :conditions, SAME_CONDITION + [:battle_id], unique: true, where: 'battle_id IS NOT NULL',

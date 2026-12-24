@@ -13,7 +13,7 @@ class Battle < ApplicationRecord
   belongs_to :opponent, polymorphic: true # User or Dungeon
   belongs_to :winner, polymorphic: true, optional: true
   has_many :actions, dependent: :delete_all
-  has_many :conditions, dependent: nil # Applied in this battle, while it's ongoing. The foreign key clears battle_id
+  has_many :conditions, dependent: nil # Applied in this battle, while it's ongoing. Battle#end! releases them
   alias_attribute :turns, :actions
 
   enum status: {
@@ -30,6 +30,7 @@ class Battle < ApplicationRecord
   validates :end_reason, inclusion: { in: END_REASONS }, allow_nil: true
 
   before_validation :set_defaults, on: :create
+  before_destroy(prepend: true) { abandon! if Battle.ongoing.exists?(id: id) } # Or its players would stay paused
 
   scope :ongoing, -> { where(status: Battle.statuses[:ongoing]) }
   scope :stale, -> { ongoing.where('updated_at < ?', 1.hour.ago) }

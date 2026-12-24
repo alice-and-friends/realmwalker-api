@@ -70,7 +70,7 @@ This replaces the earlier leaning that conditions tick by real time during battl
 - **On a player**, reapplying a condition from before the battle strengthens or refreshes that same instance, which still counts as from before. So a player who was already stunned and is stunned again in battle keeps that one stun afterwards.
 - **`Battle#end!(reason:, winner: nil)`** applies the rules, resumes the players' clocks and stores `end_reason` (`won`, `died`, `fled`, `timed_out`, `abandoned`) and `ended_at`. `abandon!` is `end!(reason: 'abandoned')`, the only reason used so far. Removed conditions are deleted without running `on_expire`; their ticks stay in the log. Kept ones run on real time from that moment.
 - **`Battle.start!` refuses** a side at 0 HP, a defeated dungeon, and a player (on either side) who is already in an ongoing battle.
-- Deleting a dungeon abandons its ongoing battles first, so no player stays paused. The battle records are kept.
+- Destroying a battle, or a dungeon with ongoing battles, abandons those battles first, so no player stays paused. A dungeon's battle records are kept.
 - **Working assumption, not Alice's decision:** modifiers and blockers a player puts on a monster (e.g. `sundered`, `stunned`) only count in that player's battle. To be built in step 2 and easy to change. Today `condition_modifier` and `can_act?` count every instance.
 - Tests: `test/models/battle_test.rb`.
 

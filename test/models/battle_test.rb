@@ -253,6 +253,19 @@ class BattleTest < ActiveSupport::TestCase
     assert_not @player.reload.conditions_paused?
   end
 
+  test 'destroying an ongoing battle ends it first; a bare delete is refused while it has conditions' do
+    battle = Battle.start!(@player, @dragon)
+    poison = @player.apply_condition!('poison', source: @dragon, battle: battle)
+    @dragon.apply_condition!('poison', source: @player, battle: battle)
+    assert_raises(ActiveRecord::InvalidForeignKey) { Battle.transaction(requires_new: true) { battle.delete } }
+
+    Battle.find(battle.id).destroy!
+    assert_not Battle.exists?(battle.id)
+    assert_not @player.reload.conditions_paused?
+    assert_equal [poison], Condition.all.to_a
+    assert_not poison.reload.paused?
+  end
+
   # --- battle_end definitions
 
   test 'battle_end defaults and exceptions' do
