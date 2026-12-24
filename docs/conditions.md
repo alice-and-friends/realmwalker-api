@@ -15,6 +15,8 @@ Alice proposed this as the first piece of work: build a really good condition sy
 - **Basic regeneration is part of HP, not a condition** (see below). The `regeneration` condition is only bonus regeneration, and nothing applies it yet.
 - The association is called `conditions`. It had another name until migration 707 dropped the old, unused `conditions` `text[]` columns, which hid it (Alice, 2026-12-22).
 
+**Reference frame for placeholder numbers (Alice, 2026-12-24): think of the MMO Tibia.** Tick rates, durations and amounts should feel like Tibia's. The current 60 s ticks are much slower than Alice expected and will be revisited.
+
 ## Basic HP regeneration (Alice, 2026-12-13, built on `wip/hp-regen`)
 
 Alice decided that basic regeneration is **part of HP, not a condition**. This replaces the earlier plan of a permanent `regeneration` condition on every user, granted on creation and back-filled by a migration. The `regeneration` condition stays, as **bonus** regeneration (e.g. a potion), on top of basic regeneration.
