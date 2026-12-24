@@ -1,11 +1,14 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_condition_numbers'
 require 'minitest/mock'
 
 # Stored HP plus a guard (HpSettlement): inside a tracked request or job, HP must be settled before it is read.
 # Outside a tracked scope (console, scripts, these tests' setup) there is no guard.
 class HpSettlementTest < ActiveSupport::TestCase
+  include FixedConditionNumbers
+
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @player = generate_test_user

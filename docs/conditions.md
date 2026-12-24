@@ -5,7 +5,7 @@ Status (2026-12-13): **steps 1, 2, the effects part of step 5 and basic HP regen
 Alice proposed this as the first piece of work: build a really good condition system and HP, and postpone battles. Design background is in [combat.md](combat.md), under "Design input from Alice" and "Conditions".
 
 **What was built, and the defaults chosen for open decisions** (simple and reversible, flagged for Alice):
-- `Condition`, `ConditionTick`, `ConditionTypes` (in code, with effects by trigger: `poison` 3 damage per stack every 60 s for 10 min, stacks to 5; `regeneration` +1 HP every 60 s, permanent, now only *bonus* regeneration; `bleeding` 2 damage per stack every 60 s for 5 min, stacks to 3, blocks basic regeneration; `sundered` −2 defence per stack; `stunned` can't act; **placeholder numbers**), the `HasConditions` concern on `User` and `Dungeon`, and `ConditionEvaluator`. Migrations 702, 703, 705.
+- `Condition`, `ConditionTick`, `ConditionTypes` (in code, with effects by trigger: `poison` 3 damage per stack every 4 s for 40 s, stacks to 5; `regeneration` +1 HP every 60 s, permanent, now only *bonus* regeneration; `bleeding` 2 damage per stack every 60 s for 5 min, stacks to 3, blocks basic regeneration; `sundered` −2 defence per stack; `stunned` can't act; **placeholder numbers**), the `HasConditions` concern on `User` and `Dungeon`, and `ConditionEvaluator`. Migrations 702, 703, 705.
 - API: `apply_condition!(key, source:, source_action:, stacks:, **overrides)`, `remove_condition!(key, source: :any)`, `evaluate_conditions!`, `condition_modifier(stat)`, `can_act?`, `pause_conditions!`, `resume_conditions!`, `tick_conditions_for_turn!`, `regeneration_blocked?`, `affected_by?(key)`, `conditions`, `condition_ticks`.
 - **No time parameter** (Alice, 2026-12-20: there is no need to change time outside testing). Every public method uses the current time, and `ActionResolver` takes one timestamp per action. Tests move the clock with Timecop. Only the internals take a time: `ConditionEvaluator`, `EffectContext`, `apply_condition_at!` / `remove_condition_at!` (so an action applies its conditions at the action's timestamp), and the read-only queries `conditions_active_at(time)` / `conditions_prevent_action?(time)`.
 - **Locking** (2026-12-20): an evaluation or action locks every row it may write up front, in one global order (class, then id): the subjects plus the sources of their conditions whose type has effects on 'source' (`ConditionLocks`). Without this, two players draining each other could deadlock. Known limit: the set is read before locking. At the top level a change in between rolls back and retries; inside another transaction (e.g. an action, which pre-locks its participants' sources) a source added in that window is locked last, out of order. Postgres then detects any resulting deadlock and aborts one side with `ActiveRecord::Deadlocked` rather than hanging. Reaching it needs a condition type with 'source' effects (none exist yet) applied with a new source at the same moment.
@@ -15,11 +15,15 @@ Alice proposed this as the first piece of work: build a really good condition sy
 - **Basic regeneration is part of HP, not a condition** (see below). The `regeneration` condition is only bonus regeneration, and nothing applies it yet.
 - The association is called `conditions`. It had another name until migration 707 dropped the old, unused `conditions` `text[]` columns, which hid it (Alice, 2026-12-22).
 
+**Reference frame for placeholder numbers (Alice, 2026-12-24): think of the MMO Tibia.** Tick rates, durations and amounts should feel like Tibia's. Poison (every 4 s for 40 s) and basic regeneration (1 HP per 6 s at 100 max HP) follow this since 2026-12-24. The other condition types still tick every 60 s, much slower than Alice expected. Balancing comes later.
+
+Tests of the mechanics pin their own numbers (`test/support/fixed_condition_numbers.rb`), so balancing doesn't break them. The real poison and regeneration numbers are tested in `test/services/condition_baseline_test.rb`.
+
 ## Basic HP regeneration (Alice, 2026-12-13, built on `wip/hp-regen`)
 
 Alice decided that basic regeneration is **part of HP, not a condition**. This replaces the earlier plan of a permanent `regeneration` condition on every user, granted on creation and back-filled by a migration. The `regeneration` condition stays, as **bonus** regeneration (e.g. a potion), on top of basic regeneration.
 
-- **Rate (placeholder):** players regenerate `max_hp / 8` per hour (full HP in 8 hours, `Regenerates::PLAYER_HOURS_TO_FULL_HP`). Dungeons don't regenerate (`regeneration_per_hour` 0; open decision).
+- **Rate (placeholder):** players regenerate `6 × max_hp` per hour (full HP in 10 minutes, `Regenerates::PLAYER_MINUTES_TO_FULL_HP`). Dungeons don't regenerate (`regeneration_per_hour` 0; open decision).
 - **Lazy, like conditions:** `ConditionEvaluator#evaluate_without_lock!` accrues it whenever conditions are evaluated (also when no condition is due), **interleaved in time order** with condition ticks: up to each tick's time before the tick, then up to `now`. Whole points go through the `HpLedger`, so they combine with poison ticks; the fraction carries over.
 - **Columns (migration 706):** `hp_regen_settled_at` (when it was last settled) and `hp_regen_progress` (fraction of a point) on `users` and `realm_locations`. With no `hp_regen_settled_at` yet, the first evaluation starts the clock and back-fills nothing. So 706 doesn't back-fill: existing players' regeneration starts at their first evaluation after it runs.
 - **Rules:** none while the clock is paused (in battle; `resume_conditions!` restarts it from the resume time, so there's no catch-up); none at 0 HP (it never revives), and a partial point is reset at 0 HP so it can't pay out early after a heal (decided by Alice, 2026-12-18); none while a condition with a `while_active` `prevent_regeneration` effect is active (e.g. `bleeding`, time-accurate to its `applied_at`/`expires_at`); capped at `max_hp`, and nothing is banked at full HP (progress resets).
@@ -28,14 +32,14 @@ Alice decided that basic regeneration is **part of HP, not a condition**. This r
 - Battle turns (`tick_conditions_for_turn!`) give no basic regeneration.
 - `regeneration_blocked?` answers whether something blocks it. Tests: `test/services/regeneration_test.rb`.
 
-**Trying it in the console** (real time, no time travel). At 100 max HP a player regenerates 12.5 HP/h, about 0.0035 of a point per second:
+**Trying it in the console** (real time, no time travel). At 100 max HP a player regenerates 600 HP/h, one point every 6 seconds:
 
 ```ruby
 u = User.first
 u.evaluate_conditions!   # the first call starts the regeneration clock (and settles any due condition ticks)
-# wait a few minutes
+# wait 10 seconds or so
 u.evaluate_conditions!
-u.attributes.slice("hp", "hp_regen_progress", "hp_regen_settled_at")   # one more HP every ~4.8 minutes
+u.attributes.slice("hp", "hp_regen_progress", "hp_regen_settled_at")   # one more HP every 6 seconds
 ```
 
 Regeneration only shows up when something settles: a plain `u.hp` is the stored value. In the console `u.hp` returns what was stored and prints a warning if a settle would change it (see "In the Rails console" below); `u.settle!` returns a fresh `HpReading`. Nothing happens at max HP (progress stays 0.0) or at 0 HP.
@@ -158,9 +162,9 @@ Reading `hp` on a User or Dungeon still returns the stored number, and prints on
 - **Not repeated** for the same row and stored value within 5 seconds, so loops stay readable. A change that becomes due in those seconds is reported on the first read after them. An `hp` you assigned but haven't saved doesn't warn.
 - **Console only:** `config/application.rb` sets `config.x.warn_about_stale_hp` in a `console` block. Requests and tracked jobs raise as before, also from the console (`app.get`). Scripts, `rails runner` and migrations print nothing.
 
-**Setting HP by hand.** After `u.settle!; u.hp = 90; u.save`, the stored 90 is accurate until regeneration has added a whole point. At 100 max HP that takes at most 4.8 minutes (less if a fraction was already carried over), and from then on `u.reload.hp` returns 90 with a warning that it would be 91.
+**Setting HP by hand.** After `u.settle!; u.hp = 90; u.save`, the stored 90 is accurate until regeneration has added a whole point. At 100 max HP that takes at most 6 seconds (less if a fraction was already carried over), and from then on `u.reload.hp` returns 90 with a warning that it would be 91.
 
-Saving `hp` does **not** move the regeneration clock (`hp_regen_settled_at`): only settling does. So without a settle first, the next settle also adds the regeneration from before the save: 60 saved after 2 unsettled hours becomes 85. The warning shows this right away, because it reports what `settle!` will really do. Call `u.settle!` before setting HP by hand. Changing the save path to move the clock was left alone, because it would change more than the console.
+Saving `hp` does **not** move the regeneration clock (`hp_regen_settled_at`): only settling does. So without a settle first, the next settle also adds the regeneration from before the save: 60 saved after 2 unsettled minutes becomes 80. The warning shows this right away, because it reports what `settle!` will really do. Call `u.settle!` before setting HP by hand. Changing the save path to move the clock was left alone, because it would change more than the console.
 
 ## Applying and removing conditions
 
@@ -216,6 +220,6 @@ Battles then build on this: a move evaluates both participants first, and the ba
 1. ~~Reapplying your own condition~~ Decided: per condition type (stack, refresh or unique).
 2. **Can conditions kill outside battle?** If poison takes a player to 0 HP on the map, do they die? `handle_death` without a dungeon destroys unequipped items. Alternatively, HP could stop at 1 outside battle. *Built default: HP stops at 0 and it's reported. Nothing dies.*
 3. **Max HP:** keep a flat 100 for now, or derive it from Vitality and level?
-4. **Regeneration:** ~~condition or part of HP~~ part of HP (decided). Still open: the rate (placeholder: full HP in 8 hours) and whether dungeons regenerate. Built default: no basic regeneration in battle.
+4. **Regeneration:** ~~condition or part of HP~~ part of HP (decided). Still open: the rate (placeholder: full HP in 10 minutes) and whether dungeons regenerate. Built default: no basic regeneration in battle.
 5. ~~Condition definitions~~ Decided: in code, like action types.
 6. **Test numbers:** placeholder poison and antidote values for development.

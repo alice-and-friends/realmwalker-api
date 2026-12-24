@@ -1,10 +1,13 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_condition_numbers'
 require 'minitest/mock'
 
 # Uses the placeholder moves in ActionTypes. Rolls are forced so the tests don't depend on the RNG.
 class ActionResolverTest < ActiveSupport::TestCase
+  include FixedConditionNumbers
+
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @actor = generate_test_user

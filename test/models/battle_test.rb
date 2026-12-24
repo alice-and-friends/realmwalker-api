@@ -1,11 +1,14 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_condition_numbers'
 require 'minitest/mock'
 
 # Starting and ending battles, and which conditions are carried out of them (docs/conditions.md).
-# Placeholder numbers from ConditionTypes: poison 3 damage per stack every 60 s for 10 min.
+# Pinned numbers (FixedConditionNumbers): poison 3 damage per stack every 60 s for 10 min.
 class BattleTest < ActiveSupport::TestCase
+  include FixedConditionNumbers
+
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     Timecop.freeze(@t0)

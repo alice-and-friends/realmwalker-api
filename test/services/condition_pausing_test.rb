@@ -1,11 +1,14 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_condition_numbers'
 
 # In battle the condition clock pauses and each battle turn counts as one tick.
-# Placeholder numbers from ConditionTypes: poison 3 damage every 60 s for 10 min (10 ticks), regeneration +1 HP every 60 s.
+# Pinned numbers (FixedConditionNumbers): poison 3 damage every 60 s for 10 min (10 ticks), regeneration +1 HP every 60 s.
 # Basic regeneration (Regenerates, 12.5 HP/h at 100 max HP) stops while paused; tests account for it explicitly.
 class ConditionPausingTest < ActiveSupport::TestCase
+  include FixedConditionNumbers
+
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @player = generate_test_user

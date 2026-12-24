@@ -1,12 +1,15 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_condition_numbers'
 require 'minitest/mock'
 
 # Ticks and expiries are handled in one time-ordered queue, with basic regeneration accrued up to each event.
 # Ties at the same time: ticks before expiries, then by condition id.
 # Uses a temporary condition type with an on_expire heal, because no real condition has on_expire effects yet.
 class ConditionEventOrderTest < ActiveSupport::TestCase
+  include FixedConditionNumbers
+
   FLARE = ConditionTypes::Definition.new(
     key: 'test_flare', name: 'Test Flare', harmful: false, stacking: 'unique', max_stacks: 1,
     tick_interval_seconds: 60, duration_seconds: 90,
