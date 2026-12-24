@@ -102,7 +102,7 @@ class ConditionEvaluator
   # and for on_expire when a condition is removed). Caller holds the lock. Returns the logged ConditionTicks.
   def run_event_without_lock!(condition, trigger, event:, stacks: condition.stacks)
     start!
-    clock = @subject.conditions_paused? ? 'turn' : 'time'
+    clock = condition.paused? ? 'turn' : 'time'
     run_trigger(condition, trigger, event: event, due_at: @now, clock: clock, stacks: stacks)
     @ledger.apply!
     @ticks.each(&:save!)

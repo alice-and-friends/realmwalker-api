@@ -20,15 +20,17 @@ module HasConditions
   # counted from now (or from when the clock paused, in battle) but keeps the next tick where it was, so
   # reapplying quickly can't postpone ticks. Different sources get separate instances (except 'unique').
   # Runs the type's on_apply effects with the stacks just added. Returns the condition.
+  # battle: the ongoing battle it is applied in. It decides what happens when that battle ends (ConditionTypes battle_end).
+  # A monster's clock keeps running in battle, so there a battle's conditions are separate instances that start paused.
   # overrides: tick_interval_seconds, duration_seconds (for tests and special cases; new instances only use the interval).
   # It uses the current time, like the other public methods that settle or change conditions (Alice, 2026-12-20).
-  def apply_condition!(key, source: nil, source_action: nil, stacks: 1, **overrides)
-    apply_condition_at!(Time.current, key, source: source, source_action: source_action, stacks: stacks, **overrides)
+  def apply_condition!(key, source: nil, source_action: nil, stacks: 1, battle: nil, **overrides)
+    apply_condition_at!(Time.current, key, source: source, source_action: source_action, stacks: stacks, battle: battle, **overrides)
   end
 
   # Internal: apply_condition! at a given time, for an operation that must use one timestamp throughout
   # (ActionResolver, through EffectContext). Everything else calls apply_condition!.
-  def apply_condition_at!(now, key, source: nil, source_action: nil, stacks: 1, **overrides)
+  def apply_condition_at!(now, key, source: nil, source_action: nil, stacks: 1, battle: nil, **overrides)
     raise ArgumentError, "stacks must be an Integer >= 1, got #{stacks.inspect}" unless stacks.is_a?(Integer) && stacks >= 1
 
     must_be_known_overrides(overrides)
@@ -38,10 +40,14 @@ module HasConditions
     duration = overrides.fetch(:duration_seconds, definition.duration_seconds)
 
     with_condition_lock do |locked|
+      must_be_fighting_in(battle) if battle
       evaluator = ConditionEvaluator.new(locked, now: now)
       evaluator.evaluate_without_lock!
 
       scope = locked.conditions.where(key: definition.key)
+      # A player in battle has one paused clock, so reapplying finds conditions from before the battle too (they stay
+      # "from before"). A monster's real-time conditions and those of each battle run on different clocks: keep them apart.
+      scope = scope.where(battle_id: battle&.id) unless locked.conditions_paused?
       condition =
         if definition.stacking == 'unique'
           scope.order(:id).first
@@ -54,12 +60,13 @@ module HasConditions
         condition = scope.new(
           source: source,
           source_action: source_action,
+          battle: battle,
           tick_interval_seconds: interval,
           stacks: added,
           applied_at: now,
           next_tick_at: now + interval.seconds,
           expires_at: duration && now + duration.seconds,
-          paused_at: locked.conditions_paused? ? now : nil, # Applied during battle: starts paused
+          paused_at: locked.conditions_paused? || battle ? now : nil, # Applied during battle: starts paused
         )
       else
         before = condition.stacks
@@ -170,16 +177,22 @@ module HasConditions
     ConditionLocks.lock!([self]) do |locked_rows|
       locked = locked_rows.fetch(ConditionLocks.sort_key(self))
       result = yield locked
-      SYNCED_AFTER_LOCK.each { |attribute| self[attribute] = locked[attribute] }
-      clear_attribute_changes(SYNCED_AFTER_LOCK)
-      conditions.reset
-      condition_ticks.reset
+      sync_from_locked!(locked)
       result
     end
   end
 
+  # Copies the state a locked copy ended up with (see with_condition_lock)
+  def sync_from_locked!(locked)
+    SYNCED_AFTER_LOCK.each { |attribute| self[attribute] = locked[attribute] }
+    clear_attribute_changes(SYNCED_AFTER_LOCK)
+    conditions.reset
+    condition_ticks.reset
+  end
+
   # --- Battle: the condition clock pauses while the subject is in battle, and each turn counts as one tick.
-  # The battle code calls these; a skipped turn (turn timer) should still call tick_conditions_for_turn!.
+  # Battle.start! and Battle#end! pause and resume (only players: a monster's clock keeps running).
+  # A skipped turn (turn timer) should still call tick_conditions_for_turn!.
 
   def conditions_paused?
     conditions_paused_at.present?
@@ -188,13 +201,16 @@ module HasConditions
   # Settles everything due up to now, then stops the clock. Conditions applied while paused start paused.
   def pause_conditions!
     now = Time.current
-    with_condition_lock do |locked|
-      next if locked.conditions_paused?
+    with_condition_lock { |locked| locked.pause_conditions_without_lock!(now) }
+  end
 
-      ConditionEvaluator.new(locked, now: now).evaluate_without_lock!
-      locked.conditions.running.update_all(paused_at: now) # rubocop:disable Rails/SkipsModelValidations
-      locked.update_columns(conditions_paused_at: now) # rubocop:disable Rails/SkipsModelValidations
-    end
+  # For callers that already hold this subject's lock (Battle.start!)
+  def pause_conditions_without_lock!(now)
+    return if conditions_paused?
+
+    ConditionEvaluator.new(self, now: now).evaluate_without_lock!
+    conditions.running.update_all(paused_at: now) # rubocop:disable Rails/SkipsModelValidations
+    update_columns(conditions_paused_at: now) # rubocop:disable Rails/SkipsModelValidations
   end
 
   # Restarts the clock: remaining time is pushed back by the time spent paused. Call this whenever a battle
@@ -202,18 +218,22 @@ module HasConditions
   # Basic regeneration restarts from now: the time in battle gives none.
   def resume_conditions!
     now = Time.current
-    with_condition_lock do |locked|
-      next unless locked.conditions_paused?
+    with_condition_lock { |locked| locked.resume_conditions_without_lock!(now) }
+  end
 
-      locked.update_columns(hp_regen_settled_at: now) # rubocop:disable Rails/SkipsModelValidations
+  # For callers that already hold this subject's lock (Battle#end!)
+  def resume_conditions_without_lock!(now)
+    return unless conditions_paused?
 
-      locked.conditions.paused.each do |condition|
-        condition.resume!(now)
-        condition.save!
-      end
-      locked.update_columns(conditions_paused_at: nil) # rubocop:disable Rails/SkipsModelValidations
-      ConditionEvaluator.new(locked, now: now).evaluate_without_lock!
+    update_columns(hp_regen_settled_at: now) # rubocop:disable Rails/SkipsModelValidations
+
+    # Conditions that still belong to a battle run on its turns until Battle#end! releases them
+    conditions.paused.where(battle_id: nil).each do |condition|
+      condition.resume!(now)
+      condition.save!
     end
+    update_columns(conditions_paused_at: nil) # rubocop:disable Rails/SkipsModelValidations
+    ConditionEvaluator.new(self, now: now).evaluate_without_lock!
   end
 
   # One battle turn: one tick of every paused condition. Returns a ConditionEvaluator::Result.
@@ -234,6 +254,12 @@ module HasConditions
     new_hp = self[:hp] if will_save_change_to_hp?
     settle!
     self.hp = new_hp unless new_hp.nil?
+  end
+
+  # Checked under this subject's lock, which Battle#end! also takes, so the battle can't end in between
+  def must_be_fighting_in(battle)
+    raise ArgumentError, "#{self.class.name} #{id} is not in battle ##{battle.id}" unless battle.participants.include?(self)
+    raise ArgumentError, "battle ##{battle.id} is not ongoing" unless Battle.ongoing.exists?(id: battle.id)
   end
 
   # Catches typos, and a time passed in out of habit: these methods always use the current time

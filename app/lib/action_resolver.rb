@@ -40,6 +40,7 @@ class ActionResolver
   def execute!
     ActiveRecord::Base.transaction do
       lock_participants!
+      @battle&.reload # It may have ended before we got the locks (Battle#end! takes them too)
       participants = [@actor, @target].compact.uniq
       participants.each do |entity|
         ConditionEvaluator.new(entity, now: @now).evaluate_without_lock! if entity.respond_to?(:conditions)
@@ -70,6 +71,7 @@ class ActionResolver
       inventory_item: @inventory_item,
       live: live,
       source_action: source_action,
+      battle: @battle,
     )
     Effects.run(@action_type.effects, @ctx)
     @ctx.ledger.apply! if live

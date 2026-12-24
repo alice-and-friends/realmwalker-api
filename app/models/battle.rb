@@ -1,10 +1,19 @@
 # frozen_string_literal: true
 
+# A fight between a player and an opponent (a dungeon, or another player). Start one with Battle.start! and end it with
+# end! or abandon!: they pause and resume the players' condition clocks and decide which conditions are carried out of
+# the battle. Setting the status directly skips that and leaves the player paused. See docs/conditions.md.
 class Battle < ApplicationRecord
+  END_REASONS = %w[won died fled timed_out abandoned].freeze
+
+  class NotOngoing < StandardError; end
+
   belongs_to :monster, optional: true # Useful for information retrieval after the Dungeon has been deleted
   belongs_to :player, class_name: 'User'
   belongs_to :opponent, polymorphic: true # User or Dungeon
+  belongs_to :winner, polymorphic: true, optional: true
   has_many :actions, dependent: :delete_all
+  has_many :conditions, dependent: nil # Applied in this battle, while it's ongoing. The foreign key clears battle_id
   alias_attribute :turns, :actions
 
   enum status: {
@@ -15,6 +24,10 @@ class Battle < ApplicationRecord
 
   validate :opponent_is_of_allowed_class, on: :create
   validate :must_fight_one_battle_at_a_time, on: :create
+  validate :must_fight_someone_else, on: :create
+  validate :must_have_living_participants, on: :create
+  validate :must_not_have_defeated_opponent, on: :create
+  validates :end_reason, inclusion: { in: END_REASONS }, allow_nil: true
 
   before_validation :set_defaults, on: :create
 
@@ -35,6 +48,91 @@ class Battle < ApplicationRecord
 
   def self.valid_opponent_type?(type)
     type.in? %w[User Dungeon]
+  end
+
+  # Starts a battle: settles both sides and pauses the players' condition clocks (a monster's keeps running).
+  # Raises ActiveRecord::RecordInvalid if either side is at 0 HP, the opponent is a defeated dungeon, or a player in it
+  # is already in an ongoing battle.
+  def self.start!(player, opponent)
+    raise ArgumentError, "can't battle a #{opponent.class.name}" unless valid_opponent_type?(opponent.class.name)
+
+    now = Time.current
+    battle = ConditionLocks.lock!([player, opponent]) do |locked|
+      locked_player, locked_opponent = [player, opponent].map { |participant| locked.fetch(ConditionLocks.sort_key(participant)) }
+      settle_locked!([locked_player, locked_opponent], now)
+      created = create!(player: locked_player, opponent: locked_opponent)
+      created.players.each { |user| user.pause_conditions_without_lock!(now) }
+      player.sync_from_locked!(locked_player)
+      opponent.sync_from_locked!(locked_opponent)
+      created
+    end
+    # Keep the caller's own objects, so end! brings those up to date too
+    battle.player = player
+    battle.opponent = opponent
+    battle
+  end
+
+  # Settles locked participants. One's conditions can change the other's HP (a 'source' effect), so HP is read again.
+  def self.settle_locked!(locked_participants, now)
+    locked_participants.each do |participant|
+      HpLedger.refresh_hp!(participant)
+      ConditionEvaluator.new(participant, now: now).evaluate_without_lock!
+    end
+    locked_participants.each { |participant| HpLedger.refresh_hp!(participant) }
+  end
+
+  # Ends the battle, whatever the reason: applies the battle_end rule of every condition applied in it, then
+  # resumes the players' condition clocks. Conditions from before the battle just resume.
+  def end!(reason:, winner: nil)
+    reason = reason.to_s
+    raise ArgumentError, "unknown end reason #{reason.inspect}, valid reasons are: #{END_REASONS.join(', ')}" unless reason.in?(END_REASONS)
+    raise ArgumentError, 'the winner must be a participant' unless winner.nil? || participants.include?(winner)
+
+    now = Time.current
+    callers_participants = participants.compact # The opponent can be gone (a deleted dungeon)
+    ConditionLocks.lock!(callers_participants) do |locked|
+      # Participants first, then the battle: the same order as an action, which locks them before it writes to the battle
+      battle = Battle.lock.find(id)
+      raise NotOngoing, "battle ##{id} has already ended" unless battle.battle_ongoing?
+
+      locked_participants = callers_participants.map { |participant| locked.fetch(ConditionLocks.sort_key(participant)) }
+      locked_participants.each { |participant| battle.release_conditions_of!(participant, now) }
+      locked_participants.grep(User).each { |user| user.resume_conditions_without_lock!(now) }
+
+      battle.assign_attributes(
+        status: reason == 'abandoned' ? 'abandoned' : 'completed',
+        end_reason: reason,
+        ended_at: now,
+        winner_type: winner&.class&.polymorphic_name,
+        winner_id: winner&.id,
+      )
+      battle.save!(validate: false) # The opponent may no longer exist; everything set here is checked above
+
+      locked_participants.each { |participant| HpLedger.refresh_hp!(participant) }
+      callers_participants.zip(locked_participants) { |participant, copy| participant.sync_from_locked!(copy) }
+    end
+    reload
+  end
+
+  def abandon!
+    end!(reason: 'abandoned')
+  end
+
+  # Applies the battle_end rule to the conditions this participant got in this battle. The caller holds its lock.
+  # Removed ones are just deleted (no on_expire); their ticks stay in the log.
+  def release_conditions_of!(participant, now)
+    participant.conditions.where(battle_id: id).order(:id).each do |condition|
+      next condition.destroy! if condition.battle_end_rule == 'remove'
+
+      condition.resume!(now) unless participant.conditions_paused? # A monster: real time from now on
+      existing = same_condition_outside_battle(participant, condition)
+      existing ? existing.absorb!(condition, now) : condition.update!(battle: nil)
+    end
+  end
+
+  # The participants with a condition clock that stands still during the battle
+  def players
+    participants.grep(User)
   end
 
   def participants
@@ -77,11 +175,42 @@ class Battle < ApplicationRecord
     self.status = self.class.statuses[:ongoing] if status.blank?
   end
 
+  # Holds for a player who is the opponent (PvP) too: a player has one condition clock, so one battle at a time
   def must_fight_one_battle_at_a_time
-    ongoing_battles = Battle.ongoing.where(player_id: player_id).or(Battle.ongoing.where(opponent: player_id)).pluck(:id)
-    return if ongoing_battles.empty?
+    { player: player, opponent: opponent }.each do |role, participant|
+      next unless participant.is_a?(User)
 
-    errors.add(:player, "Cannot start battle, player is already in ongoing battle(s): #{ongoing_battles}")
+      ongoing_battles = Battle.ongoing.where(player_id: participant.id)
+                              .or(Battle.ongoing.where(opponent_type: User.polymorphic_name, opponent_id: participant.id)).pluck(:id)
+      next if ongoing_battles.empty?
+
+      errors.add(role, "Cannot start battle, player is already in ongoing battle(s): #{ongoing_battles}")
+    end
+  end
+
+  def must_fight_someone_else
+    errors.add(:opponent, "can't be the player") if player.present? && player == opponent
+  end
+
+  # Raw column: Battle.start! has settled both sides
+  def must_have_living_participants
+    { player: player, opponent: opponent }.each do |role, participant|
+      next unless participant.respond_to?(:max_hp)
+
+      errors.add(role, 'has no HP left') if participant[:hp]&.zero?
+    end
+  end
+
+  def must_not_have_defeated_opponent
+    errors.add(:opponent, 'is already defeated') if opponent.is_a?(Dungeon) && opponent.defeated?
+  end
+
+  # A condition from before the battle that this one would duplicate once it leaves the battle
+  def same_condition_outside_battle(participant, condition)
+    scope = participant.conditions.where(battle_id: nil, key: condition.key)
+    return scope.order(:id).first if condition.known_type? && condition.definition.stacking == 'unique'
+
+    scope.find_by(source_type: condition.source_type, source_id: condition.source_id)
   end
 
   def opponent_is_of_allowed_class

@@ -15,8 +15,9 @@ class EffectContext
   attr_reader :trigger, :roll, :stacks, :inventory_item, :now, :results, :ledger
 
   # source_action: the saved Action (live mode), recorded on conditions it applies
+  # battle: the battle the action belongs to, if any; conditions it applies belong to that battle
   def initialize(roles:, trigger:, now: Time.current, roll: nil, hostile: false, stacks: 1, inventory_item: nil, ledger: HpLedger.new,
-                 live: false, source_action: nil)
+                 live: false, source_action: nil, battle: nil)
     @roles = roles.stringify_keys
     @trigger = trigger
     @now = now
@@ -27,6 +28,7 @@ class EffectContext
     @ledger = ledger
     @live = live
     @source_action = source_action
+    @battle = battle
     @results = []
     @items_to_consume = []
     @condition_operations = []
@@ -111,8 +113,9 @@ class EffectContext
 
   def run_condition_operation!(change, source_action)
     if change[:operation] == :apply
-      change[:recipient].apply_condition_at!(now, change[:key], source: entity('self'), source_action: source_action,
-                                                                stacks: change[:stacks])
+      change[:recipient].apply_condition_at!(
+        now, change[:key], source: entity('self'), source_action: source_action, stacks: change[:stacks], battle: @battle
+      )
     else
       change[:recipient].remove_condition_at!(now, change[:key])
     end

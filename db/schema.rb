@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 707) do
+ActiveRecord::Schema[7.0].define(version: 708) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pgcrypto"
   enable_extension "plpgsql"
@@ -44,6 +44,8 @@ ActiveRecord::Schema[7.0].define(version: 707) do
     t.string "status", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "end_reason"
+    t.datetime "ended_at"
     t.index ["opponent_type", "opponent_id"], name: "index_battles_on_opponent"
     t.index ["player_id", "opponent_id", "status"], name: "index_battles_on_player_id_and_opponent_id_and_status"
     t.index ["player_id"], name: "index_battles_on_player_id"
@@ -94,9 +96,12 @@ ActiveRecord::Schema[7.0].define(version: 707) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.datetime "paused_at"
+    t.bigint "battle_id"
+    t.index ["battle_id"], name: "index_conditions_on_battle_id"
     t.index ["source_action_id"], name: "index_conditions_on_source_action_id"
     t.index ["source_type", "source_id"], name: "index_conditions_on_source"
-    t.index ["subject_type", "subject_id", "key", "source_type", "source_id"], name: "index_conditions_on_subject_key_and_source", unique: true
+    t.index ["subject_type", "subject_id", "key", "source_type", "source_id", "battle_id"], name: "index_conditions_on_subject_key_source_and_battle", unique: true, where: "(battle_id IS NOT NULL)"
+    t.index ["subject_type", "subject_id", "key", "source_type", "source_id"], name: "index_conditions_on_subject_key_and_source", unique: true, where: "(battle_id IS NULL)"
     t.index ["subject_type", "subject_id", "next_tick_at"], name: "index_conditions_on_subject_and_next_tick_at"
     t.index ["subject_type", "subject_id"], name: "index_conditions_on_subject"
   end
@@ -346,6 +351,7 @@ ActiveRecord::Schema[7.0].define(version: 707) do
   end
 
   add_foreign_key "battles", "users", column: "player_id"
+  add_foreign_key "conditions", "battles", on_delete: :nullify
   add_foreign_key "dungeon_searches", "realm_locations"
   add_foreign_key "dungeon_searches", "users"
   add_foreign_key "inventory_items", "inventories"

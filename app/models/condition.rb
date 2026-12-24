@@ -10,6 +10,7 @@ class Condition < ApplicationRecord
   belongs_to :subject, polymorphic: true
   belongs_to :source, polymorphic: true, optional: true # nil for innate conditions such as regeneration
   belongs_to :source_action, class_name: 'Action', optional: true
+  belongs_to :battle, optional: true # The ongoing battle it was applied in; cleared or deleted when that ends (Battle#end!)
 
   validates :key, presence: true
   # Only when it's set: a row whose type was removed later must still be saveable (e.g. when a battle ends)
@@ -51,6 +52,11 @@ class Condition < ApplicationRecord
 
   def effects_for(trigger)
     known_type? ? definition.effects_for(trigger) : []
+  end
+
+  # What happens to it when the battle it was applied in ends. An unknown type follows the default rule.
+  def battle_end_rule
+    known_type? ? definition.battle_end_rule(subject) : ConditionTypes::DEFAULT_BATTLE_END.fetch(ConditionTypes.battle_side(subject))
   end
 
   def permanent?
@@ -95,6 +101,20 @@ class Condition < ApplicationRecord
     self.next_tick_at = next_tick_at + paused_for
     self.expires_at = expires_at + paused_for if expires_at.present?
     self.paused_at = nil
+  end
+
+  # Time left on its own clock (which stands still while paused). nil = permanent.
+  def time_left(now)
+    expires_at && (expires_at - (paused_at || now))
+  end
+
+  # Takes over another instance of the same condition: adds its stacks and keeps the longest time left
+  def absorb!(other, now)
+    self.stacks = [stacks + other.stacks, definition.max_stacks].min if known_type? && definition.stacking == 'stack'
+    left = [time_left(now), other.time_left(now)]
+    self.expires_at = left.include?(nil) ? nil : (paused_at || now) + left.max
+    other.destroy!
+    save!
   end
 
   # Skips every due tick up to now (or expiry) without applying them.

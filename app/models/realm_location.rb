@@ -9,12 +9,14 @@ class RealmLocation < ApplicationRecord
   has_one :inventory, dependent: :destroy
 
   # When a RealmLocation (Dungeon) is deleted, we keep the battle records so that we can show them in player logs etc.
-  has_many :battles, as: :opponent, dependent: :nullify
+  # (Not dependent: :nullify, since battles.opponent_id can't be null.) Ongoing battles are abandoned first (before_destroy).
+  has_many :battles, as: :opponent, dependent: nil
 
   validates :real_world_location_id, uniqueness: true
   validates :region, presence: true, region: true
 
   before_validation :set_region_and_coordinates!
+  before_destroy { battles.ongoing.each(&:abandon!) }
   validates_associated :real_world_location
 
   delegate :inventory_items, to: :inventory

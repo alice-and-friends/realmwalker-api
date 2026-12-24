@@ -12,19 +12,30 @@
 #     'unique'  - one instance per subject whatever the source; reapplying only restarts the duration.
 # - tick_interval_seconds / duration_seconds: real time outside battle. In battle each turn is one tick,
 #   so duration / interval is also the number of turns it lasts. duration nil = permanent.
+# - battle_end: what happens to a condition applied during a battle when that battle ends (Alice, 2026-12-24), for a
+#   player and for a monster holding it: 'keep' or 'remove'. Types that omit it use DEFAULT_BATTLE_END.
+#   Conditions from before the battle are not affected.
 module ConditionTypes
   STACKING = %w[stack refresh unique].freeze
+  BATTLE_END_RULES = %w[keep remove].freeze
+  # Players carry conditions out of battle, monsters don't
+  DEFAULT_BATTLE_END = { player: 'keep', monster: 'remove' }.freeze
 
   class UnknownConditionType < ArgumentError; end
 
   Definition = Struct.new(:key, :name, :harmful, :stacking, :max_stacks, :tick_interval_seconds, :duration_seconds, :effects,
-                          keyword_init: true) do
+                          :battle_end, keyword_init: true) do
     def harmful?
       harmful
     end
 
     def effects_for(trigger)
       effects.fetch(trigger.to_s, [])
+    end
+
+    # 'keep' or 'remove', for the player or monster holding the condition
+    def battle_end_rule(subject)
+      battle_end.fetch(ConditionTypes.battle_side(subject))
     end
 
     def validate!
@@ -36,6 +47,9 @@ module ConditionTypes
       end
       unless duration_seconds.nil? || (duration_seconds.is_a?(Integer) && duration_seconds.positive?)
         raise Effects::DefinitionError, "#{key}: duration_seconds must be nil or a positive integer"
+      end
+      unless battle_end.is_a?(Hash) && battle_end.keys.sort == DEFAULT_BATTLE_END.keys.sort && (battle_end.values - BATTLE_END_RULES).empty?
+        raise Effects::DefinitionError, "#{key}: battle_end must have the keys player and monster, each #{BATTLE_END_RULES.join(' or ')}"
       end
 
       effects.each do |trigger, list|
@@ -105,6 +119,7 @@ module ConditionTypes
       stacking: 'unique', # Like "Frightened": doubling it makes no sense
       tick_interval_seconds: 60,
       duration_seconds: 60, # One turn in battle
+      battle_end: { player: 'remove', monster: 'remove' }, # Makes no sense outside combat (Alice, 2026-12-24)
       effects: {
         while_active: [{ type: 'prevent_action' }],
       },
@@ -122,9 +137,19 @@ module ConditionTypes
       tick_interval_seconds: raw[:tick_interval_seconds],
       duration_seconds: raw[:duration_seconds],
       effects: effects.freeze,
+      battle_end: raw.fetch(:battle_end, DEFAULT_BATTLE_END),
     )
     [key, definition.freeze]
   end.freeze
+
+  # Which battle_end rule applies to whoever holds the condition
+  def self.battle_side(subject)
+    case subject
+    when User then :player
+    when Dungeon then :monster
+    else raise ArgumentError, "no battle_end rule for #{subject.class.name}"
+    end
+  end
 
   def self.all
     DEFINITIONS.values
