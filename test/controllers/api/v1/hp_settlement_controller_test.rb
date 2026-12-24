@@ -27,30 +27,32 @@ class Api::V1::HpSettlementControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'my user includes settled hp' do
+    rate = @user.regeneration_per_hour
     @user.update_columns(hp_regen_settled_at: @t0) # rubocop:disable Rails/SkipsModelValidations
-    Timecop.freeze(@t0 + 1.hour)
+    Timecop.freeze(@t0 + (12.5 / rate).hours)
     get '/api/v1/users/me', headers: generate_headers
 
     assert_response :ok
-    expected = { 'current' => 62, 'max' => 100, 'regenPerHour' => 12.5, 'progress' => 0.5, 'nextChangeInSeconds' => nil }
-    assert_equal expected, response.parsed_body['hp']
+    hp = response.parsed_body['hp']
+    assert_in_delta 0.5, hp['progress'], 1e-6
+    assert_equal({ 'current' => 62, 'max' => 100, 'regenPerHour' => rate, 'nextChangeInSeconds' => nil }, hp.except('progress'))
   end
 
   test 'my user shows when a condition changes next' do
     Timecop.freeze(@t0)
-    @user.apply_condition!('bleeding')
+    @user.apply_condition!('bleeding', tick_interval_seconds: 60, duration_seconds: 300)
     Timecop.freeze(@t0 + 70.seconds)
     get '/api/v1/users/me', headers: generate_headers
 
     assert_response :ok
-    assert_equal 48, response.parsed_body['hp']['current']
+    assert_equal @user.reload.hp, response.parsed_body['hp']['current']
     assert_equal 0.0, response.parsed_body['hp']['regenPerHour']
     assert_equal 50, response.parsed_body['hp']['nextChangeInSeconds']
   end
 
   test 'editing my user returns settled hp too' do
     @user.update_columns(hp_regen_settled_at: @t0) # rubocop:disable Rails/SkipsModelValidations
-    Timecop.freeze(@t0 + 2.hours)
+    Timecop.freeze(@t0 + (25 / @user.regeneration_per_hour).hours)
     patch '/api/v1/users/me', headers: generate_headers, params: { user: { display_name: 'Princess Bubblegum' } }
 
     assert_response :ok

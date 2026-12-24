@@ -31,7 +31,7 @@ module Regenerates
       current: hp,
       max: max_hp,
       regen_per_hour: effective_regeneration_per_hour(running),
-      progress: hp_regen_progress.to_f,
+      progress: hp.between?(1, max_hp - 1) ? hp_regen_progress.to_f : 0.0, # Settling resets it at 0 and max HP
       next_change_in_seconds: seconds_until_next_change(running),
     }
   end
