@@ -169,7 +169,17 @@ Saving `hp` does **not** move the regeneration clock (`hp_regen_settled_at`): on
 
 ## API
 
-- `GET /users/me` adds `hp`, `max_hp` and `conditions: [{ id, key, name, source: { type, id, name }, stacks, hp_per_tick, tick_interval_seconds, next_tick_at, expires_at }]`. The client can show a "next tick in 0:42" countdown from `next_tick_at`.
+- **Built (Alice, 2026-12-24, `wip/hp-api`):** `GET /users/me` and `PATCH /users/me` include an `hp` object (`Regenerates#hp_report`, through `UserSerializer`; `SafeUserSerializer` has no HP):
+
+  | Field (camelCase in JSON) | Meaning |
+  |---|---|
+  | `current`, `max` | HP as settled in this request |
+  | `regenPerHour` | The rate in effect **right now**. 0 in battle, at 0 HP, at max HP and while a condition blocks regeneration, otherwise `regeneration_per_hour` |
+  | `progress` | Fraction (0 to 1) towards the next point |
+  | `nextChangeInSeconds` | Seconds until a running condition next ticks (with an effect) or expires, rounded up. `null` if none will |
+
+  The client predicts basic regeneration from `regenPerHour` and `progress`, never condition ticks, and asks again after `nextChangeInSeconds`. Seconds are relative so that client clock skew doesn't matter. Building the object writes nothing; the request has already settled the user.
+- Still to do: `GET /users/me` also adds `conditions: [{ id, key, name, source: { type, id, name }, stacks, hp_per_tick, tick_interval_seconds, next_tick_at, expires_at }]`. The client can show a "next tick in 0:42" countdown from `next_tick_at`.
 - `GET /users/me/condition_ticks?since=<id>` returns the tick log for the current user. It's also useful for debugging.
 - `DungeonSerializer` adds `hp`, `max_hp` and `conditions`, with the same shape.
 - Every endpoint evaluates first, so the numbers returned are always current.
