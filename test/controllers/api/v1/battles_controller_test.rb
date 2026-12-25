@@ -99,7 +99,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
                                      'blocksRegeneration' => false, 'turnsLeft' => 10 }],
                    'icon' => @dungeon.monster.name.downcase.tr(' ', '-') }, shown['opponent'])
     assert_equal %w[basic_attack venom_strike blood_maledict health_potion cleanse flee], shown['availableActions'].pluck('key')
-    assert_equal({ 'key' => 'health_potion', 'name' => 'Drink Health Potion', 'description' => 'Restores a moderate amount of health.',
+    assert_equal({ 'key' => 'health_potion', 'name' => 'Health Potion', 'description' => 'Heals 25 HP',
                    'inventoryItemId' => potion.id, 'disabled' => false }, shown['availableActions'].fourth)
   end
 

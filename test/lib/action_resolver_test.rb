@@ -30,6 +30,11 @@ class ActionResolverTest < ActiveSupport::TestCase
     assert_raises(ActionTypes::UnknownActionType) { ActionTypes.find('not_a_move') }
   end
 
+  test 'descriptions fit on a button in the battle screen' do
+    too_long = ActionTypes.all.select { |action_type| action_type.description.length > 25 }
+    assert_empty too_long.map(&:key)
+  end
+
   test 'a hit deals damage and applies poison, attributed to the actor and the action' do
     action = execute('venom_strike', roll: 'hit')
 

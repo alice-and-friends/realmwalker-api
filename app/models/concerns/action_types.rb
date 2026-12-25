@@ -64,10 +64,11 @@ module ActionTypes
     end
   end
 
+  # Descriptions go on the battle screen's buttons: 25 characters at most. They repeat the effects' numbers.
   RAW_DEFINITIONS = {
     'basic_attack' => {
       name: 'Unarmed Strike',
-      description: 'A plain melee attack.',
+      description: 'Deals 5 damage',
       targets: 'enemy',
       effects: [
         { type: 'damage', on: 'target', amount: 5, damage_type: 'bludgeoning' },
@@ -75,7 +76,7 @@ module ActionTypes
     },
     'venom_strike' => {
       name: 'Venom Strike',
-      description: 'A stab that poisons the target. A miss does neither.',
+      description: '4 damage and poison',
       targets: 'enemy',
       effects: [
         { type: 'damage', on: 'target', amount: 4, damage_type: 'piercing' },
@@ -84,7 +85,7 @@ module ActionTypes
     },
     'blood_maledict' => {
       name: 'Blood Maledict',
-      description: 'Sacrifice some of your vital essence to curse the target. The sacrifice happens even on a miss.',
+      description: 'Lose 5 HP to deal 12',
       targets: 'enemy',
       effects: [
         { type: 'damage', on: 'self', amount: 5, damage_type: 'necrotic' },
@@ -92,8 +93,8 @@ module ActionTypes
       ],
     },
     'health_potion' => {
-      name: 'Drink Health Potion',
-      description: 'Restores a moderate amount of health.',
+      name: 'Health Potion',
+      description: 'Heals 25 HP',
       targets: 'self_or_ally',
       item_name: 'Health Potion',
       effects: [
@@ -103,7 +104,7 @@ module ActionTypes
     },
     'cleanse' => {
       name: 'Cleanse',
-      description: 'Purge poison from your body.',
+      description: 'Removes poison',
       targets: 'self',
       effects: [
         { type: 'remove_condition', condition: 'poison' },
@@ -112,7 +113,7 @@ module ActionTypes
     # Ends the battle, for now always successfully (Alice, 2026-12-25)
     'flee' => {
       name: 'Flee',
-      description: 'Run away and end the battle.',
+      description: 'Ends the battle',
       targets: 'none',
       battle_only: true,
       effects: [],
