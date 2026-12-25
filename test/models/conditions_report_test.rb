@@ -62,7 +62,7 @@ class ConditionsReportTest < ActiveSupport::TestCase
   end
 
   test 'in battle they are listed without time left, and with it again afterwards' do
-    @player.apply_condition!('sundered', duration_seconds: 100)
+    @player.apply_condition!('bleeding', duration_seconds: 100)
     Timecop.freeze(@t0 + 40.seconds)
     @player.pause_conditions!
 
@@ -73,7 +73,7 @@ class ConditionsReportTest < ActiveSupport::TestCase
   end
 
   test 'an expired condition is gone' do
-    @player.apply_condition!('sundered', duration_seconds: 20)
+    @player.apply_condition!('bleeding', duration_seconds: 20)
 
     assert_equal 1, report_at(@t0 + 19.seconds).size
     assert_equal [], report_at(@t0 + 20.seconds)
@@ -87,17 +87,16 @@ class ConditionsReportTest < ActiveSupport::TestCase
 
   test 'a condition whose type no longer exists is left out' do
     condition = @player.apply_condition!('poison')
-    @player.apply_condition!('sundered')
+    @player.apply_condition!('bleeding')
     condition.update_columns(key: 'removed_type') # rubocop:disable Rails/SkipsModelValidations
 
-    assert_equal(['sundered'], report_at(@t0).pluck(:key))
+    assert_equal(['bleeding'], report_at(@t0).pluck(:key))
   end
 
   test 'one query however many conditions, and no writes' do
     @player.apply_condition!('poison', source: @dragon)
     few = queries { @player.conditions_report }
-    %w[bleeding sundered stunned].each { |key| @player.apply_condition!(key, source: @wolf) }
-    @player.apply_condition!('poison', source: @wolf)
+    %w[poison bleeding regeneration].each { |key| @player.apply_condition!(key, source: @wolf) }
     many = queries { @player.conditions_report }
 
     assert_equal 1, few.size
