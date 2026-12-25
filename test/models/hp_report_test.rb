@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'minitest/mock'
 
 # Regenerates#hp_report: what a client needs to show HP and predict regeneration between requests.
 # The rates are placeholders that will be balanced, so expected values come from the definitions.
@@ -121,7 +122,7 @@ class HpReportTest < ActiveSupport::TestCase
 
   test 'the next change is the earliest of all conditions, rounded up' do
     @player.apply_condition!('poison', tick_interval_seconds: 60, duration_seconds: 600)
-    @player.apply_condition!('sundered', duration_seconds: 20)
+    @player.apply_condition!('bleeding', tick_interval_seconds: 60, duration_seconds: 20)
 
     assert_equal 20, report_at(@t0)[:next_change_in_seconds]
     assert_equal 15, report_at(@t0 + 5.4.seconds)[:next_change_in_seconds]
@@ -129,9 +130,14 @@ class HpReportTest < ActiveSupport::TestCase
   end
 
   test 'a condition without tick effects only changes when it expires' do
-    @player.apply_condition!('sundered')
+    without_ticks = ConditionTypes.find('bleeding').dup
+    without_ticks.effects = without_ticks.effects.except('on_tick')
+    ConditionTypes.stub(:find, ->(_key) { without_ticks }) do
+      @player.apply_condition!('bleeding', tick_interval_seconds: 60, duration_seconds: 300)
 
-    assert_equal ConditionTypes.find('sundered').duration_seconds, report_at(@t0)[:next_change_in_seconds]
+      assert_equal 300, report_at(@t0)[:next_change_in_seconds]
+      assert_equal 210, report_at(@t0 + 90.seconds)[:next_change_in_seconds]
+    end
   end
 
   test 'a change that became due after settling gives 0, not a negative number' do
