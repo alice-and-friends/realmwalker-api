@@ -4,6 +4,7 @@ class User < ApplicationRecord
   include Hitpoints
   include HasConditions
   include Regenerates
+  include Mortal
   include AbilityScores
 
   LEVEL_XP_INCREMENT = 100
@@ -272,6 +273,7 @@ class User < ApplicationRecord
       equipment_lost: false,
       amulet_of_loss_consumed: false,
       amulet_of_life_consumed: false,
+      items_lost: [], # Names, one per item
     }
 
     if amulet_of_life.present?
@@ -285,6 +287,7 @@ class User < ApplicationRecord
         amulet_of_loss.destroy!
         inventory_changes[:amulet_of_loss_consumed] = true
       else
+        inventory_changes[:items_lost] += inventory_items.where(is_equipped: false).includes(:item).map(&:name)
         if dungeon
           # Move inventory contents to the dungeon's inventory
           inventory_items.where(is_equipped: false).update(inventory: dungeon.inventory)
@@ -295,11 +298,13 @@ class User < ApplicationRecord
 
         # 10% chance of equipment loss
         if equipped_items.empty? == false && rand(1..10) == 1
+          lost_equipment = equipped_items.sample
+          inventory_changes[:items_lost] << lost_equipment.name
           if dungeon
             # Move a random equipment piece to the dungeon's inventory
-            equipped_items.sample.update(inventory: dungeon.inventory, is_equipped: false)
+            lost_equipment.update(inventory: dungeon.inventory, is_equipped: false)
           else
-            equipped_items.sample.destroy! # TODO: Should use InventoryTransaction
+            lost_equipment.destroy! # TODO: Should use InventoryTransaction
           end
           inventory_changes[:equipment_lost] = true
         end

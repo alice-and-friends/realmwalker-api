@@ -12,8 +12,7 @@ The first playable version (Alice, 2026-12-25). Background and design decisions 
 
 After each step the battle ends if someone is at 0 HP.
 
-- **Endings are placeholders.** 0 HP ends the battle as `won` (the dungeon is down, or was defeated in the meantime) or `lost` (the player is down), without rewards, `handle_death` or gear loss. If both are at 0 HP after the same step, the player wins. The dungeon stays `active` on the map with 0 HP, and `Battle.start!` refuses it.
-- **Known gap:** nothing revives a player, so someone who loses stays at 0 HP and can't start another battle. Set their HP by hand until death is designed.
+- **Endings.** 0 HP ends the battle as `won` (the dungeon is down, or was defeated in the meantime) or `lost` (the player is down). If both are at 0 HP after the same step, the player wins, but dies too. A player at 0 HP dies with the usual penalties ([death.md](death.md)). **Placeholder:** a win gives no rewards, and the dungeon stays `active` on the map with 0 HP, where `Battle.start!` refuses it.
 - **Flee** (Alice: "just end the battle in a way that observes condition transfer rules") always succeeds: the battle ends as `fled`, with no reply and no tick.
 - **Unable to act** (a `prevent_action` condition): the player's only move is `skip`. The dungeon still replies and the turn ticks. `skip` is refused otherwise. **Working assumption, not Alice's decision:** this prevents fleeing too. No game condition does this at the moment. When one comes back: a condition the dungeon's reply applies already ticks at the end of that same round, so it needs two ticks to cost the player a turn.
 - **Playing a turn is idempotent.** Each round is a `battle_rounds` row, unique per battle and turn number, with the events that were sent. Sending a played turn again returns those events, also for the move that ended the battle.
@@ -29,10 +28,15 @@ After each step the battle ends if someone is at 0 HP.
 | `POST /battles` `{ battle: { opponentType: "Dungeon", opponentId } }` | 201 `{ battleId }`, or 200 for the ongoing battle against the same dungeon. 409 `{ error: "already_in_battle", battleId }`. 422 `{ error: "cannot_start", reason }`: `player_down`, `opponent_down`, `opponent_defeated` or `opponent_expired` |
 | `GET /battles/:id` | `{ battle }` |
 | `POST /battles/:id/actions` `{ actionIntent: { actionTypeKey, inventoryItemId }, turn }` | `{ battle, events }`. 409 `{ error: "stale_turn" or "battle_ended", battle }`. 422 `{ error: "invalid_move", message }` |
-| `POST /battles/:id/abandon` | `{ battle }`, also if it had already ended |
+| `POST /battles/:id/abandon` | Flees, so it can't be used to dodge death: `{ battle }`, also if it had already ended. 422 `invalid_move` if a condition prevents acting. Only a battle whose dungeon is gone ends as `abandoned` |
 
-- `battle`: `id`, `status`, `endReason`, `turn` (the next one), `winner` (`player`, `opponent` or null), `player`, `opponent`, `availableActions`, `log` (`[{ turn, lines }]`).
+- `battle`: `id`, `status`, `endReason`, `turn` (the next one), `winner` (`player`, `opponent` or null), `death` (what it cost the player, or null, see [death.md](death.md)), `player`, `opponent`, `availableActions`, `log` (`[{ turn, lines }]`).
 - `player` and `opponent`: `id`, `name`, `level`, `hp`, `maxHp`, `conditions` (the same entries as in `GET /users/me`, see [conditions.md](conditions.md), plus `turnsLeft`: null if permanent), and for a dungeon `icon`, the client's icon file name without `.svg`.
 - `events`: `[{ text, player: { hp, conditions }, opponent: { hp, conditions } }]`, each with the state right after it. When several conditions tick, HP is exact per event, and conditions are those after all ticks of that side.
 
 Tests: `test/models/battle_round_test.rb`, `test/controllers/api/v1/battles_controller_test.rb`.
+
+## To do
+
+- **Overkill and overheal in battle events.** They are computed (`HpLedger#change`) and stored in `actions.result_data` and `condition_ticks`, but the round's events and texts leave them out.
+- **Narrator in the style of the old one.** `Action#to_log_message` on the `turnbased` branch renders from any viewer's perspective ("John loses 7 hitpoints due to your attack. (3 overkill)"). `BattleNarrator` only knows the player's.

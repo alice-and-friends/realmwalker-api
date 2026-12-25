@@ -117,6 +117,8 @@ class Battle < ApplicationRecord
       raise NotOngoing, "battle ##{id} has already ended" unless battle.battle_ongoing?
 
       locked_participants = callers_participants.map { |participant| locked.fetch(ConditionLocks.sort_key(participant)) }
+      # Before the clocks resume: a tick that comes due then is a death outside battle (HpLedger)
+      down = locked_participants.grep(User).select { |user| user[:hp].zero? }
       locked_participants.each { |participant| battle.release_conditions_of!(participant, now) }
       locked_participants.grep(User).each { |user| user.resume_conditions_without_lock!(now) }
 
@@ -128,6 +130,8 @@ class Battle < ApplicationRecord
         winner_id: winner&.id,
       )
       battle.save!(validate: false) # The opponent may no longer exist; everything set here is checked above
+      # Whatever the reason the battle ended, a player at 0 HP is dead now (Mortal)
+      down.each { |user| user.die_without_lock!(battle: battle, dungeon: locked_participants.grep(Dungeon).first) }
 
       locked_participants.each { |participant| HpLedger.refresh_hp!(participant) }
       callers_participants.zip(locked_participants) { |participant, copy| participant.sync_from_locked!(copy) }
@@ -135,6 +139,12 @@ class Battle < ApplicationRecord
     reload
   end
 
+  # What the player's death in this battle cost, nil if they survived it
+  def death
+    Action.deaths_of(player).find_by(battle_id: id)&.death_summary
+  end
+
+  # Cleans up a battle that nobody will finish. Players use 'flee' instead.
   def abandon!
     end!(reason: 'abandoned')
   end

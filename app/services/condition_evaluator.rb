@@ -17,8 +17,8 @@
 #
 # Conditions whose type no longer exists in ConditionTypes are skipped and left in the table (Condition#known_type?).
 #
-# Reaching 0 HP is only reported (Result#reached_zero). What it means outside battle is an open decision
-# (docs/conditions.md), so nothing dies here yet.
+# Reaching 0 HP is reported (Result#reached_zero). Outside battle a player dies of it, when HpLedger#apply! writes
+# the HP (Mortal, docs/death.md).
 class ConditionEvaluator
   MAX_TICKS_PER_EVALUATION = 10_000 # Safety net; fast-forwarding normally keeps this far lower
   REGEN_EPSILON = 1e-9 # Float sums of many short accruals can land just below a whole point

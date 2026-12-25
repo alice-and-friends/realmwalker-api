@@ -37,12 +37,22 @@ class Api::V1::BattlesController < Api::V1::ApiController
     render json: { error: 'stale_turn', battle: current_report }, status: :conflict
   end
 
-  # Safe to repeat: a battle that has already ended is returned as it is
+  # Leaving a battle is fleeing, so it can't be used to dodge death or a condition that prevents acting.
+  # Without an opponent (its dungeon was deleted) there is nothing to flee from, and no other way out.
+  # Safe to repeat: a battle that has already ended is returned as it is.
   def abandon
-    @battle.abandon!
+    if @battle.opponent
+      @battle.take_turn!(action_type_key: 'flee', turn: @battle.next_turn)
+    else
+      @battle.abandon!
+    end
     render_battle
   rescue Battle::NotOngoing
     render_battle
+  rescue Battle::InvalidMove => e
+    render json: { error: 'invalid_move', message: e.message }, status: :unprocessable_entity
+  rescue Battle::StaleTurn
+    render json: { error: 'stale_turn', battle: current_report }, status: :conflict
   end
 
   private

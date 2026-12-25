@@ -6,8 +6,8 @@
 #  2. the dungeon's reply: always an unarmed strike for now (Alice, 2026-12-25)
 #  3. one turn tick: the player's conditions, and what this battle put on the dungeon
 #
-# After each step the battle ends if someone is at 0 HP. If both are, the player wins. PLACEHOLDER ending: no rewards,
-# no death penalty. 'flee' ends the battle at once, without a reply or a tick. See docs/battles.md.
+# After each step the battle ends if someone is at 0 HP. If both are, the player wins, but dies too.
+# PLACEHOLDER ending: a win gives no rewards. A player at 0 HP dies in Battle#end! (Mortal). 'flee' ends the battle at once, without a reply or a tick. See docs/battles.md.
 class BattleRoundResolver
   DUNGEON_ACTION = 'basic_attack' # Named "Unarmed Strike"
 
@@ -133,15 +133,23 @@ class BattleRoundResolver
   def finish_if_down!(won_text = @narrator.won)
     refresh_hp!
     if @opponent[:hp].zero? || @opponent.defeated?
-      @battle.end!(reason: 'won', winner: @player)
+      end_battle!('won', @player)
       add_event(won_text)
     elsif @player[:hp].zero?
-      @battle.end!(reason: 'lost', winner: @opponent)
+      end_battle!('lost', @opponent)
       add_event(@narrator.lost)
     else
       return false
     end
+    add_event(@narrator.dead) if @player.dead?
     true
+  end
+
+  # Actions reload the battle, which drops its participants. Battle#end! must bring ours up to date, not other copies.
+  def end_battle!(reason, winner)
+    @battle.player = @player
+    @battle.opponent = @opponent
+    @battle.end!(reason: reason, winner: winner)
   end
 
   def add_event(text, hp: nil)

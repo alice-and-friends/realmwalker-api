@@ -91,7 +91,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
 
     shown = json['battle']
-    assert_equal %w[availableActions endReason id log opponent player status turn winner], shown.keys.sort
+    assert_equal %w[availableActions death endReason id log opponent player status turn winner], shown.keys.sort
     assert_equal [battle.id, 'ongoing', nil, 1, nil, []], shown.values_at('id', 'status', 'endReason', 'turn', 'winner', 'log')
     assert_equal({ 'id' => @user.id, 'name' => @user.name, 'level' => @user.level, 'hp' => 100, 'maxHp' => 100, 'conditions' => [] }, shown['player'])
     assert_equal({ 'id' => @dungeon.id, 'name' => 'Cave Troll', 'level' => @dungeon.level, 'hp' => 100, 'maxHp' => 100,
@@ -155,11 +155,26 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_equal last, json
   end
 
-  test 'a lost battle names the opponent as the winner' do
+  test 'a lost battle names the winner and says what the death cost, once' do
+    @user.inventory_items.where(is_equipped: false).destroy_all
+    2.times { @user.gain_item(Item.find_by!(name: 'Opal')) }
+    @user.equipped_items.each { |item| item.update!(is_equipped: true) }
     battle = started_battle
-    @user.update_columns(hp: 1)
-    act(battle, 'basic_attack', 'miss', 'hit')
-    assert_equal %w[completed lost opponent], json['battle'].values_at('status', 'endReason', 'winner')
+    @user.update_columns(hp: 1, xp: 700, level: 3)
+    Kernel.stub(:rand, 2) { act(battle, 'basic_attack', 'miss', 'hit') }
+    lost = json
+    assert_equal %w[completed lost opponent], lost['battle'].values_at('status', 'endReason', 'winner')
+    assert_equal ['The cave troll defeats you.', 'You are dead.'], lost['events'].pluck('text').last(2)
+    death = lost['battle']['death']
+    assert_equal [214, 3, nil], death.values_at('xpLost', 'levelBefore', 'amuletUsed')
+    assert_includes death['itemsLost'], { 'name' => 'Opal', 'quantity' => 2 }
+    assert_equal 486, @user.reload.xp
+
+    act(battle, 'basic_attack', turn: 1)
+    assert_response :ok
+    assert_equal lost, json
+    assert_equal 486, @user.reload.xp
+    assert_equal 1, Action.deaths_of(@user).count
   end
 
   test 'a new turn on an ended battle and a wrong turn are conflicts' do
@@ -204,13 +219,37 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   # --- POST /battles/:id/abandon
 
-  test 'abandons a battle, also when repeated' do
+  test 'abandoning is fleeing, also when repeated' do
     battle = started_battle
     2.times do
       post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
       assert_response :ok
-      assert_equal %w[abandoned abandoned], json['battle'].values_at('status', 'endReason')
+      assert_equal %w[completed fled], json['battle'].values_at('status', 'endReason')
     end
+    assert_not @user.reload.conditions_paused?
+  end
+
+  test "abandoning doesn't dodge death or a condition that prevents acting" do
+    battle = started_battle
+    @user.apply_condition!('test_stun', source: @dungeon, battle: battle)
+    post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
+    assert_response :unprocessable_entity
+    assert battle.reload.battle_ongoing?
+
+    @user.remove_condition!('test_stun')
+    @user.update_columns(hp: 0)
+    post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
+    assert_response :ok
+    assert_equal 'lost', json['battle']['endReason']
+    assert_not_nil json['battle']['death']
+  end
+
+  test 'a battle whose dungeon is gone can still be abandoned' do
+    battle = started_battle
+    battle.update_columns(opponent_id: SecureRandom.uuid)
+    post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
+    assert_response :ok
+    assert_equal 'abandoned', json['battle']['endReason']
     assert_not @user.reload.conditions_paused?
   end
 

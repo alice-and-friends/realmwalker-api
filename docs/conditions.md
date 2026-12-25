@@ -11,7 +11,7 @@ Alice proposed this as the first piece of work: build a really good condition sy
 - **Locking** (2026-12-20): an evaluation or action locks every row it may write up front, in one global order (class, then id): the subjects plus the sources of their conditions whose type has effects on 'source' (`ConditionLocks`). Without this, two players draining each other could deadlock. Known limit: the set is read before locking. At the top level a change in between rolls back and retries; inside another transaction (e.g. an action, which pre-locks its participants' sources) a source added in that window is locked last, out of order. Postgres then detects any resulting deadlock and aborts one side with `ActiveRecord::Deadlocked` rather than hanging. Reaching it needs a condition type with 'source' effects (none exist yet) applied with a new source at the same moment.
 - **Condition triggers only change HP.** `apply_condition`, `remove_condition` and `consume_item` are allowed on `on_use` only; condition types are validated at boot, and the evaluator raises if such an effect reaches a condition trigger anyway instead of dropping it.
 - **Stacking is decided per condition type** (Alice): `stack`, `refresh` or `unique`. See effects.md.
-- **0 HP is only reported** (`Result#reached_zero`, plus overkill on the tick). Nothing dies.
+- **0 HP** is reported (`Result#reached_zero`, plus overkill on the tick). A player who reaches it outside battle dies ([death.md](death.md)).
 - **Basic regeneration is part of HP, not a condition** (see below). The `regeneration` condition is only bonus regeneration, and nothing applies it yet.
 - The association is called `conditions`. It had another name until migration 707 dropped the old, unused `conditions` `text[]` columns, which hid it (Alice, 2026-12-22).
 
@@ -229,7 +229,7 @@ Battles then build on this: a move evaluates both participants first, and the ba
 ## Decisions needed from Alice
 
 1. ~~Reapplying your own condition~~ Decided: per condition type (stack, refresh or unique).
-2. **Can conditions kill outside battle?** If poison takes a player to 0 HP on the map, do they die? `handle_death` without a dungeon destroys unequipped items. Alternatively, HP could stop at 1 outside battle. *Built default: HP stops at 0 and it's reported. Nothing dies.*
+2. ~~Can conditions kill outside battle?~~ Decided (Alice, 2026-12-25): yes, with full death penalties. The lost items are deleted ([death.md](death.md)).
 3. **Max HP:** keep a flat 100 for now, or derive it from Vitality and level?
 4. **Regeneration:** ~~condition or part of HP~~ part of HP (decided). Still open: the rate (placeholder: full HP in 10 minutes) and whether dungeons regenerate. Built default: no basic regeneration in battle.
 5. ~~Condition definitions~~ Decided: in code, like action types.

@@ -59,6 +59,8 @@ class HpLedger
       )
       entity.hp = en[:hp]
       entity.clear_attribute_changes([:hp])
+      # Outside battle, a player who just reached 0 HP dies here. In battle, Battle#end! decides (Mortal).
+      entity.die_without_lock! if en[:delta].negative? && entity.is_a?(User) && entity.dead?
     end
   end
 

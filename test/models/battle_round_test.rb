@@ -172,15 +172,35 @@ class BattleRoundTest < ActiveSupport::TestCase
     assert @dungeon.reload.active?
   end
 
-  test 'the player at 0 HP ends the battle as lost, without the death penalty' do
+  test 'the player at 0 HP loses the battle and dies, and the dungeon takes the items' do
+    @player.gains_or_loses_xp(700)
+    opal = @player.gain_item(Item.find_by!(name: 'Opal'))
     @player.update_columns(hp: 5)
-    items = @player.inventory_items.pluck(:id)
     round = play('basic_attack', 'miss', 'hit')
 
-    assert_equal 'The cave troll defeats you.', texts(round).last
+    assert_equal ['The cave troll defeats you.', 'You are dead.'], texts(round).last(2)
     @battle.reload
     assert_equal ['completed', 'lost', @dungeon], [@battle.status, @battle.end_reason, @battle.winner]
-    assert_equal items.sort, @player.inventory_items.reload.pluck(:id).sort
+    assert_operator @player.reload.xp, :<, 700
+    assert @player.dead?
+    assert_equal @dungeon.inventory, opal.reload.inventory
+    assert_includes @battle.death['items_lost'], { 'name' => 'Opal', 'quantity' => 1 }
+  end
+
+  test 'if both go down the player wins, but dies too' do
+    @player.update_columns(hp: 5)
+    @dungeon.update_columns(hp: 12)
+    round = play('blood_maledict', 'hit')
+    assert_equal ['You defeat the cave troll.', 'You are dead.'], texts(round).last(2)
+    assert_equal 'won', @battle.reload.end_reason
+    assert @player.reload.dead?
+    assert_equal 1, Action.deaths_of(@player).count
+  end
+
+  test 'a refused move applies no penalties' do
+    @player.update_columns(hp: 0)
+    assert_raises(Battle::InvalidMove) { play('no_such_move') }
+    assert_equal 0, Action.deaths_of(@player).count
   end
 
   test 'a tick can end the battle, either way' do

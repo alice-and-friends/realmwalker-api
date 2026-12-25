@@ -49,6 +49,10 @@ class BattleNarrator
     "#{capitalized(@opponent)} defeats you."
   end
 
+  def dead
+    'You are dead.'
+  end
+
   private
 
   def effect_sentence(actor, action_type, result)

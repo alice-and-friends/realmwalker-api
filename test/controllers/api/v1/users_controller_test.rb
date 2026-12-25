@@ -57,6 +57,36 @@ class Api::V1::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal new_name, response.parsed_body['name']
   end
 
+  test 'says when I am dead, and respawns me' do
+    user = User.first
+    get '/api/v1/users/me', headers: generate_headers
+    assert_equal [false, nil], response.parsed_body.values_at('dead', 'death')
+
+    user.settle!
+    user.update_columns(hp: 3)
+    user.apply_condition!('poison')
+    Timecop.travel(1.minute) do
+      get '/api/v1/users/me', headers: generate_headers
+      assert response.parsed_body['dead']
+      assert_equal 0, response.parsed_body['hp']['current']
+      assert_equal %w[amuletUsed diedAt itemsLost levelAfter levelBefore xpLost], response.parsed_body['death'].keys.sort
+
+      2.times do
+        post '/api/v1/users/me/respawn', headers: generate_headers
+        assert_response :ok
+        assert_equal [user.id, false, nil, []], response.parsed_body.values_at('id', 'dead', 'death', 'conditions')
+        assert_equal response.parsed_body['hp']['max'], response.parsed_body['hp']['current']
+      end
+    end
+  end
+
+  test 'refuses to respawn me during a battle' do
+    Battle.start!(User.first, Dungeon.create!)
+    post '/api/v1/users/me/respawn', headers: generate_headers
+    assert_response :conflict
+    assert_equal({ 'error' => 'in_battle' }, response.parsed_body)
+  end
+
   test 'should get experience table' do
     test_level = 42
 

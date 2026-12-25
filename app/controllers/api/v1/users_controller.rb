@@ -47,6 +47,13 @@ class Api::V1::UsersController < Api::V1::ApiController
     render status: :internal_server_error
   end
 
+  # Safe to repeat: someone who is alive is returned as they are
+  def respawn
+    render json: @current_user.respawn!
+  rescue Mortal::InBattle
+    render json: { error: 'in_battle' }, status: :conflict
+  end
+
   private
 
   def user_params
