@@ -5,6 +5,7 @@ class Api::V1::ApiController < ApplicationController
   around_action :track_hp_settlement # Reading unsettled HP in a request raises in dev and test (HpSettlement)
   before_action :authorize
   before_action :settle_current_user
+  include LivingPlayerRequired # Writes are refused while dead, unless allow_while_dead. Needs the settled user
   before_action :auth_debug if Rails.env.development?
 
   private

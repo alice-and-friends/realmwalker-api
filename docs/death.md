@@ -10,7 +10,7 @@ Inspired by Tibia (Alice): you die, you pay for it, you acknowledge it in a dial
 - **Dying in battle** applies `User#handle_death(dungeon)`: xp loss, lost items go to the dungeon, the amulets of life and loss work as before. This happens in `Battle#end!`, whatever the reason the battle ended. If both sides go down in the same step the player wins, but dies too.
 - **Dying outside battle** (e.g. poison on the map) costs the same (Alice, 2026-12-25). There is no dungeon to hold the lost items, so they are **deleted**. To change that: `Mortal::PENALTIES_OUTSIDE_BATTLE`.
 - **Respawning** gives full HP, restarts regeneration and clears harmful conditions (Alice, 2026-12-25). To change that: `Mortal::RESPAWN_CLEARS_HARMFUL_CONDITIONS`.
-- **Not decided:** a dead player can still trade, search and collect. They can't start a battle or use actions.
+- **Respawn first** (Alice, 2026-12-25): a dead player can look around, but can't change anything in the game until they respawn. See below.
 
 ## Once per death
 
@@ -19,6 +19,24 @@ Inspired by Tibia (Alice): you die, you pay for it, you acknowledge it in a dial
 In battle, a played turn is stored (`battle_rounds`), so sending the losing turn again changes nothing.
 
 Each death is a row in `actions` with the key `death` (`Action::DEATH`): the player as actor, the dungeon as target, and what it cost in `result_data`. It is not in `ActionTypes`, so nobody can choose it. Respawning adds `respawned_at`.
+
+## What a dead player can't do
+
+Every API request that isn't a read (GET) answers 409 `{ error: "player_dead", death }` while the player is dead (`death` as in `GET /users/me`, so the client can open the death dialog directly). This is on by default in `ApiController` (`LivingPlayerRequired`), right after settling the player and before the endpoint looks up or changes anything. A controller opts an action out with `allow_while_dead`. Open while dead:
+
+| Request | Why |
+|---|---|
+| `POST /users/me/respawn` | The way back |
+| `PATCH /users/me`, `PATCH /users/me/preferences` | Display name and settings, not gameplay |
+| `POST /battles/:id/actions`, `POST /battles/:id/abandon` | Dying ends the battle, so they change nothing. Sending the losing move again must still return the stored result, with the death |
+
+The player is settled first, in the same request. So if you flee poisoned at 1 HP and the poison kills you on the loot screen, "collect" applies the death with its penalties and is refused, even if the client doesn't know about the death yet (Alice, 2026-12-25).
+
+A player at 0 HP in an ongoing battle isn't dead yet, so the battle can always be finished.
+
+**Adding a write endpoint:** it is locked while dead unless you opt it out. Either way, add it to the lists in `test/controllers/api/v1/dead_player_lockdown_test.rb`, which fails for any write route it doesn't know.
+
+GET requests stay open, also the few that write bookkeeping (e.g. `GET /home` spawns dungeons around the player).
 
 ## API
 
@@ -30,4 +48,4 @@ Each death is a row in `actions` with the key `death` (`Action::DEATH`): the pla
 
 `death`: `{ xpLost, levelBefore, levelAfter, itemsLost: [{ name, quantity }], amuletUsed, diedAt }`. `amuletUsed` is `"Amulet of Life"`, `"Amulet of Loss"` or null.
 
-Tests: `test/models/mortal_test.rb`, `test/models/battle_round_test.rb`, and the battles and users controller tests.
+Tests: `test/controllers/api/v1/dead_player_lockdown_test.rb`, `test/models/mortal_test.rb`, `test/models/battle_round_test.rb`, and the battles and users controller tests.
