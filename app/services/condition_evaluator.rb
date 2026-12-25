@@ -93,7 +93,7 @@ class ConditionEvaluator
 
     conditions.select(&:ticks_remaining?).each do |condition|
       run_trigger(condition, 'on_tick', event: 'tick', due_at: @now, clock: 'turn')
-      condition.advance_tick!
+      condition.use_tick_for_turn!(@now)
     end
 
     expired = conditions.reject(&:ticks_remaining?)

@@ -114,6 +114,14 @@ class Condition < ApplicationRecord
     self.next_tick_at = next_tick_at + tick_interval
   end
 
+  # Uses up one tick for a battle turn, while the clock stands still. The tick comes off the end: the expiry moves one
+  # interval closer, and the time left until the next tick stays what it was at the pause. Moving next_tick_at instead
+  # would delay the first tick after the battle by an interval for every turn played.
+  def use_tick_for_turn!(now)
+    self.last_ticked_at = now
+    self.expires_at -= tick_interval if expires_at.present?
+  end
+
   # Restarts the clock after a pause. Everything still ahead is pushed back by the time spent paused,
   # so ticks consumed by battle turns stay consumed and the time left until the next tick is kept.
   def resume!(now)

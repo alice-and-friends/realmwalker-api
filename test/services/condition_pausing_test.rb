@@ -90,10 +90,10 @@ class ConditionPausingTest < ActiveSupport::TestCase
     Timecop.freeze(resumed_at)
     @player.resume_conditions!
     poison = @player.conditions.find_by!(key: 'poison')
-    assert_equal @t0 + 1.hour + 240.seconds, poison.next_tick_at
-    assert_equal @t0 + 1.hour + 600.seconds, poison.expires_at
+    assert_equal @t0 + 1.hour + 120.seconds, poison.next_tick_at, 'still 30 s away, as at the pause'
+    assert_equal @t0 + 1.hour + 480.seconds, poison.expires_at, 'two ticks sooner'
 
-    Timecop.freeze(@t0 + 1.hour + 240.seconds)
+    Timecop.freeze(@t0 + 1.hour + 120.seconds)
     @player.evaluate_conditions!
     assert_equal 88, @player.reload.hp
 
@@ -170,6 +170,37 @@ class ConditionPausingTest < ActiveSupport::TestCase
 
     assert_empty result.ticks
     assert_equal 100, @player.reload.hp
+  end
+
+  test 'after the battle the next tick comes when it was due at the pause, and the ticks left are the ones not used' do
+    Timecop.freeze(@t0)
+    poison = @player.apply_condition!('poison', source: @dragon) # Ticks every 60 s, 10 times
+    Timecop.freeze(@t0 + 20.seconds) # 40 s to the next tick
+    @player.pause_conditions!
+    3.times { @player.tick_conditions_for_turn! }
+    assert_equal 7, poison.reload.ticks_left
+
+    resumed_at = @t0 + 1.hour
+    Timecop.freeze(resumed_at)
+    @player.resume_conditions!
+    assert_equal [resumed_at + 40.seconds, resumed_at + 40.seconds + 6.minutes], [poison.reload.next_tick_at, poison.expires_at]
+    assert_equal 7, poison.ticks_left
+
+    Timecop.freeze(resumed_at + 39.seconds)
+    assert_empty @player.evaluate_conditions!.ticks
+    Timecop.freeze(resumed_at + 40.seconds)
+    assert_equal 1, @player.evaluate_conditions!.ticks.size
+    Timecop.freeze(resumed_at + 1.hour)
+    assert_equal 6, @player.evaluate_conditions!.ticks.size
+    assert_not @player.affected_by?('poison')
+  end
+
+  test 'reapplying after some battle turns gives a full duration again' do
+    Timecop.freeze(@t0)
+    @player.pause_conditions!
+    @player.apply_condition!('poison', source: @dragon)
+    3.times { @player.tick_conditions_for_turn! }
+    assert_equal 10, @player.apply_condition!('poison', source: @dragon).ticks_left
   end
 
   test 'regeneration also ticks once per turn in battle' do

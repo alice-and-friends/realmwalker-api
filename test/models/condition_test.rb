@@ -107,7 +107,7 @@ class ConditionTest < ActiveSupport::TestCase
     assert @player.conditions.to_a.first.paused?
 
     @player.tick_conditions_for_turn!
-    assert_equal @t0 + 2.minutes, @player.conditions.to_a.first.next_tick_at
+    assert_equal @t0 + 9.minutes, @player.conditions.to_a.first.expires_at
 
     @player.resume_conditions!
     assert_not @player.conditions.to_a.first.paused?

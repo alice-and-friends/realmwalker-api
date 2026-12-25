@@ -49,7 +49,7 @@ Regeneration only shows up when something settles: a plain `u.hp` is the stored 
 This replaces the earlier leaning that conditions tick by real time during battle.
 
 - When a player enters battle, their condition clock **pauses**. Each battle turn applies **one tick** of every paused condition (poison −5, regeneration +1, ...), logged with `trigger: 'turn'`. A condition with N ticks lasts N turns in battle.
-- When the battle ends, the clock **resumes**. Ticks used up by turns stay used up, and the time left until the next tick is kept (everything ahead is pushed back by the time spent paused).
+- When the battle ends, the clock **resumes**. Ticks used up by turns stay used up: each turn takes one interval off the end (`expires_at`). The time left until the next tick is kept as it was at the pause, so a condition with 4 s ticks hurts again at most 4 s after the battle. Everything ahead is pushed back by the time spent paused.
 - Conditions applied during battle start paused.
 - **AFK exploit:** a poisoned player could otherwise hide in a battle. So the battle gets a **turn timer**: a skipped turn still counts as a tick, and after a few skipped turns the player is dropped from the battle. The timer is battle work. The condition model already supports it: the battle calls `tick_conditions_for_turn!` for a skipped turn too, and `resume_conditions!` when it drops the player.
 - Built (migration `703_add_condition_pausing`): `pause_conditions!`, `resume_conditions!`, `tick_conditions_for_turn!`, `conditions_paused?`, a `conditions_paused_at` column on `users` and `realm_locations`, `paused_at` on `conditions`, and `trigger` on `condition_ticks`. Tests are in `test/services/condition_pausing_test.rb`.
