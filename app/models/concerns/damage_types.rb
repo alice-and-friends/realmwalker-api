@@ -9,6 +9,7 @@ module DamageTypes
 
   OTHER = %w[
     acid
+    bleeding
     cold
     fire
     force

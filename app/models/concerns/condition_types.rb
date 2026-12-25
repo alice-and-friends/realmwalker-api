@@ -95,10 +95,10 @@ module ConditionTypes
       harmful: true,
       stacking: 'stack',
       max_stacks: 3,
-      tick_interval_seconds: 60,
-      duration_seconds: 5 * 60,
+      tick_interval_seconds: 4, # Matches poison (Alice, 2026-12-25)
+      duration_seconds: 20,
       effects: {
-        on_tick: [{ type: 'damage', on: 'self', amount: 2, damage_type: 'slashing' }],
+        on_tick: [{ type: 'damage', on: 'self', amount: 2, damage_type: 'bleeding' }],
         while_active: [{ type: 'prevent_regeneration' }], # Stops basic regeneration (Regenerates)
       },
     },

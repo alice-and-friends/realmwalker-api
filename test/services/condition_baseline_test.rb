@@ -2,7 +2,7 @@
 
 require 'test_helper'
 
-# The real placeholder numbers for poison and basic regeneration (Tibia baseline, Alice 2026-12-24).
+# The real placeholder numbers for poison, bleeding and basic regeneration (Tibia baseline, Alice 2026-12-24).
 # Tests of the mechanics use FixedConditionNumbers instead, so only this file changes when these are balanced.
 class ConditionBaselineTest < ActiveSupport::TestCase
   setup do
@@ -32,6 +32,17 @@ class ConditionBaselineTest < ActiveSupport::TestCase
     assert_equal 70, hp_after(@dungeon, 40.seconds)
     assert_not @dungeon.affected_by?('poison')
     assert_equal 70, hp_after(@dungeon, 10.minutes)
+  end
+
+  test 'bleeding deals 2 bleeding damage every 4 seconds for 20 seconds, 10 in total' do
+    @dungeon.apply_condition!('bleeding', source: @player)
+
+    assert_equal 100, hp_after(@dungeon, 3.seconds)
+    assert_equal 98, hp_after(@dungeon, 4.seconds)
+    assert_equal 92, hp_after(@dungeon, 19.seconds)
+    assert_equal 90, hp_after(@dungeon, 20.seconds)
+    assert_not @dungeon.affected_by?('bleeding')
+    assert_equal ['bleeding'], @dungeon.condition_ticks.map { |tick| tick.result['damage_type'] }.uniq
   end
 
   test 'a player at 100 max HP regenerates 1 HP every 6 seconds' do
