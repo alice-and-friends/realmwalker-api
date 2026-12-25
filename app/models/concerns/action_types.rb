@@ -8,13 +8,19 @@ module ActionTypes
 
   class UnknownActionType < ArgumentError; end
 
-  Definition = Struct.new(:key, :name, :description, :targets, :item_name, :effects, :hit_chances, keyword_init: true) do
+  Definition = Struct.new(:key, :name, :description, :targets, :item_name, :effects, :hit_chances,
+                          :battle_only, keyword_init: true) do
     def hostile?
       targets == 'enemy'
     end
 
     def requires_target?
       targets == 'enemy'
+    end
+
+    # No effects: the battle round itself decides what happens (BattleRoundResolver)
+    def battle_only?
+      battle_only.present?
     end
 
     def requires_item?
@@ -44,7 +50,7 @@ module ActionTypes
 
     def validate!
       raise Effects::DefinitionError, "#{key}: targets must be one of #{TARGETS.join(', ')}" unless TARGETS.include?(targets)
-      raise Effects::DefinitionError, "#{key}: needs at least one effect" if effects.empty?
+      raise Effects::DefinitionError, "#{key}: needs at least one effect" if effects.empty? && !battle_only?
 
       effects.each_with_index do |effect, index|
         Effects.validate_definition!(effect, trigger: 'on_use')
@@ -103,6 +109,22 @@ module ActionTypes
         { type: 'remove_condition', condition: 'poison' },
       ],
     },
+    # Ends the battle, for now always successfully (Alice, 2026-12-25)
+    'flee' => {
+      name: 'Flee',
+      description: 'Run away and end the battle.',
+      targets: 'none',
+      battle_only: true,
+      effects: [],
+    },
+    # The only possible move while a condition prevents acting, and refused otherwise
+    'skip' => {
+      name: 'Continue',
+      description: "You can't act this turn",
+      targets: 'none',
+      battle_only: true,
+      effects: [],
+    },
   }.freeze
 
   DEFINITIONS = RAW_DEFINITIONS.to_h do |key, raw|
@@ -114,6 +136,7 @@ module ActionTypes
       item_name: raw[:item_name],
       effects: raw[:effects].map { |effect| effect.deep_stringify_keys.freeze }.freeze,
       hit_chances: DEFAULT_HIT_CHANCES.merge((raw[:hit_chances] || {}).stringify_keys).freeze,
+      battle_only: raw.fetch(:battle_only, false),
     )
     [key, definition.freeze]
   end.freeze

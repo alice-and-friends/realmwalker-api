@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 708) do
+ActiveRecord::Schema[7.0].define(version: 709) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pgcrypto"
   enable_extension "plpgsql"
@@ -33,6 +33,15 @@ ActiveRecord::Schema[7.0].define(version: 708) do
     t.index ["actor_type", "actor_id"], name: "index_actions_on_actor"
     t.index ["battle_id"], name: "index_actions_on_battle_id"
     t.index ["target_type", "target_id"], name: "index_actions_on_target"
+  end
+
+  create_table "battle_rounds", force: :cascade do |t|
+    t.bigint "battle_id", null: false
+    t.integer "turn", null: false
+    t.jsonb "events", default: [], null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["battle_id", "turn"], name: "index_battle_rounds_on_battle_id_and_turn", unique: true
   end
 
   create_table "battles", force: :cascade do |t|
@@ -350,6 +359,7 @@ ActiveRecord::Schema[7.0].define(version: 708) do
     t.index ["author_id"], name: "index_writings_on_author_id"
   end
 
+  add_foreign_key "battle_rounds", "battles"
   add_foreign_key "battles", "users", column: "player_id"
   add_foreign_key "conditions", "battles"
   add_foreign_key "dungeon_searches", "realm_locations"

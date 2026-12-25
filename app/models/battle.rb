@@ -4,15 +4,18 @@
 # end! or abandon!: they pause and resume the players' condition clocks and decide which conditions are carried out of
 # the battle. Setting the status directly skips that and leaves the player paused. See docs/conditions.md.
 class Battle < ApplicationRecord
-  END_REASONS = %w[won died fled timed_out abandoned].freeze
+  END_REASONS = %w[won lost died fled timed_out abandoned].freeze # 'died' and 'timed_out' are unused for now
 
   class NotOngoing < StandardError; end
+  class StaleTurn < StandardError; end # Not the next turn
+  class InvalidMove < StandardError; end # The message is for the player
 
   belongs_to :monster, optional: true # Useful for information retrieval after the Dungeon has been deleted
   belongs_to :player, class_name: 'User'
   belongs_to :opponent, polymorphic: true # User or Dungeon
   belongs_to :winner, polymorphic: true, optional: true
   has_many :actions, dependent: :delete_all
+  has_many :rounds, class_name: 'BattleRound', dependent: :delete_all
   has_many :conditions, dependent: nil # Applied in this battle, while it's ongoing. Battle#end! releases them
   alias_attribute :turns, :actions
 
@@ -26,13 +29,17 @@ class Battle < ApplicationRecord
   validate :must_fight_one_battle_at_a_time, on: :create
   validate :must_fight_someone_else, on: :create
   validate :must_have_living_participants, on: :create
-  validate :must_not_have_defeated_opponent, on: :create
+  validate :must_have_active_opponent, on: :create
   validates :end_reason, inclusion: { in: END_REASONS }, allow_nil: true
 
   before_validation :set_defaults, on: :create
   before_destroy(prepend: true) { abandon! if Battle.ongoing.exists?(id: id) } # Or its players would stay paused
 
   scope :ongoing, -> { where(status: Battle.statuses[:ongoing]) }
+  # A player can be on either side (PvP)
+  scope :ongoing_for, lambda { |user|
+    ongoing.where(player_id: user.id).or(ongoing.where(opponent_type: User.polymorphic_name, opponent_id: user.id))
+  }
   scope :stale, -> { ongoing.where('updated_at < ?', 1.hour.ago) }
 
   def self.with_preloads
@@ -80,6 +87,19 @@ class Battle < ApplicationRecord
       ConditionEvaluator.new(participant, now: now).evaluate_without_lock!
     end
     locked_participants.each { |participant| HpLedger.refresh_hp!(participant) }
+  end
+
+  # Plays one round: the player's move, the dungeon's reply and the turn tick (BattleRoundResolver). Returns the
+  # BattleRound. Playing a turn again returns the stored round and changes nothing.
+  # Raises InvalidMove, StaleTurn (not the next turn) or NotOngoing.
+  def take_turn!(action_type_key:, turn:, inventory_item_id: nil, rng: Random.new)
+    BattleRoundResolver.new(
+      self, action_type_key: action_type_key, inventory_item_id: inventory_item_id, turn: turn, rng: rng,
+    ).play!
+  end
+
+  def next_turn
+    rounds.maximum(:turn).to_i + 1
   end
 
   # Ends the battle, whatever the reason: applies the battle_end rule of every condition applied in it, then
@@ -181,8 +201,7 @@ class Battle < ApplicationRecord
     { player: player, opponent: opponent }.each do |role, participant|
       next unless participant.is_a?(User)
 
-      ongoing_battles = Battle.ongoing.where(player_id: participant.id)
-                              .or(Battle.ongoing.where(opponent_type: User.polymorphic_name, opponent_id: participant.id)).pluck(:id)
+      ongoing_battles = Battle.ongoing_for(participant).pluck(:id)
       next if ongoing_battles.empty?
 
       errors.add(role, "Cannot start battle, player is already in ongoing battle(s): #{ongoing_battles}")
@@ -198,12 +217,15 @@ class Battle < ApplicationRecord
     { player: player, opponent: opponent }.each do |role, participant|
       next unless participant.respond_to?(:max_hp)
 
-      errors.add(role, 'has no HP left') if participant[:hp]&.zero?
+      errors.add(role, :no_hp, message: 'has no HP left') if participant[:hp]&.zero?
     end
   end
 
-  def must_not_have_defeated_opponent
-    errors.add(:opponent, 'is already defeated') if opponent.is_a?(Dungeon) && opponent.defeated?
+  def must_have_active_opponent
+    return unless opponent.is_a?(Dungeon)
+
+    errors.add(:opponent, :defeated, message: 'is already defeated') if opponent.defeated?
+    errors.add(:opponent, :expired, message: 'has expired') if opponent.expired?
   end
 
   # A condition from before the battle that this one would duplicate once it leaves the battle

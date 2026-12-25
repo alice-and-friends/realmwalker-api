@@ -17,6 +17,7 @@ class User < ApplicationRecord
   has_many :writings, foreign_key: :author_id, inverse_of: :author, dependent: :nullify
   has_many :dungeon_searches, dependent: :delete_all
   has_many :searched_dungeons, through: :dungeon_searches, source: :dungeon
+  has_many :battles_as_player, class_name: 'Battle', foreign_key: :player_id, inverse_of: :player, dependent: nil
   belongs_to :portrait, optional: true
 
   serialize :auth0_user_data, Auth0UserData

@@ -59,6 +59,10 @@ Rails.application.routes.draw do
         post 'battle', to: 'dungeons#battle', as: :battle
         post 'search', to: 'dungeons#search', as: :search
       end
+      resources :battles, only: %i[show create] do
+        post 'actions', to: 'battles#take_action', as: :take_action
+        post 'abandon', to: 'battles#abandon', as: :abandon
+      end
       resources :ley_lines, only: [:show] do
         post 'capture', to: 'ley_lines#capture', as: :capture
       end

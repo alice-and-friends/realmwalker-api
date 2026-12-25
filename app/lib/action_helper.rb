@@ -9,8 +9,24 @@ class ActionHelper
     @actor = actor
   end
 
+  # Outside battle
   def available_actions(context: nil)
-    ActionTypes.all
+    ActionTypes.all.reject(&:battle_only?)
+  end
+
+  # What the player can do this turn, for BattleReport. PLACEHOLDER: no gear or level grants moves yet, so everyone has
+  # every move that needs no item. A move that needs an item is offered while the player carries one.
+  # A condition that prevents acting prevents every move, fleeing too; then 'skip' is the only one.
+  def available_battle_actions(battle)
+    return [] unless battle.battle_ongoing?
+    return [battle_action(ActionTypes.find('skip'))] if @actor.conditions_prevent_action?(battle: battle)
+
+    ActionTypes.all.reject { |action_type| action_type.key == 'skip' }.filter_map do |action_type|
+      next battle_action(action_type) unless action_type.requires_item?
+
+      inventory_item = @actor.inventory_items.joins(:item).where(items: { name: action_type.item_name }).order(:id).first
+      battle_action(action_type, inventory_item) if inventory_item
+    end
   end
 
   # def available_attack_actions
@@ -23,6 +39,16 @@ class ActionHelper
   end
 
   private
+
+  def battle_action(action_type, inventory_item = nil)
+    {
+      key: action_type.key,
+      name: action_type.name,
+      description: action_type.description,
+      inventory_item_id: inventory_item&.id,
+      disabled: false, # Impossible moves are left out for now
+    }
+  end
 
   # def resolve_polymorphic_target(id)
   #   return nil if id.nil?

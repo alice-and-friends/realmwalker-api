@@ -1,0 +1,159 @@
+# frozen_string_literal: true
+
+# Plays one round of a battle between a player and a dungeon, under one lock (Battle#take_turn! is the way in):
+#
+#  1. the player's move ('skip' if a condition prevents acting)
+#  2. the dungeon's reply: always an unarmed strike for now (Alice, 2026-12-25)
+#  3. one turn tick: the player's conditions, and what this battle put on the dungeon
+#
+# After each step the battle ends if someone is at 0 HP. If both are, the player wins. PLACEHOLDER ending: no rewards,
+# no death penalty. 'flee' ends the battle at once, without a reply or a tick. See docs/combat.md, "Battle rounds".
+class BattleRoundResolver
+  DUNGEON_ACTION = 'basic_attack' # Named "Unarmed Strike"
+
+  # rng: makes the hit rolls reproducible
+  def initialize(battle, action_type_key:, turn:, inventory_item_id: nil, rng: Random.new)
+    @battle_id = battle.id
+    @participants = battle.participants.compact # The opponent can be gone (a deleted dungeon)
+    @action_type_key = action_type_key.to_s
+    @inventory_item_id = inventory_item_id
+    @turn = turn
+    @rng = rng
+    @events = []
+  end
+
+  # Returns the BattleRound. A turn that was already played returns its stored round, also when it ended the battle.
+  def play!
+    ConditionLocks.lock!(@participants) do |locked|
+      # Participants first, then the battle: the same order as Battle#end!
+      @battle = Battle.lock.find(@battle_id)
+      @battle.rounds.find_by(turn: @turn) || play_new_round!(locked)
+    end
+  end
+
+  private
+
+  def play_new_round!(locked)
+    raise Battle::NotOngoing, "battle ##{@battle.id} has already ended" unless @battle.battle_ongoing?
+    raise Battle::StaleTurn, "turn #{@turn.inspect} is not the next turn (#{@battle.next_turn})" unless @turn == @battle.next_turn
+
+    @player, @opponent = @participants.map { |participant| locked.fetch(ConditionLocks.sort_key(participant)) }
+    raise Battle::InvalidMove, 'Your opponent is gone.' if @opponent.nil?
+    raise ArgumentError, 'only battles against a dungeon have rounds' unless @opponent.is_a?(Dungeon)
+
+    @battle.player = @player
+    @battle.opponent = @opponent
+    @narrator = BattleNarrator.new(@player, @opponent)
+    Battle.settle_locked!([@player, @opponent], Time.current)
+    must_be_a_possible_move!
+    play_steps!
+    @battle.rounds.create!(turn: @turn, events: @events)
+  end
+
+  def play_steps!
+    return if finish_if_down!(@narrator.already_defeated) # E.g. in another player's battle, since the last turn
+    return flee! if @action_type_key == 'flee'
+
+    player_move!
+    return if finish_if_down!
+
+    dungeon_reply!
+    return if finish_if_down!
+
+    tick_turn!
+    finish_if_down!
+  end
+
+  def must_be_a_possible_move!
+    raise Battle::InvalidMove, "Unknown action #{@action_type_key.inspect}." unless ActionTypes.valid?(@action_type_key)
+
+    prevented = @player.conditions_prevent_action?(battle: @battle)
+    raise Battle::InvalidMove, "You can't act this turn." if prevented && @action_type_key != 'skip'
+    raise Battle::InvalidMove, 'You can only skip a turn when you are unable to act.' if !prevented && @action_type_key == 'skip'
+  end
+
+  def player_move!
+    return skip!(@player, @opponent) if @action_type_key == 'skip'
+
+    action_type = ActionTypes.find(@action_type_key)
+    target = @opponent if action_type.requires_target?
+    execute!(@player, action_type, target, inventory_item: inventory_item_for(action_type))
+  end
+
+  def dungeon_reply!
+    return skip!(@opponent, @player) if @opponent.conditions_prevent_action?(battle: @battle)
+
+    execute!(@opponent, ActionTypes.find(DUNGEON_ACTION), @player)
+  end
+
+  def execute!(actor, action_type, target, inventory_item: nil)
+    resolver = ActionResolver.new(
+      actor: actor, action_type: action_type, target: target, inventory_item: inventory_item, battle: @battle, rng_seed: @rng.rand(2**31),
+    )
+    resolver.execute!
+    add_event(@narrator.action(actor, action_type, resolver.outcome))
+  rescue ActionResolverError => e
+    raise Battle::InvalidMove, e.message
+  end
+
+  def inventory_item_for(action_type)
+    return unless action_type.requires_item? && @inventory_item_id.present?
+
+    @player.inventory&.inventory_items&.find_by(id: @inventory_item_id) or raise Battle::InvalidMove, 'Item is not in your inventory.'
+  end
+
+  # Recorded as an action too, so whose turn it is (Battle#next_actor) stays right
+  def skip!(actor, target)
+    @battle.actions.create!(actor: actor, target: target, action_type_key: 'skip', executed_at: Time.current)
+    add_event(@narrator.cannot_act(actor))
+  end
+
+  def flee!
+    @battle.actions.create!(actor: @player, target: @opponent, action_type_key: 'flee', executed_at: Time.current)
+    @battle.end!(reason: 'fled')
+    add_event(@narrator.flee)
+  end
+
+  # What the player has ticks here whatever its source; on the dungeon only what this battle put there
+  def tick_turn!
+    [@player, @opponent].each do |subject|
+      refresh_hp!
+      hp = { @player.id => @player[:hp], @opponent.id => @opponent[:hp] }
+      result = ConditionEvaluator.new(subject, now: Time.current).tick_turn_without_lock!(battle: @battle)
+      # HP is exact after each tick. The conditions are those after all of this subject's ticks.
+      result.ticks.each do |tick|
+        hp[tick.result['recipient_id']] = tick.hp_after if tick.hp_after
+        add_event(@narrator.tick(tick), hp: hp)
+      end
+      result.expired.each { |condition| add_event(@narrator.expired(subject, condition)) }
+    end
+  end
+
+  # PLACEHOLDER (see the class comment). True if the battle ended.
+  def finish_if_down!(won_text = @narrator.won)
+    refresh_hp!
+    if @opponent[:hp].zero? || @opponent.defeated?
+      @battle.end!(reason: 'won', winner: @player)
+      add_event(won_text)
+    elsif @player[:hp].zero?
+      @battle.end!(reason: 'lost', winner: @opponent)
+      add_event(@narrator.lost)
+    else
+      return false
+    end
+    true
+  end
+
+  def add_event(text, hp: nil)
+    refresh_hp! # Actions work on their own locked copies
+    hp ||= { @player.id => @player[:hp], @opponent.id => @opponent[:hp] }
+    state = { player: @player, opponent: @opponent }.transform_values do |participant|
+      { hp: hp.fetch(participant.id), conditions: BattleReport.conditions_of(participant, @battle) }
+    end
+    @events << { text: text, **state }
+  end
+
+  def refresh_hp!
+    [@player, @opponent].each { |participant| HpLedger.refresh_hp!(participant) }
+  end
+end

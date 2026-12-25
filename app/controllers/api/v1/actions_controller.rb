@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
+# Actions outside battle. In a battle, the player acts through BattlesController (this one refuses).
 class Api::V1::ActionsController < Api::V1::ApiController
   before_action :find_action_type, only: [:create]
   before_action :find_target, only: [:create]
   before_action :find_inventory_item, only: [:create]
-  before_action :find_battle, only: [:create]
 
   def index
     # Returns list of available actions
@@ -18,7 +18,6 @@ class Api::V1::ActionsController < Api::V1::ApiController
       action_type: @action_type,
       target: @target,
       inventory_item: @inventory_item,
-      battle: @battle,
     )
     action = resolver.execute!
 
@@ -30,7 +29,7 @@ class Api::V1::ActionsController < Api::V1::ApiController
   private
 
   def action_params
-    @action_params ||= params.require(:action_intent).permit(:action_type_key, :target_type, :target_id, :inventory_item_id, :battle_id)
+    @action_params ||= params.require(:action_intent).permit(:action_type_key, :target_type, :target_id, :inventory_item_id)
   end
 
   def find_action_type
@@ -66,14 +65,5 @@ class Api::V1::ActionsController < Api::V1::ApiController
     @inventory_item = InventoryItem.find(id)
   rescue ActiveRecord::RecordNotFound
     render json: { error: "InventoryItem##{id} not found" }, status: :not_found
-  end
-
-  def find_battle
-    id = action_params[:battle_id]
-    return if id.blank?
-
-    @battle = Battle.with_preloads.find(id)
-  rescue ActiveRecord::RecordNotFound
-    render json: { error: "Battle##{id} not found" }, status: :not_found
   end
 end

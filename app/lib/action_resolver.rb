@@ -123,7 +123,7 @@ class ActionResolver
     # Raw column: execute! settles the actor first, and a preview (resolve!) must not settle or trip the guard
     raise ActionResolverError, 'You are down and cannot act.' if !@actor[:hp].nil? && @actor[:hp].to_i <= 0
     # Read-only check: a preview must not write ticks. execute! settles conditions before validating.
-    if @actor.respond_to?(:conditions_prevent_action?) && @actor.conditions_prevent_action?(@now)
+    if @actor.respond_to?(:conditions_prevent_action?) && @actor.conditions_prevent_action?(@now, battle: @battle)
       raise ActionResolverError, 'A condition prevents you from acting.'
     end
 
@@ -157,8 +157,14 @@ class ActionResolver
     raise ActionResolverError, "Wrong item: #{@action_type.name} needs a #{@action_type.item_name}."
   end
 
+  # In battle, a player acts through Battle#take_turn!, which also plays the opponent's reply and the turn tick
   def validate_battle_turn!
-    return if @battle.blank?
+    if @battle.blank?
+      raise ActionResolverError, "#{@action_type.name} is only possible in battle." if @action_type.battle_only?
+      raise ActionResolverError, 'You are in a battle.' if @actor.is_a?(User) && Battle.ongoing_for(@actor).exists?
+
+      return
+    end
     return if @battle.next_actor == @actor
 
     raise ActionResolverError, "Not your turn in battle ##{@battle.id}"
