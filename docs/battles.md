@@ -25,7 +25,7 @@ After each step the battle ends if someone is at 0 HP.
 
 | Request | Answer |
 |---|---|
-| `POST /battles` `{ battle: { opponentType: "Dungeon", opponentId } }` | 201 `{ battleId }`, or 200 for the ongoing battle against the same dungeon. 409 `{ error: "already_in_battle", battleId }`. 422 `{ error: "cannot_start", reason }`: `player_down`, `opponent_down`, `opponent_defeated` or `opponent_expired` |
+| `POST /battles` `{ battle: { opponentType: "Dungeon", opponentId } }` | 201 `{ battleId }`, or 200 for the ongoing battle against the same dungeon. 409 `{ error: "already_in_battle", battleId }`. 422 `{ error: "cannot_start", reason }`: `player_down`, `opponent_down`, `opponent_defeated` or `opponent_expired`. While dead: 409 `{ error: "player_dead", death }` ([death.md](death.md)) |
 | `GET /battles/:id` | `{ battle }` |
 | `POST /battles/:id/actions` `{ actionIntent: { actionTypeKey, inventoryItemId }, turn }` | `{ battle, events }`. 409 `{ error: "stale_turn" or "battle_ended", battle }`. 422 `{ error: "invalid_move", message }` |
 | `POST /battles/:id/abandon` | Flees, so it can't be used to dodge death: `{ battle }`, also if it had already ended. 422 `invalid_move` if a condition prevents acting. Only a battle whose dungeon is gone ends as `abandoned` |

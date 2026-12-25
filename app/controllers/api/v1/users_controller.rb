@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class Api::V1::UsersController < Api::V1::ApiController
+  allow_while_dead :update, :update_preference # Account and settings, not gameplay
+  allow_while_dead :respawn
+
   def me
     render json: @current_user
   end

@@ -62,7 +62,6 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'says why a battle cannot start' do
     { 'opponent_down' => -> { @dungeon.update_columns(hp: 0) },
-      'player_down' => -> { @user.update_columns(hp: 0) },
       'opponent_defeated' => -> { @dungeon.update_columns(status: 'defeated', defeated_at: Time.current) },
       'opponent_expired' => -> { @dungeon.update_columns(status: 'expired') } }.each do |reason, arrange|
       [@user, @dungeon].each { |entity| entity.update_columns(hp: 100) }
@@ -71,6 +70,14 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_entity
       assert_equal({ 'error' => 'cannot_start', 'reason' => reason }, json)
     end
+    assert_equal 0, Battle.count
+  end
+
+  test 'a dead player cannot start a battle' do
+    @user.update_columns(hp: 0)
+    start
+    assert_response :conflict
+    assert_equal({ 'error' => 'player_dead', 'death' => nil }, json) # HP set by hand: dead, but it cost nothing
     assert_equal 0, Battle.count
   end
 
