@@ -107,7 +107,7 @@ This replaces the earlier leaning that conditions tick by real time during battl
 | `next_tick_at` | Indexed. Lets a single query find whatever is due |
 | `timing` | `time` now. `turn` is reserved for stun-style effects later |
 
-**`condition_ticks`**: the tick log, append only.
+**`condition_ticks`**: the tick log, append only. All ticks of one settling are written with one INSERT (`ConditionTick.log!`, Alice 2026-12-25), however many were overdue.
 
 One row per effect result: `condition_id`, subject, source, `key`, `due_at` (when the tick was due, not when it was noticed), `event` (tick, apply, expire, remove), `trigger` (time or turn), `effect_type`, `result` (the effect result hash), `hp_before`, `hp_delta` (what was actually applied after capping), `hp_after`, `overkill`/`overheal`. Battles can later show ticks on their participants from this table, or copy them into their own log.
 
