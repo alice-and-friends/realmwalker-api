@@ -2,19 +2,15 @@
 
 # A battle as the API shows it to its player (BattlesController). Both sides must have been settled; it writes nothing.
 class BattleReport
-  # The conditions that count in this battle, one entry per type, oldest first: all sources' stacks added up, and the
-  # longest time left. turns_left counts ticks, one per battle turn; nil if permanent. What a dungeon has from outside
-  # this battle ticks by real time, so there it is only a count of the ticks left.
+  # The conditions that count in this battle, as in GET /users/me (HasConditions#conditions_report), plus turns_left:
+  # the ticks left, one per battle turn, nil if permanent. What a dungeon has from outside this battle ticks by real
+  # time, so there it is only a count of the ticks left.
   def self.conditions_of(participant, battle)
-    known = participant.conditions_counting_in(battle).select(&:known_type?).sort_by(&:id)
-    known.group_by(&:key).map do |key, instances|
-      ticks_left = instances.map(&:ticks_left)
-      {
-        key: key,
-        name: instances.first.name,
-        stacks: instances.sum(&:stacks),
-        turns_left: ticks_left.include?(nil) ? nil : ticks_left.max,
-      }
+    active = participant.conditions_counting_in(battle)
+    ticks_left = active.group_by(&:key).transform_values { |instances| instances.map(&:ticks_left) }
+    participant.conditions_report(active).map do |entry|
+      ticks = ticks_left.fetch(entry[:key])
+      entry.merge(turns_left: ticks.include?(nil) ? nil : ticks.max)
     end
   end
 

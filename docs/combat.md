@@ -85,7 +85,7 @@ After each step the battle ends if someone is at 0 HP.
 | `POST /battles/:id/abandon` | `{ battle }`, also if it had already ended |
 
 - `battle`: `id`, `status`, `endReason`, `turn` (the next one), `winner` (`player`, `opponent` or null), `player`, `opponent`, `availableActions`, `log` (`[{ turn, lines }]`).
-- `player` and `opponent`: `id`, `name`, `level`, `hp`, `maxHp`, `conditions` (`[{ key, name, stacks, turnsLeft }]`, one per type), and for a dungeon `icon`, the client's icon file name without `.svg`.
+- `player` and `opponent`: `id`, `name`, `level`, `hp`, `maxHp`, `conditions` (the same entries as in `GET /users/me`, see [conditions.md](conditions.md), plus `turnsLeft`: null if permanent), and for a dungeon `icon`, the client's icon file name without `.svg`.
 - `events`: `[{ text, player: { hp, conditions }, opponent: { hp, conditions } }]`, each with the state right after it. When several conditions tick, HP is exact per event, and conditions are those after all ticks of that side.
 
 Tests: `test/models/battle_round_test.rb`, `test/controllers/api/v1/battles_controller_test.rb`.

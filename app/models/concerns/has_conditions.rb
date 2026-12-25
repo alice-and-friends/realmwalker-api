@@ -154,8 +154,9 @@ module HasConditions
   # the same type are added up: all their stacks, and the longest time left. Settle first: it describes the moment the
   # subject was last settled, and writes nothing. Types that no longer exist do nothing, so they are left out.
   # - expires_in_seconds: rounded up, nil if it never expires or its clock is paused (in battle)
-  def conditions_report
-    known = conditions_active_at(hp_regen_settled_at || Time.current).select(&:known_type?).sort_by(&:id)
+  # - active: the conditions to report, by default all that are active (a battle passes those that count in it)
+  def conditions_report(active = conditions_active_at(hp_regen_settled_at || Time.current))
+    known = active.select(&:known_type?).sort_by(&:id)
     now = Time.current
     known.group_by(&:key).map do |key, instances|
       {

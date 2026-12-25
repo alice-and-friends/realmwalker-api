@@ -95,7 +95,8 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [battle.id, 'ongoing', nil, 1, nil, []], shown.values_at('id', 'status', 'endReason', 'turn', 'winner', 'log')
     assert_equal({ 'id' => @user.id, 'name' => @user.name, 'level' => @user.level, 'hp' => 100, 'maxHp' => 100, 'conditions' => [] }, shown['player'])
     assert_equal({ 'id' => @dungeon.id, 'name' => 'Cave Troll', 'level' => @dungeon.level, 'hp' => 100, 'maxHp' => 100,
-                   'conditions' => [{ 'key' => 'poison', 'name' => 'Poisoned', 'stacks' => 2, 'turnsLeft' => 10 }],
+                   'conditions' => [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'stacks' => 2, 'expiresInSeconds' => nil,
+                                     'blocksRegeneration' => false, 'turnsLeft' => 10 }],
                    'icon' => @dungeon.monster.name.downcase.tr(' ', '-') }, shown['opponent'])
     assert_equal %w[basic_attack venom_strike blood_maledict health_potion cleanse flee], shown['availableActions'].pluck('key')
     assert_equal({ 'key' => 'health_potion', 'name' => 'Drink Health Potion', 'description' => 'Restores a moderate amount of health.',
