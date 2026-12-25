@@ -10,7 +10,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   setup do
     Timecop.freeze(Time.zone.parse('2026-01-01 12:00:00'))
-    @user = User.first # The API user in tests
+    @user, @other_user = User.order(:id).first(2) # The API user in tests is the first one, so don't create more
     @dungeon = Dungeon.create!
     @dungeon.update_columns(name: 'Cave Troll')
     [@user, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
@@ -75,9 +75,9 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'only against an existing dungeon' do
-    start(generate_test_user, type: 'User')
+    start(@other_user, type: 'User')
     assert_response :unprocessable_entity
-    start(generate_test_user)
+    start(@other_user)
     assert_response :not_found
   end
 
@@ -112,7 +112,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "someone else's battle is not found" do
-    battle = Battle.start!(generate_test_user, @dungeon)
+    battle = Battle.start!(@other_user, @dungeon)
     get "/api/v1/battles/#{battle.id}", headers: generate_headers
     assert_response :not_found
     act(battle, 'flee')
