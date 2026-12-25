@@ -54,6 +54,11 @@ class Condition < ApplicationRecord
     known_type? ? definition.effects_for(trigger) : []
   end
 
+  # True if basic HP regeneration (Regenerates) stops while this is active, e.g. bleeding
+  def blocks_regeneration?
+    effects_for('while_active').any? { |effect| effect['type'] == 'prevent_regeneration' }
+  end
+
   # What happens to it when the battle it was applied in ends. An unknown type follows the default rule.
   def battle_end_rule
     known_type? ? definition.battle_end_rule(subject) : ConditionTypes::DEFAULT_BATTLE_END.fetch(ConditionTypes.battle_side(subject))

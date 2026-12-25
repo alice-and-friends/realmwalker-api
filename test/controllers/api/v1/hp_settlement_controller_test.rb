@@ -53,6 +53,21 @@ class Api::V1::HpSettlementControllerTest < ActionDispatch::IntegrationTest
     assert_equal 50, response.parsed_body['hp']['nextChangeInSeconds']
   end
 
+  test 'my user includes my conditions' do
+    Timecop.freeze(@t0)
+    get '/api/v1/users/me', headers: generate_headers
+    assert_equal [], response.parsed_body['conditions']
+
+    @user.apply_condition!('bleeding', stacks: 2, duration_seconds: 300)
+    Timecop.freeze(@t0 + 70.seconds)
+    get '/api/v1/users/me', headers: generate_headers
+
+    assert_response :ok
+    expected = { 'key' => 'bleeding', 'name' => 'Bleeding', 'harmful' => true, 'stacks' => 2, 'expiresInSeconds' => 230,
+                 'blocksRegeneration' => true, }
+    assert_equal [expected], response.parsed_body['conditions']
+  end
+
   test 'editing my user returns settled hp too' do
     @user.update_columns(hp_regen_settled_at: @t0) # rubocop:disable Rails/SkipsModelValidations
     Timecop.freeze(@t0 + (25 / @user.regeneration_per_hour).hours)

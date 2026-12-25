@@ -147,6 +147,25 @@ module HasConditions
     conditions.reload.reject { |condition| condition.expired?(now) }
   end
 
+  # The active conditions for a client to show (GET /users/me), one entry per type, oldest first. Several sources of
+  # the same type are added up: all their stacks, and the longest time left. Settle first: it describes the moment the
+  # subject was last settled, and writes nothing. Types that no longer exist do nothing, so they are left out.
+  # - expires_in_seconds: rounded up, nil if it never expires or its clock is paused (in battle)
+  def conditions_report
+    known = conditions_active_at(hp_regen_settled_at || Time.current).select(&:known_type?).sort_by(&:id)
+    now = Time.current
+    known.group_by(&:key).map do |key, instances|
+      {
+        key: key,
+        name: instances.first.name,
+        harmful: instances.first.harmful?,
+        stacks: instances.sum(&:stacks),
+        expires_in_seconds: longest_seconds_left(instances, now),
+        blocks_regeneration: instances.first.blocks_regeneration?,
+      }
+    end
+  end
+
   # Read-only variant of !can_act?
   def conditions_prevent_action?(now = Time.current)
     conditions_active_at(now).any? do |condition|
@@ -249,6 +268,12 @@ module HasConditions
   end
 
   private
+
+  def longest_seconds_left(instances, now)
+    return if instances.any? { |condition| condition.paused? || condition.permanent? }
+
+    [(instances.map(&:expires_at).max - now).ceil, 0].max
+  end
 
   # The regeneration rate and the HP cap depend on max_hp, so the time until now is settled with the old value
   # (the evaluator works on a freshly loaded copy) before a new one is saved. HP set in the same save is kept.

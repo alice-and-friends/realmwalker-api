@@ -1,0 +1,114 @@
+# frozen_string_literal: true
+
+require 'test_helper'
+
+# HasConditions#conditions_report: the active conditions as a client shows them, one entry per type.
+# Durations are placeholders that will be balanced, so expected values come from the definitions or are set here.
+class ConditionsReportTest < ActiveSupport::TestCase
+  setup do
+    @t0 = Time.zone.parse('2026-01-01 12:00:00')
+    Timecop.freeze(@t0)
+    @player = generate_test_user
+    @dragon = Dungeon.create!
+    @wolf = Dungeon.create!
+  end
+
+  teardown do
+    Timecop.return
+  end
+
+  def report_at(time)
+    Timecop.freeze(time)
+    @player.settle!
+    @player.conditions_report
+  end
+
+  test 'no conditions' do
+    assert_equal [], report_at(@t0)
+  end
+
+  test 'poison with stacks' do
+    @player.apply_condition!('poison', source: @dragon, stacks: 2)
+    duration = ConditionTypes.find('poison').duration_seconds
+
+    expected = { key: 'poison', name: 'Poisoned', harmful: true, stacks: 2, expires_in_seconds: duration, blocks_regeneration: false }
+    assert_equal [expected], report_at(@t0)
+    assert_equal duration - 5, report_at(@t0 + 5.4.seconds).first[:expires_in_seconds], 'rounded up'
+  end
+
+  test 'two sources of one type are one entry, with all stacks and the longest time left' do
+    @player.apply_condition!('poison', source: @dragon, stacks: 2, duration_seconds: 100)
+    @player.apply_condition!('poison', source: @wolf, stacks: 3, duration_seconds: 30)
+
+    report = report_at(@t0)
+    assert_equal 1, report.size
+    assert_equal 5, report.first[:stacks]
+    assert_equal 100, report.first[:expires_in_seconds]
+
+    report = report_at(@t0 + 30.seconds)
+    assert_equal 2, report.first[:stacks], 'the source that expired no longer counts'
+    assert_equal 70, report.first[:expires_in_seconds]
+  end
+
+  test 'a permanent condition has no time left, also next to one that expires' do
+    @player.apply_condition!('poison', source: @dragon, duration_seconds: nil)
+    @player.apply_condition!('poison', source: @wolf, duration_seconds: 30)
+    @player.apply_condition!('regeneration')
+
+    report = report_at(@t0)
+    assert_equal(%w[poison regeneration], report.pluck(:key))
+    assert_equal([nil, nil], report.pluck(:expires_in_seconds))
+    assert_not report.last[:harmful]
+  end
+
+  test 'in battle they are listed without time left, and with it again afterwards' do
+    @player.apply_condition!('sundered', duration_seconds: 100)
+    Timecop.freeze(@t0 + 40.seconds)
+    @player.pause_conditions!
+
+    assert_nil report_at(@t0 + 1.hour).first[:expires_in_seconds]
+
+    @player.resume_conditions!
+    assert_equal 60, @player.conditions_report.first[:expires_in_seconds]
+  end
+
+  test 'an expired condition is gone' do
+    @player.apply_condition!('sundered', duration_seconds: 20)
+
+    assert_equal 1, report_at(@t0 + 19.seconds).size
+    assert_equal [], report_at(@t0 + 20.seconds)
+  end
+
+  test 'bleeding blocks regeneration' do
+    @player.apply_condition!('bleeding')
+
+    assert report_at(@t0).first[:blocks_regeneration]
+  end
+
+  test 'a condition whose type no longer exists is left out' do
+    condition = @player.apply_condition!('poison')
+    @player.apply_condition!('sundered')
+    condition.update_columns(key: 'removed_type') # rubocop:disable Rails/SkipsModelValidations
+
+    assert_equal(['sundered'], report_at(@t0).pluck(:key))
+  end
+
+  test 'one query however many conditions, and no writes' do
+    @player.apply_condition!('poison', source: @dragon)
+    few = queries { @player.conditions_report }
+    %w[bleeding sundered stunned].each { |key| @player.apply_condition!(key, source: @wolf) }
+    @player.apply_condition!('poison', source: @wolf)
+    many = queries { @player.conditions_report }
+
+    assert_equal 1, few.size
+    assert_equal 1, many.size
+    assert_match(/\ASELECT/, many.first)
+  end
+
+  def queries(&block)
+    found = []
+    callback = ->(*, payload) { found << payload[:sql] unless payload[:name] == 'SCHEMA' }
+    ActiveSupport::Notifications.subscribed(callback, 'sql.active_record', &block)
+    found
+  end
+end

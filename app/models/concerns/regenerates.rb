@@ -42,7 +42,7 @@ module Regenerates
   # The same rules as ConditionEvaluator#accrue_regeneration_to and #accrue_regeneration
   def effective_regeneration_per_hour(running_conditions)
     return 0.0 if conditions_paused? || hp <= 0 || hp >= max_hp
-    return 0.0 if running_conditions.any? { |c| c.effects_for('while_active').any? { |e| e['type'] == 'prevent_regeneration' } }
+    return 0.0 if running_conditions.any?(&:blocks_regeneration?)
 
     regeneration_per_hour.to_f
   end
