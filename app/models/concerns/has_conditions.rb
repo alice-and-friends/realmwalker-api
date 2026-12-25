@@ -41,7 +41,7 @@ module HasConditions
 
     with_condition_lock do |locked|
       must_be_fighting_in(battle) if battle
-      evaluator = ConditionEvaluator.new(locked, now: now)
+      evaluator = ConditionEvaluator.new(locked, now: now, sides: ([locked, source].compact if battle))
       evaluator.evaluate_without_lock!
 
       scope = locked.conditions.where(key: definition.key)

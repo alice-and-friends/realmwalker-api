@@ -41,9 +41,11 @@ class ConditionEvaluator
     new(subject, now: now).tick_turn!(battle: battle)
   end
 
-  def initialize(subject, now: Time.current)
+  # sides: both sides of the battle, for effects on its turns (Effects.run stops once one is down)
+  def initialize(subject, now: Time.current, sides: nil)
     @subject = subject
     @now = now
+    @sides = sides
   end
 
   # Read-only: the Result an evaluation at `now` would give, without writing or locking anything. Works on a freshly
@@ -286,6 +288,7 @@ class ConditionEvaluator
       now: due_at,
       stacks: stacks,
       ledger: @ledger,
+      sides: (@sides if clock == 'turn'),
     )
     Effects.run(effects, ctx)
     # Condition triggers only settle HP. Their definitions are validated against this at boot; never drop silently.

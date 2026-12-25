@@ -59,6 +59,43 @@ class EffectsTest < ActiveSupport::TestCase
     assert_equal 'down', context.results.second['skipped']
   end
 
+  # --- The outcome is decided between every effect
+
+  test 'once the actor goes down, nothing after it in the move happens' do
+    @actor.update_columns(hp: 5)
+    schemas = [damage(on: 'target', amount: 1), damage(on: 'self', amount: 5), damage(on: 'target', amount: 12),
+               { 'type' => 'apply_condition', 'on' => 'target', 'condition' => 'poison' },
+               { 'type' => 'heal', 'on' => 'self', 'amount' => 25, 'revives' => true },]
+    %w[hit miss].each do |roll|
+      results = Effects.run(schemas, ctx(roll: roll)).results
+      assert_equal [nil, 'down', 'down', 'down'], results.drop(1).pluck('skipped'), roll
+    end
+    context = Effects.run(schemas, ctx(roll: 'hit'))
+    context.apply!
+    assert_equal [0, 99], [@actor.reload.hp, @target.reload.hp], 'what came before the cost still counts'
+  end
+
+  test 'once the target goes down, a cost listed after the hit is not paid' do
+    @target.update_columns(hp: 5)
+    results = Effects.run([damage(on: 'target', amount: 5), damage(on: 'self', amount: 5)], ctx(roll: 'hit')).results
+    assert_equal [nil, 'down'], results.pluck('skipped')
+  end
+
+  test 'a condition stops between effects in battle, but not by real time' do
+    @target.update_columns(hp: 3) # Has the condition; @actor is its source
+    schemas = [damage(on: 'self', amount: 3), damage(on: 'source', amount: 3)]
+    roles = { 'self' => @target, 'source' => @actor }
+    in_battle = EffectContext.new(roles: roles, trigger: 'on_tick', sides: [@target, @actor])
+    assert_equal [nil, 'down'], Effects.run(schemas, in_battle).results.pluck('skipped')
+    assert_equal [nil, nil], Effects.run(schemas, ctx(trigger: 'on_tick')).results.pluck('skipped')
+  end
+
+  test 'in battle nothing runs at all if a side is already down' do
+    @actor.update_columns(hp: 0)
+    context = EffectContext.new(roles: { 'self' => @target }, trigger: 'on_tick', sides: [@target, @actor])
+    assert_equal ['down'], Effects.run([damage(on: 'self', amount: 3)], context).results.pluck('skipped')
+  end
+
   test 'healing is capped at max hp and reports overheal' do
     @actor.update_columns(hp: 90)
     context = Effects.run([{ 'type' => 'heal', 'on' => 'self', 'amount' => 25 }], ctx(hostile: false))

@@ -27,8 +27,18 @@ module Effects
 
   # Runs effect definitions in order against a context. Results are collected in ctx.results;
   # nothing is written until ctx.apply! (or, for conditions, the evaluator persists).
+  #
+  # THE rule for who wins (Alice, 2026-12-25: "battle outcome is evaluated not just after each turn, but also between
+  # every effect"): as soon as an effect takes a side to 0 HP, no later effect runs, whether it belongs to the same
+  # move, the reply or another condition. An effect has one recipient, so the two sides can't go down together.
+  # In a battle that holds across runs. An action outside battle only stops for someone who went down during it.
+  # Conditions ticking by real time have no sides (EffectContext#sides), so there nothing is cut short.
   def self.run(schemas, ctx)
-    schemas.each { |schema| Effects::Factory.build(schema, ctx).run! }
+    down_before = ctx.battle? ? [] : ctx.sides_down
+    schemas.each do |schema|
+      effect = Effects::Factory.build(schema, ctx)
+      (ctx.sides_down - down_before).any? ? ctx.skip(effect, 'down') : effect.run!
+    end
     ctx
   end
 end

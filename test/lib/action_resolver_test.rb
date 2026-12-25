@@ -70,6 +70,14 @@ class ActionResolverTest < ActiveSupport::TestCase
     assert_equal 200, @dragon.reload.hp
   end
 
+  test 'a cost that kills the actor spares the target' do
+    @actor.update_columns(hp: 5)
+    action = execute('blood_maledict', roll: 'hit')
+
+    assert_equal [0, 200], [@actor.reload.hp, @dragon.reload.hp]
+    assert_equal [nil, 'down'], action.result_data['effects'].pluck('skipped')
+  end
+
   test 'conditions an action applies use the action timestamp' do
     clock = @t0
     Time.stub(:current, -> { clock += 1.second }) do # Every read of the clock is a second later
