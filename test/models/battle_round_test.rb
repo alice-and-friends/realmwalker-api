@@ -4,7 +4,7 @@ require 'test_helper'
 require 'support/fixed_condition_numbers'
 require 'support/fixed_rolls'
 
-# One round: the player's move, the dungeon's reply and the turn tick (docs/combat.md, "Battle rounds").
+# One round: the player's move, the dungeon's reply and the turn tick (docs/battles.md).
 # Pinned numbers (FixedConditionNumbers): poison 3 damage per stack, 10 ticks. An unarmed strike does 5, crits double.
 class BattleRoundTest < ActiveSupport::TestCase
   include FixedConditionNumbers

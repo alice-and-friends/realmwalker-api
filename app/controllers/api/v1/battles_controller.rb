@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The current user's battles against dungeons. Moves are idempotent per turn number (BattleRound). See docs/combat.md.
+# The current user's battles against dungeons. Moves are idempotent per turn number (BattleRound). See docs/battles.md.
 class Api::V1::BattlesController < Api::V1::ApiController
   before_action :find_opponent, only: %i[create]
   before_action :find_battle, only: %i[show take_action abandon]

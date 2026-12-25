@@ -7,7 +7,7 @@
 #  3. one turn tick: the player's conditions, and what this battle put on the dungeon
 #
 # After each step the battle ends if someone is at 0 HP. If both are, the player wins. PLACEHOLDER ending: no rewards,
-# no death penalty. 'flee' ends the battle at once, without a reply or a tick. See docs/combat.md, "Battle rounds".
+# no death penalty. 'flee' ends the battle at once, without a reply or a tick. See docs/battles.md.
 class BattleRoundResolver
   DUNGEON_ACTION = 'basic_attack' # Named "Unarmed Strike"
 
