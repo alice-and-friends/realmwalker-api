@@ -37,8 +37,8 @@ class ConditionEvaluator
   end
 
   # One battle turn = one tick of every paused condition (see #tick_turn_without_lock!)
-  def self.tick_turn!(subject, now: Time.current)
-    new(subject, now: now).tick_turn!
+  def self.tick_turn!(subject, now: Time.current, battle: nil)
+    new(subject, now: now).tick_turn!(battle: battle)
   end
 
   def initialize(subject, now: Time.current)
@@ -60,9 +60,9 @@ class ConditionEvaluator
     end
   end
 
-  def tick_turn!
+  def tick_turn!(battle: nil)
     @subject.with_condition_lock do |locked_subject|
-      self.class.new(locked_subject, now: @now).tick_turn_without_lock!
+      self.class.new(locked_subject, now: @now).tick_turn_without_lock!(battle: battle)
     end
   end
 
@@ -83,9 +83,13 @@ class ConditionEvaluator
   # of every paused, time-based condition that has ticks left, in the order they were applied.
   # Ticks are logged with trigger 'turn' and due_at = now. A condition whose last tick was used up expires.
   # Running (unpaused) conditions are not touched, so calling this outside battle does nothing.
-  def tick_turn_without_lock!
+  # A dungeon's own clock doesn't pause and several players can fight it, so there only the conditions applied in the
+  # given battle tick (approach C, Alice 2026-12-24).
+  def tick_turn_without_lock!(battle: nil)
     start!
-    conditions = @subject.conditions.paused.where(timing: 'time').order(:id).to_a.select(&:known_type?)
+    paused = @subject.conditions.paused
+    paused = paused.where(battle_id: battle&.id) unless @subject.conditions_paused?
+    conditions = paused.where(timing: 'time').order(:id).to_a.select(&:known_type?)
 
     conditions.select(&:ticks_remaining?).each do |condition|
       run_trigger(condition, 'on_tick', event: 'tick', due_at: @now, clock: 'turn')

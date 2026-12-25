@@ -81,6 +81,14 @@ class Condition < ApplicationRecord
     expires_at.nil? || next_tick_at <= expires_at
   end
 
+  # How many ticks it still has: the battle turns it lasts, in battle. nil = permanent.
+  def ticks_left
+    return if permanent?
+    return 0 unless ticks_remaining?
+
+    ((expires_at - next_tick_at) / tick_interval_seconds).floor + 1
+  end
+
   # A tick is due by time if the condition is running, its time has come and it hadn't expired by then
   def tick_due?(now)
     timing == 'time' && !paused? && next_tick_at <= now && ticks_remaining?

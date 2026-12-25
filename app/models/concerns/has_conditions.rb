@@ -111,18 +111,21 @@ module HasConditions
 
   # Sum of every active 'modifier' effect for a stat (attack, defense, hit_chance), each times its stacks.
   # Instances from different sources add up (placeholder; docs/effects.md).
-  def condition_modifier(stat)
-    active_conditions.sum do |condition|
+  # battle: see conditions_counting_in.
+  def condition_modifier(stat, battle: nil)
+    now = Time.current
+    ConditionEvaluator.evaluate!(self, now: now)
+    conditions_counting_in(battle, now).sum do |condition|
       amounts = condition.effects_for('while_active').select { |e| e['type'] == 'modifier' && e['stat'] == stat.to_s }
       amounts.sum { |e| e['amount'] } * condition.stacks
     end
   end
 
   # False while a condition with a 'prevent_action' effect is active (no game condition has one right now). Settles due ticks first.
-  def can_act?
+  def can_act?(battle: nil)
     now = Time.current
     ConditionEvaluator.evaluate!(self, now: now)
-    !conditions_prevent_action?(now)
+    !conditions_prevent_action?(now, battle: battle)
   end
 
   # True while a condition with a 'prevent_regeneration' effect is active (e.g. bleeding): basic HP
@@ -166,9 +169,20 @@ module HasConditions
     end
   end
 
+  # Read-only: the active conditions that count in a battle (nil: outside any battle). What a player put on a dungeon
+  # in a battle only counts in that battle, not for others who fight the same dungeon. All of a player's conditions
+  # count, because a player is in one battle at a time.
+  # WORKING ASSUMPTION, not Alice's decision (docs/conditions.md). To let them count for everyone, drop the filter.
+  def conditions_counting_in(battle, now = Time.current)
+    active = conditions_active_at(now)
+    return active if conditions_paused?
+
+    active.select { |condition| condition.battle_id.nil? || condition.battle_id == battle&.id }
+  end
+
   # Read-only variant of !can_act?
-  def conditions_prevent_action?(now = Time.current)
-    conditions_active_at(now).any? do |condition|
+  def conditions_prevent_action?(now = Time.current, battle: nil)
+    conditions_counting_in(battle, now).any? do |condition|
       condition.effects_for('while_active').any? { |e| e['type'] == 'prevent_action' }
     end
   end
@@ -258,9 +272,10 @@ module HasConditions
     ConditionEvaluator.new(self, now: now).evaluate_without_lock!
   end
 
-  # One battle turn: one tick of every paused condition. Returns a ConditionEvaluator::Result.
-  def tick_conditions_for_turn!
-    ConditionEvaluator.tick_turn!(self, now: Time.current)
+  # One battle turn: one tick of every paused condition, or on a dungeon (whose own clock runs on) of those applied
+  # in the given battle. Returns a ConditionEvaluator::Result.
+  def tick_conditions_for_turn!(battle: nil)
+    ConditionEvaluator.tick_turn!(self, now: Time.current, battle: battle)
   end
 
   def affected_by?(key)
