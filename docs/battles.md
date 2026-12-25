@@ -39,4 +39,4 @@ Tests: `test/models/battle_round_test.rb`, `test/controllers/api/v1/battles_cont
 ## To do
 
 - **Overkill and overheal in battle events.** They are computed (`HpLedger#change`) and stored in `actions.result_data` and `condition_ticks`, but the round's events and texts leave them out.
-- **Narrator in the style of the old one.** `Action#to_log_message` on the `turnbased` branch renders from any viewer's perspective ("John loses 7 hitpoints due to your attack. (3 overkill)"). `BattleNarrator` only knows the player's.
+- **Narrator in the style of the old one.** `Action#to_log_message` on the `turnbased` branch renders from any viewer's perspective ("John loses 7 hitpoints due to your attack. (3 overkill)"). `BattleNarrator` only knows the player's. Alice wants to keep it in some version, perhaps in the client (2026-12-25). For that, each event needs its facts next to `text` (who, whom, amount, damage type, overkill, condition), stored with the round so that earlier turns are never interpreted again.
