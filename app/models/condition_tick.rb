@@ -17,4 +17,17 @@ class ConditionTick < ApplicationRecord
   validates :event, inclusion: { in: EVENTS }
 
   scope :chronological, -> { order(:due_at, :id) }
+
+  # Saves new ticks with one INSERT, however many there are: a player who comes back after a while can have many.
+  # insert_all! skips validations and callbacks, so they are validated here first (there are no callbacks). Ids follow
+  # the given order, which `chronological` relies on for ticks due at the same time.
+  # The given objects don't get their id, so they are made readonly: saving one would log it twice.
+  def self.log!(ticks)
+    return if ticks.empty?
+
+    ticks.each(&:validate!)
+    now = Time.current
+    insert_all!(ticks.map { |tick| tick.attributes.except('id').merge('created_at' => now) }) # rubocop:disable Rails/SkipsModelValidations
+    ticks.each(&:readonly!)
+  end
 end

@@ -122,7 +122,7 @@ class ConditionEvaluator
     clock = condition.paused? ? 'turn' : 'time'
     run_trigger(condition, trigger, event: event, due_at: @now, clock: clock, stacks: stacks)
     @ledger.apply!
-    @ticks.each(&:save!)
+    ConditionTick.log!(@ticks)
     @ticks
   end
 
@@ -262,7 +262,7 @@ class ConditionEvaluator
     remaining.each { |condition| condition.save! if condition.changed? }
     Condition.where(id: expired.map(&:id)).delete_all if expired.any?
     @ledger.apply!
-    @ticks.each(&:save!)
+    ConditionTick.log!(@ticks)
     build_result(expired)
   end
 
