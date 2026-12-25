@@ -8,11 +8,11 @@ The first playable version (Alice, 2026-12-25). Background and design decisions 
 
 1. The player's move, through `ActionResolver#execute!`.
 2. The dungeon's reply. Every dungeon uses the unarmed strike for now (Alice): the existing `basic_attack`, whose name is "Unarmed Strike".
-3. One turn tick: every condition the player has, and the conditions **this battle** put on the dungeon (approach C in [conditions.md](conditions.md)).
+3. One turn tick: every condition the player has, and the conditions **this battle** put on the dungeon (approach C in [conditions.md](conditions.md)). They tick one at a time, both sides in one queue: **first applied, first to tick** (`applied_at`, then id; Alice, 2026-12-25). Reapplying a condition adds stacks but keeps its place, and all its stacks tick as one. A condition wears off right after its last tick, as part of the same step (also when that tick took someone to 0 HP; no condition has effects on wearing off today). The queue stops as soon as someone is at 0 HP, and what is left in it doesn't tick or use up a turn.
 
-After each step the battle ends if someone is at 0 HP.
+After each step, and after each condition's tick, the battle ends if someone is at 0 HP.
 
-- **Endings.** 0 HP ends the battle as `won` (the dungeon is down, or was defeated in the meantime) or `lost` (the player is down). If both are at 0 HP after the same step, the player wins, but dies too. A player at 0 HP dies with the usual penalties ([death.md](death.md)). **Placeholder:** a win gives no rewards, and the dungeon stays `active` on the map with 0 HP, where `Battle.start!` refuses it.
+- **Endings.** 0 HP ends the battle as `won` (the dungeon is down, or was defeated in the meantime) or `lost` (the player is down). If one move or tick takes both to 0 HP, the player wins, but dies too. Today only Blood Maledict can: it costs the player HP before it hits. A player at 0 HP dies with the usual penalties ([death.md](death.md)). **Placeholder:** a win gives no rewards, and the dungeon stays `active` on the map with 0 HP, where `Battle.start!` refuses it.
 - **Flee** (Alice: "just end the battle in a way that observes condition transfer rules") always succeeds: the battle ends as `fled`, with no reply and no tick.
 - **Unable to act** (a `prevent_action` condition): the player's only move is `skip`. The dungeon still replies and the turn ticks. `skip` is refused otherwise. **Working assumption, not Alice's decision:** this prevents fleeing too. No game condition does this at the moment. When one comes back: a condition the dungeon's reply applies already ticks at the end of that same round, so it needs two ticks to cost the player a turn.
 - **Playing a turn is idempotent.** Each round is a `battle_rounds` row, unique per battle and turn number, with the events that were sent. Sending a played turn again returns those events, also for the move that ended the battle.
@@ -32,7 +32,7 @@ After each step the battle ends if someone is at 0 HP.
 
 - `battle`: `id`, `status`, `endReason`, `turn` (the next one), `winner` (`player`, `opponent` or null), `death` (what it cost the player, or null, see [death.md](death.md)), `player`, `opponent`, `availableActions`, `log` (`[{ turn, lines }]`).
 - `player` and `opponent`: `id`, `name`, `level`, `hp`, `maxHp`, `conditions` (the same entries as in `GET /users/me`, see [conditions.md](conditions.md), plus `turnsLeft`: null if permanent), and for a dungeon `icon`, the client's icon file name without `.svg`.
-- `events`: `[{ text, player: { hp, conditions }, opponent: { hp, conditions } }]`, each with the state right after it. When several conditions tick, HP is exact per event, and conditions are those after all ticks of that side.
+- `events`: `[{ text, player: { hp, conditions }, opponent: { hp, conditions } }]`, each with the state right after it, also for each condition that ticks.
 
 Tests: `test/models/battle_round_test.rb`, `test/controllers/api/v1/battles_controller_test.rb`.
 

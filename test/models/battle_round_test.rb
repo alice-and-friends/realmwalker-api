@@ -126,6 +126,97 @@ class BattleRoundTest < ActiveSupport::TestCase
     assert_equal 97, @player.reload.hp
   end
 
+  # --- The order of the ticks: first applied first, across both sides
+
+  # Poison on both sides (3 damage per stack), the player's applied `player_at` seconds after t0 and the dungeon's `dungeon_at`
+  def poison_both(player_at:, dungeon_at:)
+    { @player => [player_at, @dungeon], @dungeon => [dungeon_at, @player] }.sort_by { |_, (at, _)| at }.map do |subject, (at, source)|
+      Timecop.freeze(@t0 + at.seconds) { subject.apply_condition!('poison', source: source, battle: @battle) }
+    end
+    Timecop.freeze(@t0 + 10.seconds)
+  end
+
+  YOUR_POISON = 'Your poison hurts the cave troll for 3.'
+  ITS_POISON = "The cave troll's poison hurts you for 3."
+
+  test 'the older condition ticks first, whichever side it is on' do
+    poison_both(player_at: 2, dungeon_at: 1)
+    round = play('basic_attack', 'miss', 'miss')
+    assert_equal [YOUR_POISON, ITS_POISON], texts(round).last(2)
+    assert_equal([[100, 97], [97, 97]], round.events.last(2).map { |event| [event['player']['hp'], event['opponent']['hp']] })
+    assert_equal([9, 10], round.events[-2].values_at('opponent', 'player').map { |side| side['conditions'].first['turns_left'] },
+                 'each event shows the conditions right after it')
+    assert_equal [YOUR_POISON, ITS_POISON], texts(play('basic_attack', 'miss', 'miss')).last(2), 'the same order every turn'
+  end
+
+  test 'the older condition ticks first when it is on the player' do
+    poison_both(player_at: 1, dungeon_at: 2)
+    assert_equal [ITS_POISON, YOUR_POISON], texts(play('basic_attack', 'miss', 'miss')).last(2)
+  end
+
+  test 'both would go down: the older poison on the dungeon wins the battle, and the player lives' do
+    poison_both(player_at: 2, dungeon_at: 1)
+    [@player, @dungeon].each { |entity| entity.update_columns(hp: 3) }
+    round = play('basic_attack', 'miss', 'miss')
+
+    assert_equal [YOUR_POISON, 'You defeat the cave troll.'], texts(round).last(2)
+    assert_equal 'won', @battle.reload.end_reason
+    assert_equal [3, 0], hps
+    assert_equal 0, Action.deaths_of(@player).count
+    assert_equal 0, @player.condition_ticks.count, "the player's poison didn't tick"
+    assert_equal 10, @player.conditions.first.ticks_left, 'and kept that tick'
+  end
+
+  test 'both would go down: the older poison on the player loses the battle, and the dungeon lives' do
+    poison_both(player_at: 1, dungeon_at: 2)
+    [@player, @dungeon].each { |entity| entity.update_columns(hp: 3) }
+    round = play('basic_attack', 'miss', 'miss')
+
+    assert_equal [ITS_POISON, 'The cave troll defeats you.', 'You are dead.'], texts(round).last(3)
+    assert_equal 'lost', @battle.reload.end_reason
+    assert_equal [0, 3], hps
+    assert_equal 1, Action.deaths_of(@player).count
+    assert_equal 0, @dungeon.condition_ticks.count
+  end
+
+  test 'conditions applied at the same moment tick in the order they were created' do
+    [[@dungeon, @player], [@player, @dungeon]].each do |first, second|
+      battle = @battle
+      first.apply_condition!('poison', source: second, battle: battle)
+      second.apply_condition!('poison', source: first, battle: battle)
+      expected = first == @player ? [ITS_POISON, YOUR_POISON] : [YOUR_POISON, ITS_POISON]
+      assert_equal expected, texts(play('basic_attack', 'miss', 'miss')).last(2)
+
+      @battle.abandon!
+      [@player, @dungeon].each { |entity| entity.conditions.delete_all }
+      @battle = Battle.start!(@player, @dungeon)
+    end
+  end
+
+  test 'applied_at decides before the id' do
+    poison_both(player_at: 1, dungeon_at: 2)
+    @dungeon.conditions.first.update_columns(applied_at: @t0)
+    assert_equal [YOUR_POISON, ITS_POISON], texts(play('basic_attack', 'miss', 'miss')).last(2)
+  end
+
+  test 'stacks tick together as one event, in the place of the first one' do
+    poison_both(player_at: 2, dungeon_at: 1)
+    Timecop.freeze(@t0 + 20.seconds)
+    @dungeon.apply_condition!('poison', source: @player, battle: @battle, stacks: 2)
+    round = play('basic_attack', 'miss', 'miss')
+
+    assert_equal ['Your poison hurts the cave troll for 9.', ITS_POISON], texts(round).last(2)
+    assert_equal 1, @dungeon.condition_ticks.count
+  end
+
+  test 'a poison that kills with its last tick is gone' do
+    @player.apply_condition!('poison', source: @dungeon, battle: @battle, duration_seconds: 60)
+    @player.update_columns(hp: 3)
+    round = play('basic_attack', 'miss', 'miss')
+    assert_equal [ITS_POISON, 'The poison on you wears off.', 'The cave troll defeats you.', 'You are dead.'], texts(round).last(4)
+    assert_not @player.reload.affected_by?('poison')
+  end
+
   # --- Unable to act (test-only condition: no game condition prevents acting now)
 
   test 'a player who cannot act can only skip; the dungeon still replies and the turn ticks' do
@@ -134,8 +225,8 @@ class BattleRoundTest < ActiveSupport::TestCase
     %w[basic_attack flee].each { |key| assert_raises(Battle::InvalidMove, key) { play(key, 'hit', 'hit') } }
 
     round = play('skip', 'hit')
-    assert_equal ["You can't act this turn.", 'The cave troll strikes you for 5.', "The cave troll's poison hurts you for 3.",
-                  'The test stun on you wears off.'], texts(round)
+    assert_equal ["You can't act this turn.", 'The cave troll strikes you for 5.', 'The test stun on you wears off.',
+                  "The cave troll's poison hurts you for 3."], texts(round)
     assert_equal [92, 100], hps
 
     assert_raises(Battle::InvalidMove) { play('skip', 'hit') }
