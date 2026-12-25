@@ -130,7 +130,7 @@ class HpSettlementTest < ActiveSupport::TestCase
     Timecop.freeze(@t0)
     @dragon.update_columns(hp: 100, max_hp: 100) # rubocop:disable Rails/SkipsModelValidations
     @dragon.apply_condition!('poison', source: @player)
-    @player.apply_condition!('stunned', duration_seconds: 600) # The action is refused after both participants were settled
+    @player.apply_condition!('test_stun', duration_seconds: 600) # The action is refused after both participants were settled
 
     Timecop.freeze(@t0 + 1.minute)
     HpSettlement.track do

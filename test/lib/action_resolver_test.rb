@@ -119,7 +119,7 @@ class ActionResolverTest < ActiveSupport::TestCase
 
   test 'a stunned actor cannot act' do
     Timecop.freeze(@t0)
-    @actor.apply_condition!('stunned', source: @dragon)
+    @actor.apply_condition!('test_stun', source: @dragon)
     assert_raises(ActionResolverError) { execute('basic_attack', roll: 'hit') }
   end
 
@@ -153,7 +153,7 @@ class ActionResolverTest < ActiveSupport::TestCase
   test 'resolve! is a pure preview, even for a stunned or poisoned actor' do
     Timecop.freeze(@t0 - 5.minutes)
     @actor.apply_condition!('poison', source: @dragon)
-    @actor.apply_condition!('stunned', source: @dragon) # Expired by @t0
+    @actor.apply_condition!('test_stun', source: @dragon) # Expired by @t0
     ticks_before = ConditionTick.count
     hp_before = @actor.reload.hp
 
@@ -163,7 +163,7 @@ class ActionResolverTest < ActiveSupport::TestCase
     assert_equal ticks_before, ConditionTick.count
     assert_equal hp_before, @actor.reload.hp
 
-    @actor.apply_condition!('stunned', source: @dragon)
+    @actor.apply_condition!('test_stun', source: @dragon)
     ticks_before = ConditionTick.count
     Timecop.freeze(@t0 + 30.seconds)
     stunned = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, roll: 'hit')

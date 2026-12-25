@@ -36,7 +36,7 @@ class ConditionTest < ActiveSupport::TestCase
     definition.effects = { 'on_tick' => [{ 'type' => 'damage', 'on' => 'target', 'amount' => 3, 'damage_type' => 'poison' }] }
     assert_raises(Effects::DefinitionError, "conditions have no 'target' role") { definition.validate! }
 
-    definition = ConditionTypes.find('stunned').dup
+    definition = ConditionTypes.find('test_stun').dup
     definition.max_stacks = 3
     assert_raises(Effects::DefinitionError, 'only stack conditions can have stacks') { definition.validate! }
   end
@@ -168,11 +168,11 @@ class ConditionTest < ActiveSupport::TestCase
   test 'unique conditions keep one instance whatever the source' do
     other_dungeon = Dungeon.create!
     Timecop.freeze(@t0)
-    @player.apply_condition!('stunned', source: @dragon)
+    @player.apply_condition!('test_stun', source: @dragon)
     Timecop.freeze(@t0 + 30.seconds)
-    stunned = @player.apply_condition!('stunned', source: other_dungeon)
+    stunned = @player.apply_condition!('test_stun', source: other_dungeon)
 
-    assert_equal 1, @player.conditions.where(key: 'stunned').count
+    assert_equal 1, @player.conditions.where(key: 'test_stun').count
     assert_equal 1, stunned.stacks
     assert_equal @dragon.id, stunned.source_id, 'the first source is kept'
     assert_equal @t0 + 90.seconds, stunned.expires_at
@@ -221,8 +221,8 @@ class ConditionTest < ActiveSupport::TestCase
   test 'while_active modifiers add up across stacks and sources' do
     other_dungeon = Dungeon.create!
     Timecop.freeze(@t0)
-    @player.apply_condition!('sundered', source: @dragon, stacks: 2)
-    @player.apply_condition!('sundered', source: other_dungeon)
+    @player.apply_condition!('test_sunder', source: @dragon, stacks: 2)
+    @player.apply_condition!('test_sunder', source: other_dungeon)
 
     Timecop.freeze(@t0 + 1.minute)
     assert_equal(-6, @player.condition_modifier(:defense))
@@ -231,10 +231,10 @@ class ConditionTest < ActiveSupport::TestCase
     assert_equal 0, @player.condition_modifier(:defense), 'expired'
   end
 
-  test 'stunned prevents acting until it expires' do
+  test 'a stun prevents acting until it expires' do
     Timecop.freeze(@t0)
     assert @player.can_act?
-    @player.apply_condition!('stunned', source: @dragon)
+    @player.apply_condition!('test_stun', source: @dragon)
 
     Timecop.freeze(@t0 + 30.seconds)
     assert_not @player.can_act?

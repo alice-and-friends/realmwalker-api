@@ -185,7 +185,7 @@ class ConditionPausingTest < ActiveSupport::TestCase
   test 'a stun applied in battle lasts one turn' do
     Timecop.freeze(@t0)
     @player.pause_conditions!
-    @player.apply_condition!('stunned', source: @dragon)
+    @player.apply_condition!('test_stun', source: @dragon)
     Timecop.freeze(@t0 + 1.hour)
     assert_not @player.can_act?
 

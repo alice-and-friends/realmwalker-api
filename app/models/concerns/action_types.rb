@@ -85,15 +85,6 @@ module ActionTypes
         { type: 'damage', on: 'target', amount: 12, damage_type: 'necrotic' },
       ],
     },
-    'sunder' => {
-      name: 'Sunder Armor',
-      description: 'A heavy blow that weakens the target\'s defence.',
-      targets: 'enemy',
-      effects: [
-        { type: 'damage', on: 'target', amount: 3, damage_type: 'slashing' },
-        { type: 'apply_condition', on: 'target', condition: 'sundered' },
-      ],
-    },
     'health_potion' => {
       name: 'Drink Health Potion',
       description: 'Restores a moderate amount of health.',

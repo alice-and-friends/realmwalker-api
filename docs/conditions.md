@@ -5,7 +5,7 @@ Status (2026-12-13): **steps 1, 2, the effects part of step 5 and basic HP regen
 Alice proposed this as the first piece of work: build a really good condition system and HP, and postpone battles. Design background is in [combat.md](combat.md), under "Design input from Alice" and "Conditions".
 
 **What was built, and the defaults chosen for open decisions** (simple and reversible, flagged for Alice):
-- `Condition`, `ConditionTick`, `ConditionTypes` (in code, with effects by trigger: `poison` 3 damage per stack every 4 s for 40 s, stacks to 5; `regeneration` +1 HP every 60 s, permanent, now only *bonus* regeneration; `bleeding` 2 damage per stack every 60 s for 5 min, stacks to 3, blocks basic regeneration; `sundered` −2 defence per stack; `stunned` can't act; **placeholder numbers**), the `HasConditions` concern on `User` and `Dungeon`, and `ConditionEvaluator`. Migrations 702, 703, 705.
+- `Condition`, `ConditionTick`, `ConditionTypes` (in code, with effects by trigger: `poison` 3 damage per stack every 4 s for 40 s, stacks to 5; `regeneration` +1 HP every 60 s, permanent, now only *bonus* regeneration; `bleeding` 2 damage per stack every 60 s for 5 min, stacks to 3, blocks basic regeneration; **placeholder numbers**; `stunned` and `sundered` were removed from the game for now, Alice 2026-12-25), the `HasConditions` concern on `User` and `Dungeon`, and `ConditionEvaluator`. Migrations 702, 703, 705.
 - API: `apply_condition!(key, source:, source_action:, stacks:, **overrides)`, `remove_condition!(key, source: :any)`, `evaluate_conditions!`, `condition_modifier(stat)`, `can_act?`, `pause_conditions!`, `resume_conditions!`, `tick_conditions_for_turn!`, `regeneration_blocked?`, `affected_by?(key)`, `conditions`, `condition_ticks`.
 - **No time parameter** (Alice, 2026-12-20: there is no need to change time outside testing). Every public method uses the current time, and `ActionResolver` takes one timestamp per action. Tests move the clock with Timecop. Only the internals take a time: `ConditionEvaluator`, `EffectContext`, `apply_condition_at!` / `remove_condition_at!` (so an action applies its conditions at the action's timestamp), and the read-only queries `conditions_active_at(time)` / `conditions_prevent_action?(time)`.
 - **Locking** (2026-12-20): an evaluation or action locks every row it may write up front, in one global order (class, then id): the subjects plus the sources of their conditions whose type has effects on 'source' (`ConditionLocks`). Without this, two players draining each other could deadlock. Known limit: the set is read before locking. At the top level a change in between rolls back and retries; inside another transaction (e.g. an action, which pre-locks its participants' sources) a source added in that window is locked last, out of order. Postgres then detects any resulting deadlock and aborts one side with `ActiveRecord::Deadlocked` rather than hanging. Reaching it needs a condition type with 'source' effects (none exist yet) applied with a new source at the same moment.
@@ -66,16 +66,18 @@ This replaces the earlier leaning that conditions tick by real time during battl
   | | Player | Dungeon |
   |---|---|---|
   | Default (types that omit it) | keep | remove |
-  | `stunned` (Alice's example) | remove | remove |
+  | Exception, e.g. a stun (Alice's example) | remove | remove |
+
+  The stun was the example that made this a rule per type. `stunned` (and `sundered`) are out of the game for now (Alice, 2026-12-25), so every current type uses the default. The support stays: `battle_end`, `prevent_action` and `modifier` effects are tested with test-only types (`test/support/test_condition_types.rb`).
 
   So a player poisoned by a dungeon keeps the poison, also after fleeing or winning. A dungeon loses the poison a player gave it, which prevents wearing it down over several short battles.
 - **Only conditions applied in that battle are affected.** `apply_condition!(..., battle:)` stores `conditions.battle_id` while the battle is ongoing, and actions taken in a battle pass it on. Conditions from before the battle stay; the player's resume.
 - **On a dungeon**, a condition applied in a battle starts paused, so real time doesn't tick it. It is a separate instance from the same player's condition from before the battle, because the two run on different clocks (the unique index allows one of each). The turn ticks for it are step 2: until then it does nothing.
-- **On a player**, reapplying a condition from before the battle strengthens or refreshes that same instance, which still counts as from before. Exception: if the type is removed from players at the end (`stunned`), renewing it in battle makes it part of that battle, so it goes when the battle ends.
+- **On a player**, reapplying a condition from before the battle strengthens or refreshes that same instance, which still counts as from before. Exception: if the type is removed from players at the end (a stun), renewing it in battle makes it part of that battle, so it goes when the battle ends.
 - **`Battle#end!(reason:, winner: nil)`** applies the rules, resumes the players' clocks and stores `end_reason` (`won`, `died`, `fled`, `timed_out`, `abandoned`) and `ended_at`. `abandon!` is `end!(reason: 'abandoned')`, the only reason used so far. Removed conditions are deleted without running `on_expire`; their ticks stay in the log. Kept ones run on real time from that moment.
 - **`Battle.start!` refuses** a side at 0 HP, a defeated dungeon, and a player (on either side) who is already in an ongoing battle.
 - Destroying a battle, or a dungeon with ongoing battles, abandons those battles first, so no player stays paused. A dungeon's battle records are kept.
-- **Working assumption, not Alice's decision:** modifiers and blockers a player puts on a dungeon (e.g. `sundered`, `stunned`) only count in that player's battle. To be built in step 2 and easy to change. Today `condition_modifier` and `can_act?` count every instance.
+- **Working assumption, not Alice's decision:** modifiers and blockers a player puts on a dungeon (a weakened defence, a stun; no current type has one) only count in that player's battle. To be built in step 2 and easy to change. Today `condition_modifier` and `can_act?` count every instance.
 - Tests: `test/models/battle_test.rb`.
 
 ## What's already decided
@@ -168,7 +170,7 @@ Saving `hp` does **not** move the regeneration clock (`hp_regen_settled_at`): on
 
 ## Applying and removing conditions
 
-- **Built:** effects `apply_condition` and `remove_condition`, used by the placeholder moves Venom Strike, Sunder Armor and Cleanse. `POST /actions` now applies outcomes, with or without a battle.
+- **Built:** effects `apply_condition` and `remove_condition`, used by the placeholder moves Venom Strike and Cleanse (Sunder Armor was removed with `sundered`). `POST /actions` now applies outcomes, with or without a battle.
 - ~~Regeneration as a permanent condition granted to every user, plus a backfill~~ Replaced: basic regeneration is built into HP (see above). Whether dungeons regenerate is still a decision.
 
 ## API

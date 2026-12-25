@@ -187,15 +187,15 @@ class ConditionEvaluatorTest < ActiveSupport::TestCase
 
   test 'conditions without tick effects tick silently and expire' do
     Timecop.freeze(@t0)
-    @player.apply_condition!('sundered', source: @dragon)
+    @player.apply_condition!('test_sunder', source: @dragon)
     Timecop.freeze(@t0 + 4.minutes)
     result = @player.evaluate_conditions!
     assert_empty result.ticks
-    assert @player.affected_by?('sundered')
+    assert @player.affected_by?('test_sunder')
 
     Timecop.freeze(@t0 + 5.minutes)
     result = @player.evaluate_conditions!
-    assert_equal ['sundered'], result.expired.map(&:key)
-    assert_not @player.affected_by?('sundered')
+    assert_equal ['test_sunder'], result.expired.map(&:key)
+    assert_not @player.affected_by?('test_sunder')
   end
 end

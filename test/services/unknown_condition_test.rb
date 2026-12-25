@@ -16,7 +16,7 @@ class UnknownConditionTest < ActiveSupport::TestCase
     @dragon = Dungeon.create!
     Timecop.freeze(@t0)
     @poison = @player.apply_condition!('poison', source: @dragon)
-    @removed = @player.apply_condition!('sundered', source: @dragon)
+    @removed = @player.apply_condition!('test_sunder', source: @dragon)
     @removed.update_columns(key: 'retired_type') # rubocop:disable Rails/SkipsModelValidations
     ConditionTypes.reported_unknown_keys.clear
   end
@@ -75,7 +75,7 @@ class UnknownConditionRequestTest < ActionDispatch::IntegrationTest
   include FixedConditionNumbers
 
   test 'a player with an unknown condition can still use the API' do
-    condition = User.first.apply_condition!('sundered')
+    condition = User.first.apply_condition!('test_sunder')
     condition.update_columns(key: 'retired_type') # rubocop:disable Rails/SkipsModelValidations
     Rails.logger.stub(:error, nil) { get '/api/v1/users/me', headers: generate_headers }
     assert_equal 200, status

@@ -1,13 +1,17 @@
 # frozen_string_literal: true
 
+require 'support/test_condition_types'
+
 # Pins tick intervals, durations and the basic regeneration rate, so tests of the mechanics don't change
 # when the placeholder numbers in ConditionTypes and Regenerates are balanced. The real numbers are tested
 # in test/services/condition_baseline_test.rb.
 #
+# Also adds the test-only condition types (TestConditionTypes).
+#
 # Pinned: every type ticks every 60 s; players regenerate to full in 8 hours (12.5 HP/h at 100 max HP).
 module FixedConditionNumbers
   TICK_INTERVAL_SECONDS = 60
-  DURATION_SECONDS = { 'poison' => 600, 'regeneration' => nil, 'bleeding' => 300, 'sundered' => 300, 'stunned' => 60 }.freeze
+  DURATION_SECONDS = { 'poison' => 600, 'regeneration' => nil, 'bleeding' => 300 }.freeze
   MINUTES_TO_FULL_HP = 8 * 60
 
   def before_setup
@@ -19,7 +23,7 @@ module FixedConditionNumbers
       copy.duration_seconds = DURATION_SECONDS.fetch(key)
       [key, copy.freeze]
     end
-    replace_constant(ConditionTypes, :DEFINITIONS, pinned.freeze)
+    replace_constant(ConditionTypes, :DEFINITIONS, pinned.merge(TestConditionTypes::ALL).freeze)
     replace_constant(Regenerates, :PLAYER_MINUTES_TO_FULL_HP, MINUTES_TO_FULL_HP)
     super
   end

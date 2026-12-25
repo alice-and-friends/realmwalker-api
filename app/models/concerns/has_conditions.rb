@@ -76,7 +76,7 @@ module HasConditions
         frame = condition.paused_at || now
         condition.expires_at = duration && frame + duration.seconds
         condition.source_action = source_action if source_action
-        # A renewed stun must not leave the battle just because the player was already stunned when it started
+        # A type removed at battle end (say a stun) must not be carried out just because the player had it when it started
         condition.battle = battle if battle && definition.battle_end_rule(locked) == 'remove'
       end
       condition.save!
@@ -118,7 +118,7 @@ module HasConditions
     end
   end
 
-  # False while a condition with a 'prevent_action' effect is active (e.g. stunned). Settles due ticks first.
+  # False while a condition with a 'prevent_action' effect is active (no game condition has one right now). Settles due ticks first.
   def can_act?
     now = Time.current
     ConditionEvaluator.evaluate!(self, now: now)

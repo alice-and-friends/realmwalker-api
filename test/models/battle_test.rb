@@ -176,22 +176,22 @@ class BattleTest < ActiveSupport::TestCase
     assert others.reload.paused?
   end
 
-  test 'stunned is removed from the player at the end' do
+  test 'a stun is removed from the player at the end' do
     battle = Battle.start!(@player, @dragon)
-    @player.apply_condition!('stunned', source: @dragon, battle: battle)
+    @player.apply_condition!('test_stun', source: @dragon, battle: battle)
     battle.abandon!
-    assert_not @player.affected_by?('stunned')
+    assert_not @player.affected_by?('test_stun')
   end
 
   test 'a stun from before the battle is only removed at the end if it was renewed in battle' do
-    @player.apply_condition!('stunned', source: @dragon)
+    @player.apply_condition!('test_stun', source: @dragon)
     Battle.start!(@player, @dragon).abandon!
-    assert @player.affected_by?('stunned')
+    assert @player.affected_by?('test_stun')
 
     battle = Battle.start!(@player, @dragon)
-    @player.apply_condition!('stunned', source: @dragon, battle: battle)
+    @player.apply_condition!('test_stun', source: @dragon, battle: battle)
     battle.abandon!
-    assert_not @player.affected_by?('stunned')
+    assert_not @player.affected_by?('test_stun')
   end
 
   test "a condition on a dungeon from a battle doesn't tick by real time while the battle runs" do
@@ -285,7 +285,7 @@ class BattleTest < ActiveSupport::TestCase
   test 'battle_end defaults and exceptions' do
     poison = ConditionTypes.find('poison')
     assert_equal %w[keep remove], [poison.battle_end_rule(@player), poison.battle_end_rule(@dragon)]
-    stunned = ConditionTypes.find('stunned')
+    stunned = ConditionTypes.find('test_stun')
     assert_equal %w[remove remove], [stunned.battle_end_rule(@player), stunned.battle_end_rule(@dragon)]
   end
 

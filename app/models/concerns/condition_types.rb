@@ -102,28 +102,6 @@ module ConditionTypes
         while_active: [{ type: 'prevent_regeneration' }], # Stops basic regeneration (Regenerates)
       },
     },
-    'sundered' => {
-      name: 'Sundered',
-      harmful: true,
-      stacking: 'stack',
-      max_stacks: 3,
-      tick_interval_seconds: 60,
-      duration_seconds: 5 * 60,
-      effects: {
-        while_active: [{ type: 'modifier', stat: 'defense', amount: -2 }],
-      },
-    },
-    'stunned' => {
-      name: 'Stunned',
-      harmful: true,
-      stacking: 'unique', # Like "Frightened": doubling it makes no sense
-      tick_interval_seconds: 60,
-      duration_seconds: 60, # One turn in battle
-      battle_end: { player: 'remove', dungeon: 'remove' }, # Makes no sense outside combat (Alice, 2026-12-24)
-      effects: {
-        while_active: [{ type: 'prevent_action' }],
-      },
-    },
   }.freeze
 
   DEFINITIONS = RAW_DEFINITIONS.to_h do |key, raw|
