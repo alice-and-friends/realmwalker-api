@@ -183,7 +183,16 @@ Saving `hp` does **not** move the regeneration clock (`hp_regen_settled_at`): on
   | `nextChangeInSeconds` | Seconds until a running condition next ticks (with an effect) or expires, rounded up. `null` if none will |
 
   The client predicts basic regeneration from `regenPerHour` and `progress`, never condition ticks, and asks again after `nextChangeInSeconds`. Seconds are relative so that client clock skew doesn't matter. Building the object writes nothing; the request has already settled the user.
-- Still to do: `GET /users/me` also adds `conditions: [{ id, key, name, source: { type, id, name }, stacks, hp_per_tick, tick_interval_seconds, next_tick_at, expires_at }]`. The client can show a "next tick in 0:42" countdown from `next_tick_at`.
+- **Built (Alice, 2026-12-24, `wip/condition-display`):** the same responses include `conditions`, the user's active conditions (`HasConditions#conditions_report`), one entry per type, oldest first:
+
+  | Field (camelCase in JSON) | Meaning |
+  |---|---|
+  | `key`, `name`, `harmful` | From the condition type |
+  | `stacks` | Added up over all sources, so it can be more than the type's `max_stacks` |
+  | `expiresInSeconds` | The longest time left of any source, rounded up. `null` if it never expires or its clock is paused (in battle) |
+  | `blocksRegeneration` | Whether it stops basic regeneration |
+
+  A stored condition whose type no longer exists is left out. Sources and tick details aren't included; add them when a screen needs them.
 - `GET /users/me/condition_ticks?since=<id>` returns the tick log for the current user. It's also useful for debugging.
 - `DungeonSerializer` adds `hp`, `max_hp` and `conditions`, with the same shape.
 - Every endpoint evaluates first, so the numbers returned are always current.
