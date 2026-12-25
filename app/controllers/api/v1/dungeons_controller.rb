@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class Api::V1::DungeonsController < Api::V1::ApiController
+  skip_settling_for :show # find_dungeon settles the dungeon. Not analyze: it uses the player's level and equipment
   before_action :geolocate
   before_action :find_dungeon
   before_action :location_inspected, only: %i[show]

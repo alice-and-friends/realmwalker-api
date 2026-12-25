@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Api::V1::JournalController < Api::V1::ApiController
+  skip_settling_for :runestones
+
   def runestones
     discovered_runestones = @current_user.discovered_runestones
 

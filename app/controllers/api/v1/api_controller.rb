@@ -2,6 +2,8 @@
 
 # All other API controllers are subclasses of this class
 class Api::V1::ApiController < ApplicationController
+  include SettlingSkippable
+
   around_action :track_hp_settlement # Reading unsettled HP in a request raises in dev and test (HpSettlement)
   before_action :authorize
   before_action :settle_current_user
@@ -14,8 +16,10 @@ class Api::V1::ApiController < ApplicationController
     HpSettlement.track(&block)
   end
 
-  # The current user's HP is settled once per request, right after authorization
+  # The current user's HP is settled once per request, right after authorization, unless a page doesn't need it
   def settle_current_user
+    return if skip_settling?
+
     @current_user&.settle! if @current_user&.persisted?
   end
 
