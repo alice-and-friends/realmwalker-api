@@ -20,7 +20,7 @@ Both run through the same resolver, so a poison tick and a dagger hit produce th
 ## 2. Apply semantics (proposal)
 
 1. **Resolve, then apply.** Resolving is pure. Effects compute results into the context and change nothing. Applying writes every result in one transaction: HP, conditions and items. This fixes today's `ConsumeItemEffect`, which consumes the item during resolution, even in `dry_run`.
-2. **Order.** Effects run in the order listed. Each effect sees the state left by the previous one (in memory), so "hurt yourself, then curse the target" behaves predictably. Once a target reaches 0 HP, later effects on that target are skipped.
+2. **Order.** Effects run in the order listed. Each effect sees the state left by the previous one (in memory), so "hurt yourself, then curse the target" behaves predictably. Once a target reaches 0 HP, later effects on that target are skipped. Once **either side** of an action or a battle turn reaches 0 HP, no later effect runs at all (`skipped: 'down'`; Alice, 2026-12-25, see [battles.md](battles.md)). Conditions ticking by real time have no sides, so there only effects on whoever is down are skipped.
 3. **One hit roll per action.** The result is miss, hit or crit. Each effect says whether it needs a hit (`requires_hit`):
    - Effects on the **target** of a hostile action default to needing a hit, so a miss cancels them (Venom Strike: no damage and no poison).
    - Effects on **self** default to always happening. Blood Maledict's self-cost and drinking a potion happen even on a miss.

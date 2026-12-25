@@ -41,9 +41,11 @@ class ConditionEvaluator
     new(subject, now: now).tick_turn!(battle: battle)
   end
 
-  def initialize(subject, now: Time.current)
+  # sides: both sides of the battle, for effects on its turns (Effects.run stops once one is down)
+  def initialize(subject, now: Time.current, sides: nil)
     @subject = subject
     @now = now
+    @sides = sides
   end
 
   # Read-only: the Result an evaluation at `now` would give, without writing or locking anything. Works on a freshly
@@ -81,25 +83,36 @@ class ConditionEvaluator
 
   # While the subject is in battle its conditions are paused, and each battle turn applies exactly one tick
   # of every paused, time-based condition that has ticks left, in the order they were applied.
-  # Ticks are logged with trigger 'turn' and due_at = now. A condition whose last tick was used up expires.
+  # Ticks are logged with trigger 'turn' and due_at = now. A condition expires right after its last tick.
   # Running (unpaused) conditions are not touched, so calling this outside battle does nothing.
   # A dungeon's own clock doesn't pause and several players can fight it, so there only the conditions applied in the
   # given battle tick (approach C, Alice 2026-12-24).
   def tick_turn_without_lock!(battle: nil)
     start!
-    paused = @subject.conditions.paused
-    paused = paused.where(battle_id: battle&.id) unless @subject.conditions_paused?
-    conditions = paused.where(timing: 'time').order(:id).to_a.select(&:known_type?)
-
-    conditions.select(&:ticks_remaining?).each do |condition|
-      run_trigger(condition, 'on_tick', event: 'tick', due_at: @now, clock: 'turn')
-      condition.use_tick_for_turn!(@now)
-    end
-
-    expired = conditions.reject(&:ticks_remaining?)
-    expired.each { |condition| run_trigger(condition, 'on_expire', event: 'expire', due_at: @now, clock: 'turn') }
+    conditions = turn_conditions(battle)
+    expired = conditions.select { |condition| use_turn!(condition) }
     # Pausing settled everything due by time. Without a pause this did nothing, so nothing was settled either.
     finish!(conditions - expired, expired).tap { HpSettlement.settled!(@subject) if @subject.conditions_paused? }
+  end
+
+  # The conditions a battle turn ticks (see #tick_turn_without_lock!), oldest first (#turn_order). A battle merges
+  # both sides' lists and ticks them one by one with tick_condition_for_turn_without_lock!
+  def turn_conditions(battle = nil)
+    paused = @subject.conditions.paused
+    paused = paused.where(battle_id: battle&.id) unless @subject.conditions_paused?
+    paused.where(timing: 'time').to_a.select(&:known_type?).sort_by { |condition| self.class.turn_order(condition) }
+  end
+
+  # In a battle turn, what was applied first ticks first (Alice, 2026-12-25). Reapplying keeps the original place.
+  def self.turn_order(condition)
+    [condition.applied_at, condition.id]
+  end
+
+  # One battle turn for one of the subject's turn_conditions, written straight away. Returns the Result.
+  def tick_condition_for_turn_without_lock!(condition)
+    start!
+    expired = use_turn!(condition) ? [condition] : []
+    finish!([condition] - expired, expired)
   end
 
   # Runs one non-tick trigger of a condition right away and writes it (used by HasConditions for on_apply,
@@ -114,6 +127,18 @@ class ConditionEvaluator
   end
 
   private
+
+  # Runs a condition's tick for this turn, and its expiry if that was the last one. Returns true if it expired.
+  def use_turn!(condition)
+    if condition.ticks_remaining?
+      run_trigger(condition, 'on_tick', event: 'tick', due_at: @now, clock: 'turn')
+      condition.use_tick_for_turn!(@now)
+    end
+    return false if condition.ticks_remaining?
+
+    run_trigger(condition, 'on_expire', event: 'expire', due_at: @now, clock: 'turn')
+    true
+  end
 
   def start!
     @ledger = HpLedger.new
@@ -263,6 +288,7 @@ class ConditionEvaluator
       now: due_at,
       stacks: stacks,
       ledger: @ledger,
+      sides: (@sides if clock == 'turn'),
     )
     Effects.run(effects, ctx)
     # Condition triggers only settle HP. Their definitions are validated against this at boot; never drop silently.

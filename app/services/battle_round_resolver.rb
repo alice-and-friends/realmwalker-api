@@ -4,9 +4,10 @@
 #
 #  1. the player's move ('skip' if a condition prevents acting)
 #  2. the dungeon's reply: always an unarmed strike for now (Alice, 2026-12-25)
-#  3. one turn tick: the player's conditions, and what this battle put on the dungeon
+#  3. one turn tick: the player's conditions and what this battle put on the dungeon, first applied first
 #
-# After each step the battle ends if someone is at 0 HP. If both are, the player wins, but dies too.
+# The battle is decided the moment an effect takes someone to 0 HP: Effects.run lets nothing after it happen, and
+# finish_if_down! ends the battle after the step (a move, the reply or one condition's tick) it was in.
 # PLACEHOLDER ending: a win gives no rewards. A player at 0 HP dies in Battle#end! (Mortal). 'flee' ends the battle at once, without a reply or a tick. See docs/battles.md.
 class BattleRoundResolver
   DUNGEON_ACTION = 'basic_attack' # Named "Unarmed Strike"
@@ -60,8 +61,10 @@ class BattleRoundResolver
     dungeon_reply!
     return if finish_if_down!
 
-    tick_turn!
-    finish_if_down!
+    turn_queue.each do |evaluator, subject, condition|
+      tick!(evaluator, subject, condition)
+      break if finish_if_down!
+    end
   end
 
   def must_be_a_possible_move!
@@ -114,22 +117,34 @@ class BattleRoundResolver
     add_event(@narrator.flee)
   end
 
-  # What the player has ticks here whatever its source; on the dungeon only what this battle put there
-  def tick_turn!
-    [@player, @opponent].each do |subject|
-      refresh_hp!
-      hp = { @player.id => @player[:hp], @opponent.id => @opponent[:hp] }
-      result = ConditionEvaluator.new(subject, now: Time.current).tick_turn_without_lock!(battle: @battle)
-      # HP is exact after each tick. The conditions are those after all of this subject's ticks.
-      result.ticks.each do |tick|
-        hp[tick.result['recipient_id']] = tick.hp_after if tick.hp_after
-        add_event(@narrator.tick(tick), hp: hp)
-      end
-      result.expired.each { |condition| add_event(@narrator.expired(subject, condition)) }
+  # The conditions that tick this turn: everything the player has, whatever its source, and what this battle put on the
+  # dungeon. Both sides share one queue, first applied first (Alice, 2026-12-25).
+  def turn_queue
+    now = Time.current
+    queue = [@player, @opponent].flat_map do |subject|
+      evaluator = ConditionEvaluator.new(subject, now: now, sides: [@player, @opponent])
+      evaluator.turn_conditions(@battle).map { |condition| [evaluator, subject, condition] }
     end
+    queue.sort_by { |_, _, condition| ConditionEvaluator.turn_order(condition) }
   end
 
-  # PLACEHOLDER (see the class comment). True if the battle ended.
+  # One event per effect that did something (stacks add up in one), then one if the condition wore off
+  def tick!(evaluator, subject, condition)
+    refresh_hp! # The previous condition can have changed either side
+    hp = { @player.id => @player[:hp], @opponent.id => @opponent[:hp] }
+    result = evaluator.tick_condition_for_turn_without_lock!(condition)
+    refresh_hp!
+    result.ticks.each do |tick|
+      hp[tick.result['recipient_id']] = tick.hp_after if tick.hp_after
+      add_event(@narrator.tick(tick), hp: hp)
+    end
+    return if hp.value?(0) # Decided. A used up condition is still gone, but that isn't worth a line now
+
+    result.expired.each { |expired| add_event(@narrator.expired(subject, expired)) }
+  end
+
+  # PLACEHOLDER (see the class comment). True if the battle ended. Only one side can go down in a battle. If both are at
+  # 0 HP anyway (set by hand), the player wins, but dies too.
   def finish_if_down!(won_text = @narrator.won)
     refresh_hp!
     if @opponent[:hp].zero? || @opponent.defeated?

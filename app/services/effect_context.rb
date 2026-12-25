@@ -16,8 +16,9 @@ class EffectContext
 
   # source_action: the saved Action (live mode), recorded on conditions it applies
   # battle: the battle the action belongs to, if any; conditions it applies belong to that battle
+  # sides: both sides of the battle a condition ticks in (see #sides)
   def initialize(roles:, trigger:, now: Time.current, roll: nil, hostile: false, stacks: 1, inventory_item: nil, ledger: HpLedger.new,
-                 live: false, source_action: nil, battle: nil)
+                 live: false, source_action: nil, battle: nil, sides: nil)
     @roles = roles.stringify_keys
     @trigger = trigger
     @now = now
@@ -29,6 +30,7 @@ class EffectContext
     @live = live
     @source_action = source_action
     @battle = battle
+    @sides = sides
     @results = []
     @items_to_consume = []
     @condition_operations = []
@@ -52,6 +54,19 @@ class EffectContext
 
   def hp_of(entity)
     ledger.hp_of(entity)
+  end
+
+  # Who fights whom, for the rule in Effects.run. An action's own participants, or what a battle passes for a condition.
+  def sides
+    @sides || (trigger == 'on_use' ? @roles.values.compact.uniq : [])
+  end
+
+  def sides_down
+    sides.select { |side| hp_of(side) <= 0 }
+  end
+
+  def battle?
+    @battle.present? || @sides.present?
   end
 
   # ----- called by effects -----
