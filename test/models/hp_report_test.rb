@@ -132,7 +132,7 @@ class HpReportTest < ActiveSupport::TestCase
   test 'a condition without tick effects only changes when it expires' do
     without_ticks = ConditionTypes.find('bleeding').dup
     without_ticks.effects = without_ticks.effects.except('on_tick')
-    ConditionTypes.stub(:find, ->(_key) { without_ticks }) do
+    ConditionTypes.stub(:find, ->(key) { { 'bleeding' => without_ticks }.fetch(key) }) do
       @player.apply_condition!('bleeding', tick_interval_seconds: 60, duration_seconds: 300)
 
       assert_equal 300, report_at(@t0)[:next_change_in_seconds]
