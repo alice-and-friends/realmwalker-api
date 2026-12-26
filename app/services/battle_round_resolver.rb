@@ -136,7 +136,7 @@ class BattleRoundResolver
   # One event per effect that did something (stacks add up in one), then one if the condition wore off
   def tick!(evaluator, subject, condition)
     refresh_hp! # The previous condition can have changed either side
-    hp = { @player.id => @player[:hp], @opponent.id => @opponent[:hp] }
+    hp = hp_now
     result = evaluator.tick_condition_for_turn_without_lock!(condition)
     refresh_hp!
     result.ticks.each do |tick|
@@ -153,8 +153,9 @@ class BattleRoundResolver
   def finish_if_down!(won_line = @narrator.won)
     refresh_hp!
     if @opponent[:hp].zero? || @opponent.defeated?
+      hp = hp_now # The client shows a new level's HP only with its new maximum, after the events
       end_battle!('won', @player)
-      add_event(won_line)
+      add_event(won_line, hp: hp)
     elsif @player[:hp].zero?
       end_battle!('lost', @opponent)
       add_event(@narrator.lost)
@@ -175,11 +176,15 @@ class BattleRoundResolver
   # line: a TypedText
   def add_event(line, hp: nil)
     refresh_hp! # Actions work on their own locked copies
-    hp ||= { @player.id => @player[:hp], @opponent.id => @opponent[:hp] }
+    hp ||= hp_now
     state = { player: @player, opponent: @opponent }.transform_values do |participant|
       { hp: hp.fetch(participant.id), conditions: BattleReport.conditions_of(participant, @battle) }
     end
     @events << { **line.to_h, **state }
+  end
+
+  def hp_now
+    { @player.id => @player[:hp], @opponent.id => @opponent[:hp] }
   end
 
   def refresh_hp!

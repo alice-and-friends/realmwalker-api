@@ -55,7 +55,7 @@ The combat baseline (Alice, 2026-12-26), migration 711. The player's numbers are
 - The button shows the player's range against this opponent, before its defense.
 - Everything random comes from the action's `rng_seed`: first the hit roll, then the damage.
 
-**Levels and HP:** a new level raises HP by as much as the maximum. After losing a level, HP is capped at the new maximum. 0 HP stays 0. A win that gives a level therefore shows more HP in its last event than the maximum the battle had until then.
+**Levels and HP:** a new level raises HP by as much as the maximum. After losing a level, HP is capped at the new maximum. 0 HP stays 0. The events of a win show the HP from before a new level, because the client only gets the new maximum with `battle`, after the events.
 
 **Try it:** `rake battlesim` plays a whole fight with this code: pick a player, or make one up, and a monster. It saves nothing (`BattleSimulator`): it fights with copies in a transaction that is always rolled back, and doesn't enqueue jobs.
 

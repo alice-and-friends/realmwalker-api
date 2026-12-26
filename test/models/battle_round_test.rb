@@ -259,6 +259,16 @@ class BattleRoundTest < ActiveSupport::TestCase
   # --- Endings
 
   # What a win gives is tested in BattleRewardsTest. The monster always drops this one item, so nothing depends on luck.
+  test 'the last event of a win shows the HP from before the new level, which only the battle itself has' do
+    @player.update_columns(hp: 90)
+    @dungeon.update_columns(hp: 5)
+    round = play('basic_attack', 'hit')
+
+    assert_operator @player.reload.level, :>, 1
+    assert_equal([90, 90], round.events.map { |event| event['player']['hp'] })
+    assert_equal 90 + hp_from_levels, @player.hp
+  end
+
   test 'the dungeon at 0 HP ends the battle as won, without a reply, and gives its loot' do
     @dungeon.update_columns(hp: 5)
     crystal = Item.always.first!
