@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 require 'support/fixed_condition_numbers'
 require 'minitest/mock'
 
 # Stored HP plus a guard (HpSettlement): inside a tracked request or job, HP must be settled before it is read.
 # Outside a tracked scope (console, scripts, these tests' setup) there is no guard.
 class HpSettlementTest < ActiveSupport::TestCase
+  include FixedCombatNumbers
   include FixedConditionNumbers
 
   setup do
@@ -72,7 +74,7 @@ class HpSettlementTest < ActiveSupport::TestCase
   end
 
   test 'new records are not guarded' do
-    HpSettlement.track { assert_equal 100, User.new.hp }
+    HpSettlement.track { assert_equal 120, User.new.hp }
   end
 
   test 'in production an unsettled read is logged as an error and returns the stored value' do

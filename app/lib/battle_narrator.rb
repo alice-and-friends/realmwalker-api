@@ -81,7 +81,7 @@ class BattleNarrator
       return line("#{capitalized(actor)} #{player?(actor) ? 'lose' : 'loses'} ", amount(result, ' HP'), " to #{action_type.name}.")
     end
 
-    with = " with #{action_type.name}" unless action_type.key == BattleRoundResolver::DUNGEON_ACTION
+    with = " with #{action_type.name}" unless action_type.basic?
     critical = 'Critical hit! ' if result['critical']
     line("#{critical}#{capitalized(actor)} #{player?(actor) ? 'strike' : 'strikes'} #{object(recipient)} for ", amount(result), "#{with}.")
   end

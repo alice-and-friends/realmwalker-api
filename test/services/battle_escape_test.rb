@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 require 'support/fixed_condition_numbers'
 require 'support/fixed_rolls'
 require 'minitest/mock'
@@ -8,6 +9,7 @@ require 'minitest/mock'
 # Leaving a battle from outside it, also when the battle is broken (docs/battles.md).
 # Pinned numbers (FixedConditionNumbers): poison 3 damage per stack each 60 s, 10 ticks.
 class BattleEscapeTest < ActiveSupport::TestCase
+  include FixedCombatNumbers
   include FixedConditionNumbers
 
   setup do

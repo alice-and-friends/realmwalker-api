@@ -3,14 +3,15 @@
 # Plays one round of a battle between a player and a dungeon, under one lock (Battle#take_turn! is the way in):
 #
 #  1. the player's move ('skip' if a condition prevents acting)
-#  2. the dungeon's reply: always an unarmed strike for now (Alice, 2026-12-25)
+#  2. the dungeon's reply: always a basic attack for now, with its monster's damage (Alice, 2026-12-25)
 #  3. one turn tick: the player's conditions and what this battle put on the dungeon, first applied first
 #
 # The battle is decided the moment an effect takes someone to 0 HP: Effects.run lets nothing after it happen, and
 # finish_if_down! ends the battle after the step (a move, the reply or one condition's tick) it was in.
-# A win defeats the dungeon (HpLedger) and gives XP (BattleRewards), but no loot yet. A player at 0 HP dies in Battle#end! (Mortal). 'flee' ends the battle at once, without a reply or a tick. See docs/battles.md.
+# A win defeats the dungeon (HpLedger) and gives XP and loot (BattleRewards). A player at 0 HP dies in Battle#end!
+# (Mortal). 'flee' ends the battle at once, without a reply or a tick. See docs/battles.md.
 class BattleRoundResolver
-  DUNGEON_ACTION = 'basic_attack' # Named "Unarmed Strike"
+  DUNGEON_ACTION = 'basic_attack'
 
   # rng: makes the hit rolls reproducible
   # leaving_as: only for BattleEscape, with 'flee'. The end reason, and nothing can prevent this move.

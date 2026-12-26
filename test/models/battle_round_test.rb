@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 require 'support/fixed_condition_numbers'
 require 'support/fixed_rolls'
 require 'minitest/mock'
@@ -8,6 +9,7 @@ require 'minitest/mock'
 # One round: the player's move, the dungeon's reply and the turn tick (docs/battles.md).
 # Pinned numbers (FixedConditionNumbers): poison 3 damage per stack, 10 ticks. An unarmed strike does 5, crits double.
 class BattleRoundTest < ActiveSupport::TestCase
+  include FixedCombatNumbers
   include FixedConditionNumbers
 
   setup do
@@ -35,6 +37,11 @@ class BattleRoundTest < ActiveSupport::TestCase
 
   def hps
     [@player.reload.hp, @dungeon.reload.hp]
+  end
+
+  # What the levels that a win gave added to the player's HP
+  def hp_from_levels
+    User.max_hp_for_level(@player.reload.level) - 100
   end
 
   # --- The player's move and the reply
@@ -162,7 +169,7 @@ class BattleRoundTest < ActiveSupport::TestCase
 
     assert_equal [YOUR_POISON, 'You defeat the cave troll.'], texts(round).last(2)
     assert_equal 'won', @battle.reload.end_reason
-    assert_equal [3, 0], hps
+    assert_equal [3 + hp_from_levels, 0], hps
     assert_equal 0, Action.deaths_of(@player).count
     assert_equal 0, @player.condition_ticks.count, "the player's poison didn't tick"
     assert_equal 10, @player.conditions.first.ticks_left, 'and kept that tick'
@@ -293,9 +300,9 @@ class BattleRoundTest < ActiveSupport::TestCase
 
   test 'the player at 0 HP loses the battle and dies, and the dungeon takes the items' do
     @player.gains_or_loses_xp(700)
-    shortsword = give_spare_shortsword(@player)
+    shortsword = give_spare_shortsword(@player) # Not equipped
     @player.update_columns(hp: 5)
-    round = play('basic_attack', 'miss', 'hit')
+    round = play('unarmed_strike', 'miss', 'hit')
 
     assert_equal ['The cave troll defeats you.', 'You are dead.'], texts(round).last(2)
     @battle.reload
@@ -312,7 +319,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     give_spare_shortsword(@player)
     before = @player.inventory.inventory_items.reload.map(&:name)
     @player.update_columns(hp: 5)
-    play('basic_attack', 'miss', 'hit')
+    play('unarmed_strike', 'miss', 'hit')
 
     kept = Inventory.find_by!(user: @player).inventory_items.map(&:name)
     taken = Dungeon.find(@dungeon.id).inventory.inventory_items.map(&:name)
@@ -327,7 +334,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     @player.update_columns(hp: 5)
     InventoryItem.set_callback(:save, :before, :refuse_in_test)
     InventoryItem.define_method(:refuse_in_test) { throw :abort }
-    assert_raises(ActiveRecord::RecordNotSaved) { play('basic_attack', 'miss', 'hit') }
+    assert_raises(ActiveRecord::RecordNotSaved) { play('unarmed_strike', 'miss', 'hit') }
 
     assert_equal [5, 100], hps
     assert @battle.reload.battle_ongoing?
@@ -353,7 +360,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     round = play('blood_maledict', 'hit')
     assert_equal 'You defeat the cave troll.', texts(round).last
     assert_equal 'won', @battle.reload.end_reason
-    assert_equal [1, 0], hps
+    assert_equal [1 + hp_from_levels, 0], hps
     assert_equal 0, Action.deaths_of(@player).count
   end
 
@@ -488,6 +495,7 @@ end
 # Two real database connections: the same turn sent twice at once is played once. Transactional tests share one
 # connection between threads, so they are off here and the test removes its own rows.
 class BattleRoundConcurrencyTest < ActiveSupport::TestCase
+  include FixedCombatNumbers
   self.use_transactional_tests = false
 
   setup do

@@ -6,6 +6,8 @@ class User < ApplicationRecord
   include Regenerates
   include Mortal
   include AbilityScores
+  include LevelHealth
+  include PlayerCombat
 
   LEVEL_XP_INCREMENT = 100
   MAX_XP = 1_000_000
@@ -226,28 +228,12 @@ class User < ApplicationRecord
     }
   end
 
+  # Settles the player first, unless the caller has (HasConditions#without_settling), so xp and HP are current
   def gains_or_loses_xp(amount)
-    prev_xp = xp.freeze
-    prev_level = level.freeze
-
-    (amount *= xp_multiplier).to_i if amount.positive?
-
-    self.xp += amount
-    self.xp = 0 if self.xp.negative? # xp can never be less than 0
-    self.xp = User::MAX_XP if self.xp > User::MAX_XP # don't exceed xp limit, this enforces max level = 100
-    set_level
-    trim_ability_score_improvements
-    save!
-    {
-      prev_xp: prev_xp,
-      current_xp: self.xp,
-      xp_diff: self.xp - prev_xp,
-      xp_changed: self.xp != prev_xp,
-      prev_level: prev_level,
-      current_level: level,
-      level_diff: level - prev_level,
-      level_changed: level != prev_level,
-    }
+    transaction do
+      settle! if persisted? && !settled_by_caller?
+      without_settling { change_xp(amount) }
+    end
   end
 
   def death_xp_penalty
@@ -362,6 +348,30 @@ class User < ApplicationRecord
 
   private
 
+  def change_xp(amount)
+    prev_xp = xp.freeze
+    prev_level = level.freeze
+
+    (amount *= xp_multiplier).to_i if amount.positive?
+
+    self.xp += amount
+    self.xp = 0 if self.xp.negative? # xp can never be less than 0
+    self.xp = User::MAX_XP if self.xp > User::MAX_XP # don't exceed xp limit, this enforces max level = 100
+    set_level
+    trim_ability_score_improvements
+    save!
+    {
+      prev_xp: prev_xp,
+      current_xp: self.xp,
+      xp_diff: self.xp - prev_xp,
+      xp_changed: self.xp != prev_xp,
+      prev_level: prev_level,
+      current_level: level,
+      level_diff: level - prev_level,
+      level_changed: level != prev_level,
+    }
+  end
+
   # dungeon: freshly loaded and locked, before anything is written to the player (the order of ConditionLocks), so two
   # players who die there at once don't both create an inventory for it
   def apply_death(dungeon)
@@ -423,7 +433,7 @@ class User < ApplicationRecord
   end
 
   def set_default_character_stats
-    self.hp = self.max_hp = 100 if self[:hp].nil? # TODO: Review. Raw column: runs on every load (HpSettlement)
+    self.hp = self.max_hp = User.max_hp_for_level(level.to_i) if self[:hp].nil? # Raw column: runs on every load (HpSettlement)
   end
 
   def sanitize_username

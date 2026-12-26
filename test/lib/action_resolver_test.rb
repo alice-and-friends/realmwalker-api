@@ -1,11 +1,13 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 require 'support/fixed_condition_numbers'
 require 'minitest/mock'
 
 # Uses the placeholder moves in ActionTypes. Rolls are forced so the tests don't depend on the RNG.
 class ActionResolverTest < ActiveSupport::TestCase
+  include FixedCombatNumbers
   include FixedConditionNumbers
 
   setup do
@@ -38,7 +40,7 @@ class ActionResolverTest < ActiveSupport::TestCase
   test 'the numbers and conditions in a description have the damage type of the effect they are about' do
     ActionTypes.all.each do |action_type|
       typed = action_type.description.parts.select { |part| part[:damage_type] }.map { |part| [part[:text].delete_suffix(' HP'), part[:damage_type]] }
-      expected = action_type.effects.reject { |effect| effect['type'] == 'consume_item' }.map do |effect|
+      expected = action_type.effects.reject { |effect| effect['type'] == 'consume_item' || effect['amount'] == 'formula' }.map do |effect|
         next [effect['condition'], ConditionTypes.find(effect['condition']).damage_type] if effect['condition']
 
         [effect['amount'].to_s, effect['damage_type'] || 'healing']
@@ -104,6 +106,10 @@ class ActionResolverTest < ActiveSupport::TestCase
     second = ActionResolver.new(actor: @actor, action_type: 'basic_attack', target: @dragon, rng_seed: 42)
 
     assert_equal first.resolve!['roll'], second.resolve!['roll']
+  end
+
+  test 'a move that has no hit roll says so, whatever roll is forced' do
+    assert_nil ActionResolver.new(actor: @actor, action_type: 'cleanse', roll: 'hit').resolve!['roll']
   end
 
   test 'resolve! alone writes nothing' do

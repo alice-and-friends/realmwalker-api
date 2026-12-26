@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 require 'support/fixed_condition_numbers'
 require 'minitest/mock'
 
 # Starting and ending battles, and which conditions are carried out of them (docs/conditions.md).
 # Pinned numbers (FixedConditionNumbers): poison 3 damage per stack every 60 s for 10 min.
 class BattleTest < ActiveSupport::TestCase
+  include FixedCombatNumbers
   include FixedConditionNumbers
 
   setup do

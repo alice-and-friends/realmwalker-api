@@ -222,6 +222,21 @@ module HasConditions
     HpReading.new(value: result.hp_after, max_hp: self[:max_hp], as_of: now)
   end
 
+  # For a caller that holds this subject's lock and has settled it: saving a new level or max HP in the block won't settle
+  # it again. That would be wrong in the middle of a death, a won battle or an evaluation, which has written part of its
+  # result: a tick that comes due in between could kill the player a second time.
+  def without_settling
+    before = @settled_by_caller
+    @settled_by_caller = true
+    yield
+  ensure
+    @settled_by_caller = before
+  end
+
+  def settled_by_caller?
+    @settled_by_caller == true
+  end
+
   # Locks this subject's row in a transaction and yields a freshly loaded, locked copy. The rows of sources its
   # conditions can write to are locked too, all in one global order (ConditionLocks).
   # Rails' with_lock refuses records with unsaved changes, and User sets defaults in after_initialize,
@@ -326,6 +341,8 @@ module HasConditions
   # (the evaluator works on a freshly loaded copy) before a new one is saved. HP set in the same save is kept.
   # Writes that skip callbacks (update_columns, update_all) or validations skip this too.
   def settle_before_max_hp_change
+    return if settled_by_caller?
+
     new_hp = self[:hp] if will_save_change_to_hp?
     settle!
     self.hp = new_hp unless new_hp.nil?

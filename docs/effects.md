@@ -25,9 +25,10 @@ Both run through the same resolver, so a poison tick and a dagger hit produce th
    - Effects on the **target** of a hostile action default to needing a hit, so a miss cancels them (Venom Strike: no damage and no poison).
    - Effects on **self** default to always happening. Blood Maledict's self-cost and drinking a potion happen even on a miss.
    - An action only rolls if at least one of its effects needs a hit.
-4. **Crits double direct damage only** (placeholder ×2). They never strengthen or lengthen the conditions an action applies.
+4. **Crits double direct damage only** (placeholder ×2), before defense is subtracted ([battles.md](battles.md), Damage and defense). They never strengthen or lengthen the conditions an action applies.
 5. **Condition effects don't roll.** Ticks, `on_apply` and `on_expire` always happen and always do their exact amount. Strength is modulated by **stacks**: every amount is multiplied by the condition's stacks.
-6. **Determinism.** One seeded RNG per action (it already exists), stored with the action, so fights can be replayed in tests.
+6. **Determinism.** One seeded RNG per action, stored with the action, so fights can be replayed in tests. It draws the hit roll first (also when that is forced), then the damage of each effect with a range.
+7. **Damage amounts.** `amount` is a whole number, or `'formula'` (actions only): a random number in the actor's own range against this target. A player's range uses their weapon, unless the effect has its own `attack` and `ability` (`STR` or `DEX`), always both. Validated at boot.
 
 ## 3. Targeting (proposal)
 
@@ -109,4 +110,4 @@ Proposal: define action types in Ruby (`ActionTypes::DEFINITIONS`, like `Conditi
 - Crit multiplier and hit/miss chances (placeholders: ×2, 10 % miss, 10 % crit).
 - Modifiers from different casters currently add up (two "−2 defence" = −4). The strongest-only alternative is a one-line change.
 - Whether `on_apply` should run per added stack (built) or once per application.
-- Nothing reads `condition_modifier` yet (attack/defence/hit chance aren't in the damage formula).
+- Nothing reads `condition_modifier` yet: damage and defense (2026-12-26) come from level, gear and monster only.

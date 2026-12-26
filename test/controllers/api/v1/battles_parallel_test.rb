@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 require 'support/fixed_rolls'
 require 'minitest/mock'
 
@@ -8,11 +9,13 @@ require 'minitest/mock'
 # every request has. Transactional tests share one connection between threads, so they are off here and the test
 # removes its own rows.
 class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
+  include FixedCombatNumbers
   self.use_transactional_tests = false
 
   setup do
     @user = User.first # The API user in tests
     @gold_before = @user.inventory.gold
+    equip_shortsword(@user)
     @items_before = @user.inventory_items.ids
     @user_before = @user.attributes.slice('hp', 'max_hp', 'hp_regen_settled_at', 'hp_regen_progress', 'xp', 'level')
     @dungeon = Dungeon.create!
@@ -27,7 +30,7 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
     @dungeon.monster.lootable_items = @drops_before # Or later tests find other drops than in the sheets
     Dungeon.find_by(id: @dungeon.id)&.destroy!
     @user.inventory.reload.update_columns(gold: @gold_before)
-    gained_items.delete_all
+    @user.inventory_items.delete_all
     @user.reload.update_columns(@user_before.merge('conditions_paused_at' => nil))
   end
 
@@ -107,7 +110,8 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
     @dungeon.monster.lootable_items = [Item.always.first!]
     answers = with_hits { at_once(method(:strike), method(:strike)) }
 
-    assert_equal([[100, 0], [100, 0]], answers.map { |answer| shown(answer)['hp'] })
+    full_hp = User.max_hp_for_level(@user.reload.level) # The win can give levels, and the HP that comes with them
+    assert_equal([[full_hp, 0], [full_hp, 0]], answers.map { |answer| shown(answer)['hp'] })
     assert_equal shown(answers.first), shown(answers.second)
     assert_equal(%w[won won], answers.map { |answer| answer['battle']['endReason'] })
     assert_equal @dungeon.monster.xp, @user.reload.xp - @user_before['xp']

@@ -17,7 +17,7 @@ class BattleRewards
   # has no loot key: the monster may have carried something, but not for this player.
   def grant!
     earned = earned?
-    change = @player.gains_or_loses_xp(earned ? @dungeon.monster.xp : 0)
+    change = @player.without_settling { @player.gains_or_loses_xp(earned ? @dungeon.monster.xp : 0) } # Battle#end! has settled
     rewards = { xp_gained: change[:xp_diff], level_before: change[:prev_level], level_after: change[:current_level] }
     rewards[:loot] = grant_loot!.as_json if earned
     rewards

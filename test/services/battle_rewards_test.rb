@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 require 'support/fixed_condition_numbers'
 require 'support/fixed_rolls'
 
 # XP for a won battle: everyone who helped gets the full XP, once (BattleRewards).
 # Pinned numbers (FixedConditionNumbers): poison 3 damage per stack every 60 seconds or once per turn. A strike does 5.
 class BattleRewardsTest < ActiveSupport::TestCase
+  include FixedCombatNumbers
   include FixedConditionNumbers
 
   setup do

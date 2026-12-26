@@ -28,7 +28,7 @@ module Mortal
   # Applies the penalties and records the death. The caller holds this player's lock and calls it once per death.
   # dungeon: gets the lost items. Without one they are deleted.
   def die_without_lock!(battle: nil, dungeon: nil)
-    summary = battle || PENALTIES_OUTSIDE_BATTLE ? death_penalties!(dungeon) : no_penalties
+    summary = battle || PENALTIES_OUTSIDE_BATTLE ? without_settling { death_penalties!(dungeon) } : no_penalties
     @died = true
     Action.create!(
       actor: self, target: dungeon, battle: battle, action_type_key: Action::DEATH, result_data: summary, executed_at: Time.current,
@@ -65,9 +65,9 @@ module Mortal
     death&.update!(result_data: death.result_data.merge('respawned_at' => now.iso8601))
   end
 
-  CHANGED_BY_DEATH = %i[xp level ability_score_improvements].freeze
+  CHANGED_BY_DEATH = %i[xp level max_hp ability_score_improvements].freeze
 
-  # A death also changes xp, level and items, and settling can cause one or find one that another request settled. So
+  # A death also changes xp, level (and with it max HP) and items, and settling can cause one or find one that another request settled. So
   # the caller's object must not keep the old values, or saving them later could undo the penalty. Its own unsaved
   # changes are kept.
   def sync_from_locked!(locked)

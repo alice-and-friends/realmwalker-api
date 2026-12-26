@@ -20,28 +20,30 @@ class ActionHelper
   end
 
   # What the player can do this turn, for BattleReport. PLACEHOLDER: no gear or level grants moves yet, so everyone has
-  # every move that needs no item. A move that needs an item is offered while the player carries one.
+  # every move that needs no item, and one of the two basic attacks (with or without a weapon). A move that needs an item
+  # is offered while the player carries one.
   # A condition that prevents acting prevents every move, fleeing too; then 'skip' is the only one.
   def available_battle_actions(battle)
     return [] unless battle.battle_ongoing?
-    return [battle_action(ActionTypes.find('skip'))] if @actor.conditions_prevent_action?(battle: battle)
+    return [battle_action(ActionTypes.find('skip'), battle)] if @actor.conditions_prevent_action?(battle: battle)
 
-    ActionTypes.all.reject { |action_type| action_type.key == 'skip' }.filter_map do |action_type|
-      next battle_action(action_type) unless action_type.requires_item?
+    ActionTypes.all.reject { |action_type| action_type.key == 'skip' || action_type.gear_problem(@actor) }.filter_map do |action_type|
+      next battle_action(action_type, battle) unless action_type.requires_item?
 
       inventory_item = @actor.inventory_items.joins(:item).where(items: { name: action_type.item_name }).order(:id).first
-      battle_action(action_type, inventory_item) if inventory_item
+      battle_action(action_type, battle, inventory_item) if inventory_item
     end
   end
 
   private
 
-  def battle_action(action_type, inventory_item = nil)
+  def battle_action(action_type, battle, inventory_item = nil)
+    description = action_type.description_against(battle.opponent, player: @actor)
     {
       key: action_type.key,
       name: action_type.name,
-      description: action_type.description.text,
-      description_parts: action_type.description.parts,
+      description: description.text,
+      description_parts: description.parts,
       inventory_item_id: inventory_item&.id,
       disabled: false, # Impossible moves are left out for now
     }

@@ -1,9 +1,12 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 
 # The effects engine on its own: resolve without writing, hit rolls, crits, stacks and HP capping.
 class EffectsTest < ActiveSupport::TestCase
+  include FixedCombatNumbers
+
   setup do
     @actor = generate_test_user
     @actor.update_columns(hp: 100, max_hp: 100)
