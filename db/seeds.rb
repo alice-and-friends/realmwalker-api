@@ -37,25 +37,18 @@ class SeedHelper
   end
 
   def init
-    unless ENV['globals'] || ENV['geographies'] || ENV['items_only']
+    unless ENV['globals'] || ENV['geographies']
       puts "INFO: db:seed requires at least one parameter to run. Available parameters are:
   globals=yes # Seeds non-geographical data such as monsters, items, etc
   geographies=Sweden,Norway # Instructs which geographies to seed locations for
-  items_only=yes # Re-seeds items and trade offers from file. Ignores other parameters."
+To update only monsters, items and trade offers, use rake content:preview and rake content:apply."
       exit
     end
 
     puts 'Seeding the database... This might take a while.'
     execution_time = Benchmark.measure do
-      if ENV['items_only']
-        seed(:items)
-        seed(:trade_offers)
-        break
-      end
       if ENV['globals']
-        seed(:monsters)
-        seed(:items)
-        seed(:trade_offers)
+        seed(:game_content)
         seed(:portraits)
         seed(:events)
       end
@@ -137,105 +130,13 @@ class SeedHelper
     # TODO: Delete any locations that are not in the geography file
   end
 
-  def monsters
-    monsters = []
-    csv_text = Rails.root.join('lib/seeds/monsters.csv').read
-    csv = CSV.parse(csv_text, headers: true, encoding: 'UTF-8')
-    csv.each do |row|
-      monster = Monster.find_or_initialize_by(id: row['id'])
-      monster.name = row['name']
-      monster.description = row['description']
-      monster.level = row['level']
-      monster.classification = row['classification']
-      monster.auto_spawn = row['auto_spawn'].to_boolean
-      monster.drops_gold = row['drops_gold'].to_boolean
-      monster.spawn_time = row['spawn_time'].to_s
-      # monster.tags = row['tags'].split(' ')
-      monsters << monster
-    end
-    import(Monster, monsters, bulk: false)
-  end
+  # Monsters, items and trade offers. Several of the other seeds need them, so problems stop the seeding.
+  def game_content
+    report = GameContent::Import.new.apply
+    raise "Game content was not seeded\n#{report}" if report.problems?
 
-  def items
-    items = []
-
-    csv_text = Rails.root.join('lib/seeds/items.csv').read
-    csv = CSV.parse(csv_text, headers: true, encoding: 'UTF-8')
-    csv.each do |row|
-      next if row['draft'] == 'TRUE' # Don't import draft items
-
-      throw('missing id for item') unless row['id']
-      item = Item.find_or_initialize_by(id: row['id'])
-      item.name = row['name']
-      item.type = row['type'].downcase.tr(' ', '_')
-      item.icon = row['icon']
-      item.stackable = row['stackable']
-
-      # Equipable
-      item.weapon_ability = row['weapon_ability']
-      item.two_handed = row['two_handed']
-      item.attack = row['attack']
-      item.defense = row['defense']
-      item.classification_bonus = row['classification_bonus']
-      item.classification_attack_bonus = row['classification_attack_bonus']
-      item.classification_defense_bonus = row['classification_defense_bonus']
-      item.xp_bonus = row['xp_bonus']
-      item.loot_bonus = row['loot_bonus']
-
-      # Associated actions
-      # item.actions = row['actions']
-
-      # Lootable
-      item.rarity = row['rarity'].downcase.tr(' ', '_') if row['rarity'].present?
-      if row['dropped_by_monsters'].present?
-        monster_ids = row['dropped_by_monsters'].delete(' ').split(',').map(&:to_i)
-        item.monsters = Monster.where(id: monster_ids)
-      end
-
-      items << item
-    end
-    import(Item, items, bulk: false)
-  end
-
-  def trade_offers
-    make_trade_offer_list = lambda do |list_name|
-      list = TradeOfferList.find_or_create_by(name: list_name)
-      trade_offers = []
-
-      # Reset this list before re-populating it with offers
-      list.trade_offer_ids = []
-
-      # Clean up trade offers that don't belong to any lists
-      TradeOffer.where.not(id: TradeOffer.joins(:trade_offer_list).select('trade_offers.id')).destroy_all
-
-      # Create new trade offers
-      csv_text = Rails.root.join('lib/seeds/trade offers.csv').read
-      csv = CSV.parse(csv_text, headers: true, encoding: 'UTF-8')
-      csv.each do |row|
-        next unless row["#{list_name}_buy"] || row["#{list_name}_sell"] # Skip item, not relevant for this list
-
-        item = Item.find_by(id: row['item_id'])
-        if item.nil?
-          puts "⚠️  Item '#{row['name']}##{row['item_id']}' not found when creating trade offer" if ENV['verbose']
-          next
-        end
-
-        trade_offer = TradeOffer.new(item: item, trade_offer_list: list)
-        trade_offer.buy_offer = row["#{list_name}_buy"]&.delete('^0-9') if row["#{list_name}_buy"].present?
-        trade_offer.sell_offer = row["#{list_name}_sell"]&.delete('^0-9') if row["#{list_name}_sell"].present?
-        trade_offers << trade_offer
-      end
-
-      list_offer_count = import(TradeOffer, trade_offers, pre_validate: false, recursive: true)
-      puts "🧾 #{list_offer_count} trade offers in list '#{list_name}'."
-
-      list_offer_count
-    end
-
-    # For each desired list, run the lambda and create trade offers
-    %w[alchemist armorer castle druid elf equipment jeweller magic].each { |list_name| make_trade_offer_list.call(list_name) }
-
-    TradeOffer.count
+    puts "📜 Game content: #{report.summary}."
+    report.changes.size
   end
 
   def portraits

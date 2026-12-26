@@ -5,12 +5,13 @@ Orientation for AI assistants (and humans) working in `realmwalker-api`, the bac
 More detail:
 - [docs/architecture.md](docs/architecture.md): how the system fits together.
 - [docs/combat.md](docs/combat.md): state of the turn-based combat rewrite, its gaps, and the suggested approach.
+- [docs/seeding.md](docs/seeding.md): how game content gets from Google Sheets into the database.
 
 ## Working agreement
 
 - **Nothing gets written without Alice's explicit agreement.** That covers code, docs, commits, branches, PRs, migrations, installs, and anything else that changes state. Propose first, then wait.
 - **Test every change in Chrome before handing it back (Alice, 2026-12-13).** As a general rule, try each change yourself in Chrome with a phone viewport on the "wonderland" Mac (client at https://localhost:8100, API at https://localhost:3001) before reporting it done. Use API calls and automated tests for logic as well. Where a change has nothing to see in the app yet (for example backend-only work with no endpoint), say so and say how it was tested instead.
-- **No production environment (Alice, 2026-12-13).** RealmWalker is an at-home project, so breaking API and schema changes are low risk. Don't add backwards-compatibility shims or careful data migrations. Changing a migration that Alice hasn't run yet, or resetting the dev database, is fine once she agrees.
+- **No production environment (Alice, 2026-12-13).** RealmWalker is an at-home project, so breaking API and schema changes are low risk. Don't add backwards-compatibility shims or careful data migrations. Changing a migration that Alice hasn't run yet, or resetting the dev database, is fine once she agrees. Game content is the exception (Alice, 2026-12-26): importing it must work on a database with players in it.
 - Don't commit `.DS_Store`, `myenv/` (Python virtualenv), `.idea/`, `dump.rdb`, `*.pem` or `config/master.key`.
 - `.env` is currently tracked in git. Don't add secrets to it.
 
@@ -29,7 +30,8 @@ More detail:
 | Task | Command |
 |---|---|
 | Create the database | `rake db:create db:migrate` |
-| Seed global data (monsters, items, action types, ...) | `rake db:seed globals=yes` |
+| Seed global data (monsters, items, portraits, ...) | `rake db:seed globals=yes` |
+| Update monsters, items and trade offers from the CSVs | `rake content:preview`, then `rake content:apply` ([docs/seeding.md](docs/seeding.md)) |
 | Seed geography | `rake db:seed geographies=Sweden,Norway` (or `all`, which is slow) |
 | Run the server | `rails s`. In development this listens on http://localhost:3000 and https://localhost:3001 (see Local development) |
 | Background jobs | `redis-server`, then `sidekiq`. The web UI is at `/sidekiq` when `SIDEKIQ_WEB_USER` and `SIDEKIQ_WEB_PASSWORD` are set |

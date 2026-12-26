@@ -10,6 +10,7 @@ class User < ApplicationRecord
   LEVEL_XP_INCREMENT = 100
   MAX_XP = 1_000_000
   ACHIEVEMENTS = %w[].freeze
+  STARTING_EQUIPMENT = ['Shortsword', 'Leather Armor', 'Brass Helmet'].freeze # Changing this may result in failing tests
 
   has_one :inventory, dependent: :destroy
   has_one :base, inverse_of: :owner, foreign_key: 'owner_id', dependent: :destroy
@@ -261,8 +262,7 @@ class User < ApplicationRecord
   end
 
   def give_starting_equipment
-    starting_equipment = ['Shortsword', 'Leather Armor', 'Brass Helmet'] # Changing this may result in failing tests
-    # starting_equipment += ['Angelic Axe', 'Amulet of Loss', 'Amulet of Life', 'Amulet of Abundance', 'Ring of Treasure Hunter', 'Relic Sword', 'Shield of Destiny'] if Rails.env.development?
+    # STARTING_EQUIPMENT += ['Angelic Axe', 'Amulet of Loss', 'Amulet of Life', 'Amulet of Abundance', 'Ring of Treasure Hunter', 'Relic Sword', 'Shield of Destiny'] if Rails.env.development?
 
     transaction = InventoryTransaction.create!(
       description: "Give starting equipment to user#{id}",
@@ -270,7 +270,7 @@ class User < ApplicationRecord
     transaction.order_add_gold(10, inventory)
 
     # Items
-    starting_equipment.each do |item_name|
+    STARTING_EQUIPMENT.each do |item_name|
       item = Item.find_by(name: item_name)
       throw "No such item as #{item_name}" if item.nil?
       transaction.order_create_item(item, inventory)

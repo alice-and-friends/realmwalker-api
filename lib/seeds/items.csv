@@ -175,8 +175,8 @@ id,draft,stackable,lootable,name,writable,actions,type,weapon_ability,icon,facti
 176,FALSE,TRUE,FALSE,Iron Ore,FALSE,,Creature Product,,iron-ore,,,FALSE,,,,,,,,0,,Common,$200,"46,51","Rusty Automaton, Stone Golem",
 177,FALSE,TRUE,FALSE,Exotic Seeds Packet,FALSE,,Plants and Herbs,,seeds,,,FALSE,,,,,,,,,,Uncommon,,,,
 178,FALSE,FALSE,FALSE,Book,TRUE,,Documents,,book,,,FALSE,,,,,,,,,,Uncommon,,,,1
-179,FALSE,FALSE,FALSE,Book,TRUE,,Documents,,book-cover,,,FALSE,,,,,,,,,,Uncommon,,,,1
-180,FALSE,FALSE,FALSE,Book,TRUE,,Documents,,book-filled,,,FALSE,,,,,,,,,,Uncommon,,,,1
+179,TRUE,FALSE,FALSE,Book,TRUE,,Documents,,book-cover,,,FALSE,,,,,,,,,,Uncommon,,,,1
+180,TRUE,FALSE,FALSE,Book,TRUE,,Documents,,book-filled,,,FALSE,,,,,,,,,,Uncommon,,,,1
 181,FALSE,FALSE,FALSE,Scroll,TRUE,,Documents,,scroll-unfurled,,,FALSE,,,,,,,,,,Common,,,,1
-182,FALSE,FALSE,FALSE,Treasure map,FALSE,,Documents,,treasure-map,,,FALSE,,,,,,,,,,Rare,,,,1
+182,TRUE,FALSE,FALSE,Treasure map,FALSE,,Documents,,treasure-map,,,FALSE,,,,,,,,,,Rare,,,,1
 183,FALSE,FALSE,FALSE,Health Potion,FALSE,,Food and Drink,,health-potion,,,FALSE,,,,,,,,,,Common,,,,

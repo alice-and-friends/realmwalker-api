@@ -95,7 +95,7 @@ class Item < ApplicationRecord
   end
 
   def must_be_meaningful_bonus
-    if classification_bonus && classification_attack_bonus.zero? && classification_defense_bonus.zero?
+    if classification_bonus && classification_attack_bonus.to_i.zero? && classification_defense_bonus.to_i.zero?
       errors.add(:base, 'Has a classification bonus without any added attack or defense')
     end
   end
@@ -107,7 +107,7 @@ class Item < ApplicationRecord
 
     return unless weapon?
 
-    errors.add(:attack, 'Must be positive on weapon') unless attack.positive?
+    errors.add(:attack, 'Must be positive on weapon') unless attack.to_i.positive?
     errors.add(:weapon_ability, 'Must be present on weapon') if weapon_ability.nil?
   end
 

@@ -20,7 +20,7 @@
 | | `Npc` | Shopkeepers and castles with `TradeOfferList`s. Can be "spooked" (closed) by nearby dungeons (`Spook`) |
 | | `LeyLine`, `Runestone`, `Renewable`, `Base` | Capturable, collectible, regrowing and player-built locations |
 | Player | `User` | `hp`, `max_hp`, `conditions`, xp and level, ability scores (`AbilityScores` concern), `Inventory`, equipment, achievements, discovered runestones |
-| Content | `Monster`, `Item`, `MonsterItem`, `TradeOffer`, `Writing`, `Portrait`, `Event` | Seeded from `lib/seeds/*.csv` and `db/seeds.rb` |
+| Content | `Monster`, `Item`, `MonsterItem`, `TradeOffer`, `Writing`, `Portrait`, `Event` | Seeded from `lib/seeds/*.csv` and `db/seeds.rb`, see [seeding.md](seeding.md) |
 | Economy | `Inventory`, `InventoryItem`, `InventoryTransaction`, `LootContainer`, `LootGenerator` | Use `InventoryTransaction` for every item or gold change |
 
 ## Background jobs (Sidekiq)

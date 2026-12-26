@@ -13,6 +13,7 @@ Environment variables...
 
 ## Database initialization
 * `rake db:seed globals=yes` Creates non-geographical data such as monsters, items
+* `rake content:preview` and `rake content:apply` Update monsters, items and trade offers from the CSV files, see [docs/seeding.md](docs/seeding.md)
 * `rake db:seed geographies=Sweden,Norway` Creates geographical data for specified regions
 * `rake db:seed geographies=all` Creates geographical data for all region (takes a long time)
 

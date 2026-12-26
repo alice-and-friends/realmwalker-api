@@ -1,0 +1,43 @@
+# Seeding: getting game content into the database
+
+Monsters, items and trade offers are edited in Google Sheets, exported as CSV files to `lib/seeds`, and imported by `GameContent::Import` (`app/services/game_content`). The import can update a database that has players in it, so there is no need to start from a blank one.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `rake content:preview` | Shows every problem, and what would be created, changed and removed. Writes nothing |
+| `rake content:apply` | Does it, or nothing at all if there is a single problem |
+| `rake db:seed globals=yes` | Runs the same import, then seeds portraits and events |
+
+The preview does the whole import in a transaction and rolls it back, so it shows exactly what `apply` would do. While it runs (a second or so) it holds locks like a real import.
+
+The tests load the seeds through the same import, so a broken CSV file fails the test suite.
+
+## Rules
+
+- **Identity:** a row and a record belong together if they have the same `id`. Rows can be renamed and moved. Never reuse an id. A trade offer belongs to a shop and an item (`item_id`).
+- **All or nothing:** one problem, and nothing is written. All problems are listed at once, with the row number in the sheet.
+- **Draft** (items): `draft` = TRUE leaves the row out. An item that is already in the game can't go back to being a draft.
+- **Retired** (items and monsters): add a `retired` column to the sheet when it's first needed, with TRUE for what leaves the game. The record stays.
+  - A retired item is no longer dropped or traded. Players keep the ones they have. Whether they should is still open (Alice, 2026-12-26), so the import doesn't touch them.
+  - A retired monster no longer spawns. Its current dungeons stay until they expire.
+- **A row that is gone** is a problem, because it could be a bad export. Retire it instead. Trade offers are the exception: players don't own them, so they are deleted.
+- **Names used in code**, such as the starting equipment and what grows in mines, can't be renamed (`GameContent::NamesInCode`). Add a name there when new code looks something up by name.
+- **Infinite money:** no shop may buy an item for more than another sells it for.
+
+## Not imported
+
+- `drop_max_amount`: every item drops one at a time, because the client can't show stacks yet (Alice, 2026-12-26). 13 items have a higher number in the sheet.
+- `actions`: see below.
+- `tags`, `level_legacy`, `lootable`, `writable`, `faction`, `set`, `tier`, `level_req`, `value` and `monsters` are for working in the sheet. If the names in `monsters` don't match the ids in `dropped_by_monsters`, the import says so in a note.
+
+## Next steps (agreed with Alice, 2026-12-26)
+
+1. **`actions` column:** fill it with keys from `ActionTypes`, such as `venom_strike`, and refuse unknown ones. The sheet says which item has which move, the code says what the move does. The design is Alice's. Claude may add one or two moves for testing.
+2. **Portraits and events:** `rake db:seed globals=yes` still adds a second set of portraits each time it runs.
+3. **Getting the sheets into the repo:** by hand for now (File → Download → CSV). The sheets are only visible to Alice, so a download command would need a Google service account that she shares them with.
+4. **Geography** needs its own import. Known problems:
+   - About 33,000 of the 3.8 million places are in more than one file, and the last file imported decides their region.
+   - Each import adds 10 dungeons per region. That is probably unnecessary now that `DungeonCreateWorker` keeps every region at its minimum (Alice), but the tests use those dungeons.
+   - Places that are gone from a file are never removed. Those with something built on them should never be.
