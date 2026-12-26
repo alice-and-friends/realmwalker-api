@@ -2,6 +2,7 @@
 
 # Actions outside battle. In a battle, the player acts through BattlesController (this one refuses).
 class Api::V1::ActionsController < Api::V1::ApiController
+  skip_settling_for :index # The same list for everyone, for now
   before_action :find_action_type, only: [:create]
   before_action :find_target, only: [:create]
   before_action :find_inventory_item, only: [:create]

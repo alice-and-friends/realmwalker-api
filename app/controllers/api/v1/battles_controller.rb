@@ -2,6 +2,8 @@
 
 # The current user's battles against dungeons. Moves are idempotent per turn number (BattleRound). See docs/battles.md.
 class Api::V1::BattlesController < Api::V1::ApiController
+  skip_settling_for :show # current_report settles both sides
+
   # Dying ends the battle, so these can't change anything while dead. But if the answer to the losing move got lost, the
   # client sends the move again (or abandons) and needs the stored result, with the death in it.
   allow_while_dead :take_action, :abandon

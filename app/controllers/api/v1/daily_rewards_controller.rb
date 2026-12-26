@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class Api::V1::DailyRewardsController < Api::V1::ApiController
+  skip_settling_for :show
   before_action :set_reward_service
 
   # GET /api/v1/daily_rewards
