@@ -45,18 +45,6 @@ class Battle < ApplicationRecord
   # nothing else does (not reading it, nor a condition)
   scope :stale, -> { ongoing.where('battles.updated_at < ?', TIMEOUT.ago) }
 
-  def self.with_preloads
-    includes(
-      :opponent,
-      :player,
-      player: {
-        inventory: {
-          inventory_items: :item,
-        },
-      },
-    )
-  end
-
   def self.valid_opponent_type?(type)
     type.in? %w[User Dungeon]
   end
@@ -208,14 +196,6 @@ class Battle < ApplicationRecord
     [player_id, opponent_id]
   end
 
-  def participant?(identity)
-    if identity.respond_to?(:id)
-      participant_ids.include? identity.id
-    else
-      participant_ids.include? identity
-    end
-  end
-
   # Returns the participant which is expected to act next (if any)
   def next_actor
     return nil unless battle_ongoing?
@@ -223,15 +203,6 @@ class Battle < ApplicationRecord
     return opponent if actions.last&.actor == player
 
     player # Player is the default actor. Generally only applies on the first turn.
-  end
-
-  # Returns whichever participant is not the next actor
-  def next_actor_inverse
-    (participants - [next_actor])[0]
-  end
-
-  def accept_action_from?(requester)
-    requester == next_actor
   end
 
   private
