@@ -33,6 +33,15 @@ module ConditionTypes
       effects.fetch(trigger.to_s, [])
     end
 
+    # What the client colors it by: the type of the damage it does, or healing. nil if it does neither.
+    def damage_type
+      all = effects.values.flatten
+      damage = all.find { |effect| effect['type'] == 'damage' }
+      return damage['damage_type'] if damage
+
+      DamageTypes::HEALING if all.any? { |effect| effect['type'] == 'heal' }
+    end
+
     # 'keep' or 'remove', for the player or dungeon holding the condition
     def battle_end_rule(subject)
       battle_end.fetch(ConditionTypes.battle_side(subject))

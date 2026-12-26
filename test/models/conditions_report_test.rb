@@ -56,6 +56,19 @@ class ConditionsReportTest < ActiveSupport::TestCase
     assert_equal [interval('regeneration'), 0], next_tick(report_at(@t0))
   end
 
+  test 'the damage type is that of the damage it does, healing if it only heals, or none' do
+    @player.apply_condition!('bleeding')
+    @player.apply_condition!('regeneration')
+    assert_equal(%w[bleeding healing], report_at(@t0).pluck(:damage_type))
+
+    drain = ConditionTypes.find('poison').dup
+    drain.effects = { 'on_tick' => [{ 'type' => 'heal', 'on' => 'source', 'amount' => 1 },
+                                    { 'type' => 'damage', 'on' => 'self', 'amount' => 1, 'damage_type' => 'life-drain' }] }
+    assert_equal 'life-drain', drain.damage_type
+    drain.effects = { 'while_active' => [{ 'type' => 'prevent_action' }] }
+    assert_nil drain.damage_type
+  end
+
   test 'no conditions' do
     assert_equal [], report_at(@t0)
   end
@@ -64,7 +77,7 @@ class ConditionsReportTest < ActiveSupport::TestCase
     @player.apply_condition!('poison', source: @dragon, stacks: 2)
     duration = ConditionTypes.find('poison').duration_seconds
 
-    expected = { key: 'poison', name: 'Poisoned', harmful: true, stacks: 2, expires_in_seconds: duration,
+    expected = { key: 'poison', name: 'Poisoned', harmful: true, damage_type: 'poison', stacks: 2, expires_in_seconds: duration,
                  next_tick_in_seconds: interval('poison'), damage_per_tick: 2 * damage('poison'), blocks_regeneration: false }
     assert_equal [expected], report_at(@t0)
     assert_equal duration - 5, report_at(@t0 + 5.4.seconds).first[:expires_in_seconds], 'rounded up'

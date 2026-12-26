@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+# What a number or a word in the game is about. Healing is one too: the client gives each type its color.
 module DamageTypes
   PHYSICAL = %w[
     bludgeoning
@@ -11,19 +12,18 @@ module DamageTypes
     acid
     bleeding
     cold
+    electric
     fire
-    force
-    lightning
     necrotic
     poison
     psychic
     radiant
-    thunder
     healing
     life-drain
   ].freeze
 
   ALL = PHYSICAL + OTHER
+  HEALING = 'healing'
 
   def self.valid?(type)
     ALL.include?(type.to_s)

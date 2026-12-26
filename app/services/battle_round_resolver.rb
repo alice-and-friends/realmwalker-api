@@ -149,11 +149,11 @@ class BattleRoundResolver
 
   # True if the battle ended. Only one side can go down in a battle. If both are at
   # 0 HP anyway (set by hand), the player wins, but dies too.
-  def finish_if_down!(won_text = @narrator.won)
+  def finish_if_down!(won_line = @narrator.won)
     refresh_hp!
     if @opponent[:hp].zero? || @opponent.defeated?
       end_battle!('won', @player)
-      add_event(won_text)
+      add_event(won_line)
     elsif @player[:hp].zero?
       end_battle!('lost', @opponent)
       add_event(@narrator.lost)
@@ -171,13 +171,14 @@ class BattleRoundResolver
     @battle.end!(reason: reason, winner: winner)
   end
 
-  def add_event(text, hp: nil)
+  # line: a TypedText
+  def add_event(line, hp: nil)
     refresh_hp! # Actions work on their own locked copies
     hp ||= { @player.id => @player[:hp], @opponent.id => @opponent[:hp] }
     state = { player: @player, opponent: @opponent }.transform_values do |participant|
       { hp: hp.fetch(participant.id), conditions: BattleReport.conditions_of(participant, @battle) }
     end
-    @events << { text: text, **state }
+    @events << { **line.to_h, **state }
   end
 
   def refresh_hp!

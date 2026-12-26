@@ -103,11 +103,12 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
                  shown.values_at('id', 'status', 'endReason', 'endedAt', 'rewards', 'turn', 'winner', 'log')
     assert_equal({ 'id' => @user.id, 'name' => @user.name, 'level' => @user.level, 'hp' => 100, 'maxHp' => 100, 'conditions' => [] }, shown['player'])
     assert_equal({ 'id' => @dungeon.id, 'name' => 'Cave Troll', 'level' => @dungeon.level, 'hp' => 100, 'maxHp' => 100,
-                   'conditions' => [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'stacks' => 2, 'expiresInSeconds' => nil,
+                   'conditions' => [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'damageType' => 'poison', 'stacks' => 2, 'expiresInSeconds' => nil,
                                      'nextTickInSeconds' => nil, 'damagePerTick' => 6, 'blocksRegeneration' => false, 'turnsLeft' => 10 }],
                    'icon' => @dungeon.monster.name.downcase.tr(' ', '-') }, shown['opponent'])
     assert_equal %w[basic_attack venom_strike blood_maledict health_potion cleanse flee], shown['availableActions'].pluck('key')
     assert_equal({ 'key' => 'health_potion', 'name' => 'Health Potion', 'description' => 'Heals 25 HP',
+                   'descriptionParts' => [{ 'text' => 'Heals ' }, { 'text' => '25 HP', 'damageType' => 'healing' }],
                    'inventoryItemId' => potion.id, 'disabled' => false }, shown['availableActions'].fourth)
   end
 
@@ -137,12 +138,21 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     act(battle, 'basic_attack', 'hit', 'hit')
     assert_response :ok
 
-    assert_equal [{ 'text' => 'You strike the cave troll for 5.', 'player' => { 'hp' => 100, 'conditions' => [] },
-                    'opponent' => { 'hp' => 95, 'conditions' => [] } },
-                  { 'text' => 'The cave troll strikes you for 5.', 'player' => { 'hp' => 95, 'conditions' => [] },
-                    'opponent' => { 'hp' => 95, 'conditions' => [] } }], json['events']
+    five = { 'text' => '5', 'damageType' => 'bludgeoning' }
+    lines = [{ 'text' => 'You strike the cave troll for 5.',
+               'parts' => [{ 'text' => 'You strike the cave troll for ' }, five, { 'text' => '.' }] },
+             { 'text' => 'The cave troll strikes you for 5.', 'parts' => [{ 'text' => 'The cave troll strikes you for ' }, five, { 'text' => '.' }] }]
+    assert_equal [lines.first.merge('player' => { 'hp' => 100, 'conditions' => [] }, 'opponent' => { 'hp' => 95, 'conditions' => [] }),
+                  lines.last.merge('player' => { 'hp' => 95, 'conditions' => [] }, 'opponent' => { 'hp' => 95, 'conditions' => [] })], json['events']
     assert_equal [2, 95, 95], [json['battle']['turn'], json['battle']['player']['hp'], json['battle']['opponent']['hp']]
-    assert_equal [{ 'turn' => 1, 'lines' => ['You strike the cave troll for 5.', 'The cave troll strikes you for 5.'] }], json['battle']['log']
+    assert_equal [{ 'turn' => 1, 'lines' => lines }], json['battle']['log']
+  end
+
+  test 'a round stored without parts still has its text in the log' do
+    battle = started_battle
+    battle.rounds.create!(turn: 1, events: [{ text: 'You strike the cave troll for 5.', player: {}, opponent: {} }])
+    get "/api/v1/battles/#{battle.id}", headers: generate_headers
+    assert_equal [{ 'turn' => 1, 'lines' => [{ 'text' => 'You strike the cave troll for 5.' }] }], json['battle']['log']
   end
 
   test 'sending a played turn again returns the same events, also for the move that ended the battle' do
@@ -227,7 +237,8 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     battle = started_battle
     @user.apply_condition!('test_stun', source: @dungeon, battle: battle)
     get "/api/v1/battles/#{battle.id}", headers: generate_headers
-    assert_equal [{ 'key' => 'skip', 'name' => 'Continue', 'description' => "You can't act this turn", 'inventoryItemId' => nil,
+    assert_equal [{ 'key' => 'skip', 'name' => 'Continue', 'description' => "You can't act this turn",
+                    'descriptionParts' => [{ 'text' => "You can't act this turn" }], 'inventoryItemId' => nil,
                     'disabled' => false }], json['battle']['availableActions']
     act(battle, 'flee')
     assert_response :unprocessable_entity

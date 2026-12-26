@@ -40,7 +40,8 @@ module ActionTypes
       {
         key: key,
         name: name,
-        description: description,
+        description: description.text,
+        description_parts: description.parts,
         targets: targets,
         requires_item: requires_item?,
         item_name: item_name,
@@ -64,11 +65,12 @@ module ActionTypes
     end
   end
 
-  # Descriptions go on the battle screen's buttons: 25 characters at most. They repeat the effects' numbers.
+  # Descriptions go on the battle screen's buttons: 25 characters at most. They repeat the effects' numbers,
+  # with their damage types (TypedText).
   RAW_DEFINITIONS = {
     'basic_attack' => {
       name: 'Unarmed Strike',
-      description: 'Deals 5 damage',
+      description: TypedText.new('Deals ', %w[5 bludgeoning], ' damage'),
       targets: 'enemy',
       effects: [
         { type: 'damage', on: 'target', amount: 5, damage_type: 'bludgeoning' },
@@ -76,7 +78,7 @@ module ActionTypes
     },
     'venom_strike' => {
       name: 'Venom Strike',
-      description: '4 damage and poison',
+      description: TypedText.new(%w[4 piercing], ' damage and ', %w[poison poison]),
       targets: 'enemy',
       effects: [
         { type: 'damage', on: 'target', amount: 4, damage_type: 'piercing' },
@@ -85,7 +87,7 @@ module ActionTypes
     },
     'blood_maledict' => {
       name: 'Blood Maledict',
-      description: 'Lose 5 HP to deal 12',
+      description: TypedText.new('Lose ', ['5 HP', 'necrotic'], ' to deal ', %w[12 necrotic]),
       targets: 'enemy',
       effects: [
         { type: 'damage', on: 'self', amount: 5, damage_type: 'necrotic' },
@@ -94,7 +96,7 @@ module ActionTypes
     },
     'health_potion' => {
       name: 'Health Potion',
-      description: 'Heals 25 HP',
+      description: TypedText.new('Heals ', ['25 HP', 'healing']),
       targets: 'self_or_ally',
       item_name: 'Health Potion',
       effects: [
@@ -104,7 +106,7 @@ module ActionTypes
     },
     'cleanse' => {
       name: 'Cleanse',
-      description: 'Removes poison',
+      description: TypedText.new('Removes ', %w[poison poison]),
       targets: 'self',
       effects: [
         { type: 'remove_condition', condition: 'poison' },
@@ -113,7 +115,7 @@ module ActionTypes
     # Ends the battle, for now always successfully (Alice, 2026-12-25)
     'flee' => {
       name: 'Flee',
-      description: 'Ends the battle',
+      description: TypedText.new('Ends the battle'),
       targets: 'none',
       battle_only: true,
       effects: [],
@@ -121,7 +123,7 @@ module ActionTypes
     # The only possible move while a condition prevents acting, and refused otherwise
     'skip' => {
       name: 'Continue',
-      description: "You can't act this turn",
+      description: TypedText.new("You can't act this turn"),
       targets: 'none',
       battle_only: true,
       effects: [],

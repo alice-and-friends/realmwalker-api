@@ -181,6 +181,7 @@ module HasConditions
         key: key,
         name: instances.first.name,
         harmful: instances.first.harmful?,
+        damage_type: instances.first.damage_type,
         stacks: instances.sum(&:stacks),
         expires_in_seconds: longest_seconds_left(instances, now),
         **next_tick_report(instances, now),

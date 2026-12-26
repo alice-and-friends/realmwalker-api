@@ -31,8 +31,20 @@ class ActionResolverTest < ActiveSupport::TestCase
   end
 
   test 'descriptions fit on a button in the battle screen' do
-    too_long = ActionTypes.all.select { |action_type| action_type.description.length > 25 }
+    too_long = ActionTypes.all.select { |action_type| action_type.description.text.length > 25 }
     assert_empty too_long.map(&:key)
+  end
+
+  test 'the numbers and conditions in a description have the damage type of the effect they are about' do
+    ActionTypes.all.each do |action_type|
+      typed = action_type.description.parts.select { |part| part[:damage_type] }.map { |part| [part[:text].delete_suffix(' HP'), part[:damage_type]] }
+      expected = action_type.effects.reject { |effect| effect['type'] == 'consume_item' }.map do |effect|
+        next [effect['condition'], ConditionTypes.find(effect['condition']).damage_type] if effect['condition']
+
+        [effect['amount'].to_s, effect['damage_type'] || 'healing']
+      end
+      assert_equal expected, typed, action_type.key
+    end
   end
 
   test 'a hit deals damage and applies poison, attributed to the actor and the action' do

@@ -72,6 +72,10 @@ class Condition < ApplicationRecord
     known_type? && definition.harmful?
   end
 
+  def damage_type
+    definition.damage_type if known_type?
+  end
+
   def effects_for(trigger)
     usable? ? definition.effects_for(trigger) : []
   end

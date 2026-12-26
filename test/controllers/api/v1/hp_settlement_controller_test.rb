@@ -64,7 +64,7 @@ class Api::V1::HpSettlementControllerTest < ActionDispatch::IntegrationTest
     get '/api/v1/users/me', headers: generate_headers
 
     assert_response :ok
-    expected = { 'key' => 'bleeding', 'name' => 'Bleeding', 'harmful' => true, 'stacks' => 2, 'expiresInSeconds' => 230,
+    expected = { 'key' => 'bleeding', 'name' => 'Bleeding', 'harmful' => true, 'damageType' => 'bleeding', 'stacks' => 2, 'expiresInSeconds' => 230,
                  'nextTickInSeconds' => 50, 'damagePerTick' => 4, 'blocksRegeneration' => true, }
     assert_equal [expected], response.parsed_body['conditions']
   end

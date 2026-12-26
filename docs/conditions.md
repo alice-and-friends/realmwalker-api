@@ -196,6 +196,7 @@ Saving `hp` does **not** move the regeneration clock (`hp_regen_settled_at`): on
   | Field (camelCase in JSON) | Meaning |
   |---|---|
   | `key`, `name`, `harmful` | From the condition type |
+  | `damageType` | The type of the damage it does (`Definition#damage_type`, taken from its effects), `healing` for one that heals, `null` if it does neither. The client colors the condition with it |
   | `stacks` | Added up over all sources, so it can be more than the type's `max_stacks` |
   | `expiresInSeconds` | The longest time left of any source, rounded up. `null` if it never expires or its clock is paused (in battle) |
   | `nextTickInSeconds` | The soonest tick of any source, rounded up. `null` if none is left or in battle |

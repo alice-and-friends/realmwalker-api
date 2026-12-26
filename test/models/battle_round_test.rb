@@ -88,7 +88,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     round = play('venom_strike', 'hit', 'miss')
     assert_equal 'You strike the cave troll for 4 with Venom Strike. The cave troll is affected by poison.', texts(round).first
     assert_equal 'Your poison hurts the cave troll for 3.', texts(round).last
-    assert_equal [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'stacks' => 1, 'expires_in_seconds' => nil,
+    assert_equal [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'damage_type' => 'poison', 'stacks' => 1, 'expires_in_seconds' => nil,
                     'next_tick_in_seconds' => nil, 'damage_per_tick' => 3, 'blocks_regeneration' => false, 'turns_left' => 10 }], round.events.first['opponent']['conditions']
     assert_equal 9, round.events.last['opponent']['conditions'].first['turns_left']
     assert_equal 93, @dungeon.reload.hp

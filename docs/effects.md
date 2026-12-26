@@ -15,7 +15,7 @@ An **effect** is a small, typed rule such as `{ type: 'damage', on: 'target', am
   - `while_active`: never "runs". Other code queries it, for example "−2 defence" or "can't act".
   - `on_expire`: once, when the condition runs out or is removed.
 
-Both run through the same resolver, so a poison tick and a dagger hit produce the same kind of result. That gives the log and the narrator one format.
+Both run through the same resolver, so a poison tick and a dagger hit produce the same kind of result. That gives the log and the narrator one format. The `damage_type` of an effect also decides the color of its numbers and words (`TypedText`, see [battles.md](battles.md)).
 
 ## 2. Apply semantics (proposal)
 

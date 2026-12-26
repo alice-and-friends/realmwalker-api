@@ -31,11 +31,17 @@ class BattleReport
       player: participant(@battle.player),
       opponent: @battle.opponent && participant(@battle.opponent), # A dungeon is deleted some time after it expires
       available_actions: ActionHelper.actor(@battle.player).available_battle_actions(@battle),
-      log: @battle.rounds.chronological.map { |round| { turn: round.turn, lines: round.events.pluck('text') } },
+      log: log,
     }
   end
 
   private
+
+  def log
+    @battle.rounds.chronological.map do |round|
+      { turn: round.turn, lines: round.events.map { |event| event.slice('text', 'parts') } }
+    end
+  end
 
   def winner
     return if @battle.winner_id.nil?

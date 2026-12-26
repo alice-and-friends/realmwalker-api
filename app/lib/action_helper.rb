@@ -40,7 +40,8 @@ class ActionHelper
     {
       key: action_type.key,
       name: action_type.name,
-      description: action_type.description,
+      description: action_type.description.text,
+      description_parts: action_type.description.parts,
       inventory_item_id: inventory_item&.id,
       disabled: false, # Impossible moves are left out for now
     }
