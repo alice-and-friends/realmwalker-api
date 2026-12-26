@@ -24,3 +24,9 @@ Schedule events:
   class: "EventsScheduler"
   queue: environment-normal
   timezone: "UTC"
+
+Time out battles:
+  cron: "30 * * * *"
+  class: "BattleTimeoutWorker"
+  queue: slow
+  timezone: "UTC"

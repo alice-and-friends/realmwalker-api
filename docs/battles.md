@@ -27,6 +27,16 @@ The battle ends as soon as someone is at 0 HP, see the outcome rule below.
 - Text comes from `BattleNarrator`, from the player's perspective.
 - Only battles against dungeons. PvP has no rounds, and the API refuses it.
 
+**Leaving from outside the battle** (Alice, 2026-12-26): a broken battle must not keep a player stuck, and leaving must never be better than fleeing. `BattleEscape` does it for `POST /battles/:id/abandon` and for the timeout, under the locks a round takes:
+
+1. The normal `flee`, with the rules above: HP as it is, no XP or loot, the dungeon stays, conditions are carried over. At 0 HP it is `lost`, and if someone else has defeated the dungeon it is `won`, as with any move. Unlike the move, a `prevent_action` condition doesn't stop it (no game condition does that at the moment).
+2. If that raises, `Battle#end!` without a round (`abandoned`). Also when the dungeon is gone.
+3. If that raises too, the battle is only marked as ended (`abandoned`), and the rest is repaired piece by piece: conditions, clocks, a death at 0 HP. A condition that can't be saved stays paused: it does nothing on the map, but still breaks the turns of a next battle.
+
+Each failed step is undone (savepoint) and logged as an error with the battle, the user and the exception. A temporary database error (deadlock, timeout) rolls everything back instead.
+
+**Timeout:** a battle without a played turn for 24 hours (`Battle::TIMEOUT`, `Battle.stale`) ends the same way, with `timed_out` as the reason. `BattleTimeoutWorker` checks every hour, and `POST /battles` checks the battle that is in the way. As after fleeing, the player's conditions then run by the clock again, also if they aren't playing.
+
 **API** (JSON keys are camelCase; only the current user's own battles, otherwise 404):
 
 | Request | Answer |
@@ -34,9 +44,9 @@ The battle ends as soon as someone is at 0 HP, see the outcome rule below.
 | `POST /battles` `{ battle: { opponentType: "Dungeon", opponentId } }` | 201 `{ battleId }`, or 200 for the ongoing battle against the same dungeon. 409 `{ error: "already_in_battle", battleId }`. 422 `{ error: "cannot_start", reason }`: `player_down`, `opponent_down`, `opponent_defeated` or `opponent_expired`. While dead: 409 `{ error: "player_dead", death }` ([death.md](death.md)) |
 | `GET /battles/:id` | `{ battle }` |
 | `POST /battles/:id/actions` `{ actionIntent: { actionTypeKey, inventoryItemId }, turn }` | `{ battle, events }`. 409 `{ error: "stale_turn" or "battle_ended", battle }`. 422 `{ error: "invalid_move", message }` |
-| `POST /battles/:id/abandon` | Flees, so it can't be used to dodge death: `{ battle }`, also if it had already ended. 422 `invalid_move` if a condition prevents acting. Only a battle whose dungeon is gone ends as `abandoned` |
+| `POST /battles/:id/abandon` | Leaves the battle from outside it, see below: `{ battle }`, also if it had already ended. If the report can't be built: `{ ended: true, battleId }`. Always 200, except for a temporary database error (try again) |
 
-- `GET /users/me` (and the other answers with the same user) has `battle`: null, or the ongoing battle as `{ id, opponentType, opponentId, opponentName }`, so the client can lead the player back to it after a reload. `opponentType` is `dungeon` or `user` (`POST /battles` takes `Dungeon`), and `opponentId` is the dungeon's id, the same as on the map. Deleting a dungeon ends its battles; only if its row was removed some other way is `opponentName` null, and then the battle still has to be ended. A death in battle ends it, so a dead player normally has `battle: null` and `dead: true`. In PvP each player sees the other, but `GET /battles/:id` is only for the one who started it, for now.
+- `GET /users/me` (and the other answers with the same user) has `battle`: null, or the ongoing battle as `{ id, opponentType, opponentId, opponentName, opponentIcon }`, so the client can offer to continue or abandon it before loading it. `opponentType` is `dungeon` or `user` (`POST /battles` takes `Dungeon`), `opponentId` is the dungeon's id, the same as on the map, and `opponentIcon` is as in the battle below, null for a player. If the opponent can't be read, everything but `id` is null and the error is logged. A death in battle ends it, so a dead player normally has `battle: null` and `dead: true`. In PvP each player sees the other, but `GET /battles/:id` and `abandon` are only for the one who started it, for now.
 - `battle` in the table: `id`, `status`, `endReason`, `endedAt` (null while ongoing), `turn` (the next one), `winner` (`player`, `opponent` or null), `death` (what it cost the player, or null, see [death.md](death.md)), `rewards` (`{ xpGained, levelBefore, levelAfter }`, or null if it isn't won, or was won before 2026-12-26), `player`, `opponent`, `availableActions`, `log` (`[{ turn, lines }]`).
 - `player` and `opponent`: `id`, `name`, `level`, `hp`, `maxHp`, `conditions` (the same entries as in `GET /users/me`, see [conditions.md](conditions.md), plus `turnsLeft`: null if permanent), and for a dungeon `icon`, the client's icon file name without `.svg`.
 - `events`: `[{ text, player: { hp, conditions }, opponent: { hp, conditions } }]`, each with the state right after it, also for each condition that ticks.

@@ -98,6 +98,12 @@ class Dungeon < RealmLocation
 
   delegate :desc, to: :monster
 
+  # The client's icon file name for the monster, /assets/icon/monster/<icon>.svg: its slug() of the monster's name.
+  # (The dungeon and monster JSON have no icon; the client derives it.) nil without a monster.
+  def icon
+    monster&.name&.gsub(/([a-z])([A-Z])/, '\1-\2')&.gsub(/[\s_]+/, '-')&.downcase
+  end
+
   def search_defeated_dungeon(user)
     raise "Can't search active dungeon" if active?
 

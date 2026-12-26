@@ -13,13 +13,15 @@ class BattleRoundResolver
   DUNGEON_ACTION = 'basic_attack' # Named "Unarmed Strike"
 
   # rng: makes the hit rolls reproducible
-  def initialize(battle, action_type_key:, turn:, inventory_item_id: nil, rng: Random.new)
+  # leaving_as: only for BattleEscape, with 'flee'. The end reason, and nothing can prevent this move.
+  def initialize(battle, action_type_key:, turn:, inventory_item_id: nil, rng: Random.new, leaving_as: nil)
     @battle_id = battle.id
     @participants = battle.participants.compact # The opponent can be gone (a deleted dungeon)
     @action_type_key = action_type_key.to_s
     @inventory_item_id = inventory_item_id
     @turn = turn
     @rng = rng
+    @leaving_as = leaving_as
     @events = []
   end
 
@@ -70,6 +72,8 @@ class BattleRoundResolver
   def must_be_a_possible_move!
     raise Battle::InvalidMove, "Unknown action #{@action_type_key.inspect}." unless ActionTypes.valid?(@action_type_key)
 
+    return if @leaving_as
+
     prevented = @player.conditions_prevent_action?(battle: @battle)
     raise Battle::InvalidMove, "You can't act this turn." if prevented && @action_type_key != 'skip'
     raise Battle::InvalidMove, 'You can only skip a turn when you are unable to act.' if !prevented && @action_type_key == 'skip'
@@ -113,8 +117,8 @@ class BattleRoundResolver
 
   def flee!
     @battle.actions.create!(actor: @player, target: @opponent, action_type_key: 'flee', executed_at: Time.current)
-    @battle.end!(reason: 'fled')
-    add_event(@narrator.flee)
+    @battle.end!(reason: @leaving_as || 'fled')
+    add_event(@leaving_as == 'timed_out' ? @narrator.timed_out : @narrator.flee)
   end
 
   # The conditions that tick this turn: everything the player has, whatever its source, and what this battle put on the

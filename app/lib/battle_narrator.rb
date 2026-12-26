@@ -37,6 +37,10 @@ class BattleNarrator
     'You flee.'
   end
 
+  def timed_out
+    'The battle ends, because nobody has made a move for a day.'
+  end
+
   def won
     "You defeat #{object(@opponent)}."
   end
