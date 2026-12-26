@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class ItemSerializer < ActiveModel::Serializer
-  attributes :id, :type, :name, :icon, :rarity, :bonuses, :equipable, :two_handed, :drop_max_amount
+  attributes :id, :type, :name, :icon, :rarity, :bonuses, :attack, :defense, :equipable, :two_handed, :drop_max_amount
   attribute :dropped_by, if: :compendium?
   attribute :value, if: :compendium?
 

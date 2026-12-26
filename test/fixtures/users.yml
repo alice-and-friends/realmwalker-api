@@ -13,6 +13,8 @@ jane_doe:
                      family_name: 'Doe',
   }
   email: 'jane.doe@testuser.com'
+  hp: 100
+  max_hp: 100
 john_doe:
   auth0_user_id: '2'
   auth0_user_data: {
@@ -21,3 +23,5 @@ john_doe:
                      family_name: 'Doe',
   }
   email: 'john.doe@testuser.com'
+  hp: 100
+  max_hp: 100

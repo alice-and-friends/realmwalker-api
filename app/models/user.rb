@@ -1,22 +1,22 @@
 # frozen_string_literal: true
 
 class User < ApplicationRecord
+  include Hitpoints
+  include HasConditions
+  include Regenerates
+  include Mortal
   include AbilityScores
 
+  LEVEL_XP_INCREMENT = 100
   MAX_XP = 1_000_000
-  BASE_ATTACK = 10
-  BASE_DEFENSE = 10
   ACHIEVEMENTS = %w[].freeze
 
   has_one :inventory, dependent: :destroy
-  has_many :inventory_items, through: :inventory
   has_one :base, inverse_of: :owner, foreign_key: 'owner_id', dependent: :destroy
-  has_many :battles, foreign_key: :player_id, inverse_of: :player, dependent: :destroy
-  has_many :battle_turns, through: :battles
-  # has_many :battle_locations, through: :battles, source: :realm_location
   has_many :writings, foreign_key: :author_id, inverse_of: :author, dependent: :nullify
   has_many :dungeon_searches, dependent: :delete_all
   has_many :searched_dungeons, through: :dungeon_searches, source: :dungeon
+  has_many :battles_as_player, class_name: 'Battle', foreign_key: :player_id, inverse_of: :player, dependent: nil
   belongs_to :portrait, optional: true
 
   serialize :auth0_user_data, Auth0UserData
@@ -24,6 +24,7 @@ class User < ApplicationRecord
 
   validates :auth0_user_id, presence: true, uniqueness: true
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
+  validates :level, presence: true, numericality: { greater_than: 0 }
   validate :must_have_valid_auth0_user_data
   validate :must_be_valid_achievements
   validate :must_have_valid_access_token
@@ -31,16 +32,18 @@ class User < ApplicationRecord
 
   # Create inventory and grant starting equipment to new players
   after_initialize :set_default_preferences
-  before_validation :sanitize_username
+  after_initialize :set_default_character_stats
+  before_validation :sanitize_username, if: :will_save_change_to_display_name?
   after_create { self.inventory = Inventory.create!(user: self) }
   after_create :give_starting_equipment
   before_destroy { RealmLocation.where(owner_id: id).destroy_all }
 
   delegate :gold, to: :inventory
+  delegate :inventory_items, to: :inventory
   alias_attribute :asis, :ability_score_improvements # Terminal shortcut only, do not reference in code
 
   def self.total_xp_needed_for_level(level)
-    ((10 * (level - 1))**2) + ((level - 1) * 100)
+    ((10 * (level - 1))**2) + ((level - 1) * LEVEL_XP_INCREMENT)
   end
 
   def self.find_by_access_token(access_token)
@@ -52,7 +55,14 @@ class User < ApplicationRecord
     user.access_token_expires_at > Time.current ? user : nil
   end
 
-  alias_attribute :name, :display_name
+  def battles
+    raise 'Relation not implemented due to complexity - Prefer querying on Battle class instead.'
+  end
+
+  # PLACEHOLDER rate: full HP in Regenerates::PLAYER_MINUTES_TO_FULL_HP minutes
+  def regeneration_per_hour
+    max_hp.to_f * 60 / PLAYER_MINUTES_TO_FULL_HP
+  end
 
   def name
     display_name || auth0_user_data.given_name || 'User'
@@ -67,17 +77,17 @@ class User < ApplicationRecord
   end
 
   def equipped_items
-    @equipped_items ||= inventory_items.includes(:item).where(is_equipped: true).load
+    @equipped_items ||= inventory_items.joins(:item).where(is_equipped: true).load
   end
 
   def consumable_items
-    @consumable_items ||= inventory_items.includes(:item).where(items: { consumable: true }).load
+    @consumable_items ||= inventory_items.joins(:item).where(items: { consumable: true }).load
   end
 
   def gain_item(item)
     Rails.logger.warn '⚠️ User.gain_item is deprecated! Use InventoryTransaction instead.'
 
-    inventory_items.create!(item: item)
+    inventory.inventory_items.create!(item: item)
   end
 
   def lose_item(item)
@@ -94,10 +104,15 @@ class User < ApplicationRecord
   # @return [InventoryItem[]] Which items need to be unequipped, or if force=true which items were unequipped by this function
   def equip_item(inventory_item, force = false)
     max_items_of_type = inventory_item.item.type == 'ring' ? 2 : 1
+
+    # Sometimes, equipping one item will require that the player de-equips another. This is done automatically if (force=true)
     items_to_unequip = []
 
-    # NB: You probably don't change the order of these checks
+    # Find if any items of the same type are currently equipped
     equipped_items_of_this_type = equipped_items.where('items.type': inventory_item.item.type)
+
+    # Special logic for equipping two-handed weapons and shields
+    # NB: You probably shouldn't change the order of these checks
     if inventory_item.item.two_handed == true
       items_to_unequip += equipped_items.where('type IN (?)', ['weapon', 'shield'])
     elsif equipped_items_of_this_type.count >= max_items_of_type
@@ -146,16 +161,16 @@ class User < ApplicationRecord
     equipped_items.find_by(items: { name: item_name }).present?
   end
 
-  def attack_bonus(classification = nil)
-    modifier = equipped_items.sum('items.attack_bonus')
+  def attack(classification = nil)
+    modifier = equipped_items.sum('items.attack')
     if classification
       modifier += equipped_items.where(items: { classification_bonus: classification }).sum('items.classification_attack_bonus')
     end
     modifier
   end
 
-  def defense_bonus(classification = nil)
-    modifier = equipped_items.sum('items.defense_bonus')
+  def defense(classification = nil)
+    modifier = equipped_items.sum('items.defense')
     if classification
       modifier += equipped_items.where(items: { classification_bonus: classification }).sum('items.classification_defense_bonus')
     end
@@ -234,63 +249,15 @@ class User < ApplicationRecord
     }
   end
 
-  def gains_loot(loot_container)
-    Rails.logger.warn '⚠️ User.gains_loot is deprecated! Use InventoryTransaction instead.'
-    throw('not a loot container') unless loot_container.is_a? LootContainer
-
-    gains_or_loses_gold(loot_container.gold) if loot_container.gold.positive?
-    loot_container.items.each do |item|
-      gain_item item
-    end
-  end
-
   def death_xp_penalty
     -(
       (0.02 * self.xp) + (100 * (level - 1))
     )
   end
 
+  # All or nothing: what it returns as lost is really gone from the player.
   def handle_death(dungeon = nil)
-    inventory_changes = {
-      inventory_lost: false,
-      equipment_lost: false,
-      amulet_of_loss_consumed: false,
-      amulet_of_life_consumed: false,
-    }
-
-    if amulet_of_life.present?
-      xp_level_change = gains_or_loses_xp(0)
-      amulet_of_life.destroy!
-      inventory_changes[:amulet_of_life_consumed] = true
-    else
-      xp_level_change = gains_or_loses_xp(death_xp_penalty)
-
-      if amulet_of_loss.present?
-        amulet_of_loss.destroy!
-        inventory_changes[:amulet_of_loss_consumed] = true
-      else
-        if dungeon
-          # Move inventory contents to the dungeon's inventory
-          inventory_items.where(is_equipped: false).update(inventory: dungeon.inventory)
-        else
-          inventory_items.where(is_equipped: false).destroy_all
-        end
-        inventory_changes[:inventory_lost] = true
-
-        # 10% chance of equipment loss
-        if equipped_items.empty? == false && rand(1..10) == 1
-          if dungeon
-            # Move a random equipment piece to the dungeon's inventory
-            equipped_items.sample.update(inventory: dungeon.inventory, is_equipped: false)
-          else
-            equipped_items.sample.destroy! # TODO: Should use InventoryTransaction
-          end
-          inventory_changes[:equipment_lost] = true
-        end
-      end
-    end
-
-    [xp_level_change, inventory_changes]
+    transaction { apply_death(dungeon && Dungeon.lock.find_by(id: dungeon.id)) }
   end
 
   def give_starting_equipment
@@ -373,60 +340,11 @@ class User < ApplicationRecord
     discovered_runestones.include? runestone_id
   end
 
-  # Only for testing purposes, f.ex. inventory layout changes
-  def give_assorted_loot
-    return unless Rails.env.development?
-
-    [
-      'Spear',
-      'Gearwheel Chain',
-      'Wedding Ring',
-      'Golden Armor',
-      'Amulet of Life',
-      'Broken Amulet',
-      'Sunfire Cloak',
-      'Opal',
-      'Nose Ring',
-      'Giant Sword',
-      'Giant Sword',
-      'Ghost in a Jar',
-      'Giant Topaz',
-      'Small Emerald',
-      'Small Emerald',
-      'Small Emerald',
-      'Moonlight Crystal',
-      'Moonlight Crystal',
-      'Piece of Cloth',
-      'Vial of Ink',
-      'Opal',
-      'Crusader Helmet',
-      'Small Diamond',
-      'Modified Crossbow',
-      'Small Diamond',
-      'Great Shield',
-    ].each do |query|
-      item = Item.find_by(name: query)
-      gain_item item unless item.nil?
-    end
-  end
-
   # Check if the user has searched a specific dungeon
   def searched_dungeon?(dungeon)
     raise ArgumentError, 'Expected a Dungeon object' unless dungeon.is_a?(Dungeon)
 
     dungeon_searches.exists?(dungeon: dungeon)
-  end
-
-  def abandon_ongoing_battles!
-    Battle.transaction do
-      Battle.where(id: battles.ongoing.select(:id)).update_all(status: Battle.statuses[:abandoned])
-    end
-  end
-
-  def abandon_stale_battles!
-    Battle.transaction do
-      Battle.where(id: battles.stale.select(:id)).update_all(status: Battle.statuses[:abandoned])
-    end
   end
 
   protected
@@ -444,6 +362,57 @@ class User < ApplicationRecord
 
   private
 
+  # dungeon: freshly loaded and locked, before anything is written to the player (the order of ConditionLocks), so two
+  # players who die there at once don't both create an inventory for it
+  def apply_death(dungeon)
+    inventory_changes = {
+      inventory_lost: false,
+      equipment_lost: false,
+      amulet_of_loss_consumed: false,
+      amulet_of_life_consumed: false,
+      items_lost: [], # Names, one per item
+    }
+
+    if amulet_of_life.present?
+      xp_level_change = gains_or_loses_xp(0)
+      amulet_of_life.destroy!
+      inventory_changes[:amulet_of_life_consumed] = true
+    else
+      xp_level_change = gains_or_loses_xp(death_xp_penalty)
+
+      if amulet_of_loss.present?
+        amulet_of_loss.destroy!
+        inventory_changes[:amulet_of_loss_consumed] = true
+      else
+        inventory_changes[:items_lost] += inventory_items.where(is_equipped: false).includes(:item).map(&:name)
+        if dungeon
+          # Move inventory contents to the dungeon's inventory. It gets one when it is created, but searching it or a
+          # win in the old battle removes that. update! because the items are reported as lost: never keep them silently.
+          dungeon_inventory = dungeon.inventory || dungeon.create_inventory!
+          inventory_items.where(is_equipped: false).each { |item| item.update!(inventory: dungeon_inventory) }
+        else
+          inventory_items.where(is_equipped: false).destroy_all
+        end
+        inventory_changes[:inventory_lost] = true
+
+        # 10% chance of equipment loss
+        if equipped_items.empty? == false && rand(1..10) == 1
+          lost_equipment = equipped_items.sample
+          inventory_changes[:items_lost] << lost_equipment.name
+          if dungeon
+            # Move a random equipment piece to the dungeon's inventory
+            lost_equipment.update!(inventory: dungeon_inventory, is_equipped: false)
+          else
+            lost_equipment.destroy! # TODO: Should use InventoryTransaction
+          end
+          inventory_changes[:equipment_lost] = true
+        end
+      end
+    end
+
+    [xp_level_change, inventory_changes]
+  end
+
   def set_default_preferences
     self.preferences ||= {}
     self.preferences['sound'] ||= true if self.preferences['sound'].nil?
@@ -453,8 +422,14 @@ class User < ApplicationRecord
     self.preferences['developer'] ||= Rails.env.development? if self.preferences['developer'].nil?
   end
 
+  def set_default_character_stats
+    self.hp = self.max_hp = 100 if self[:hp].nil? # TODO: Review. Raw column: runs on every load (HpSettlement)
+  end
+
   def sanitize_username
-    self.name = NaturalLanguageHelper.sanitize(name)
+    return if display_name.nil?
+
+    self.display_name = NaturalLanguageHelper.sanitize(display_name)
   end
 
   def must_be_valid_achievements

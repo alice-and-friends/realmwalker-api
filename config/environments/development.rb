@@ -5,6 +5,8 @@ require 'active_support/core_ext/integer/time'
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
 
+  config.log_level = :warn
+
   # In the development environment your application's code is reloaded any time
   # it changes. This slows down response time but is perfect for development
   # since you don't have to restart the web server when you make code changes.
@@ -56,8 +58,8 @@ Rails.application.configure do
   config.active_record.verbose_query_logs = true
 
   config.ssl_options = {
-    cert: Rails.root.join('localhost+3.pem'),
-    key: Rails.root.join('localhost+3-key.pem'),
+    cert: Rails.root.join('localhost+4.pem'),
+    key: Rails.root.join('localhost+4-key.pem'),
   }
 
   # Raises error for missing translations.

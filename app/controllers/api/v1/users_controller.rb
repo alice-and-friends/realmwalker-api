@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 class Api::V1::UsersController < Api::V1::ApiController
+  skip_settling_for :experience_table
+  allow_while_dead :update, :update_preference # Account and settings, not gameplay
+  allow_while_dead :respawn
+
   def me
     render json: @current_user
   end
@@ -47,10 +51,17 @@ class Api::V1::UsersController < Api::V1::ApiController
     render status: :internal_server_error
   end
 
+  # Safe to repeat: someone who is alive is returned as they are
+  def respawn
+    render json: @current_user.respawn!
+  rescue Mortal::InBattle
+    render json: { error: 'in_battle' }, status: :conflict
+  end
+
   private
 
   def user_params
-    params.require(:user).permit(:name)
+    params.require(:user).permit(:display_name)
   end
 
   def preference_params

@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class Dungeon < RealmLocation
+  include Hitpoints
+  include HasConditions
+  include Regenerates # Dungeons don't regenerate for now (open decision, docs/conditions.md)
   include LocationStatus
 
   ACTIVE_DURATION = 2.days # How long dungeons stay active
@@ -8,20 +11,41 @@ class Dungeon < RealmLocation
   EXPIRED_DURATION = 1.day # How long expired dungeons are kept in the database
   EXPIRATION_TIMER_LENGTH = 10.minutes # How much notice players get before dungeons are expired
 
+  # Enrolled in the open transaction like a saved record (as HpSettlement does). An after_commit callback isn't enough:
+  # Rails runs it on only one of the objects that saved the same row, which may not be the one that cancelled the job.
+  class ExpiryJobDeletion
+    def initialize(job_id)
+      @job_id = job_id
+    end
+
+    def committed!(**)
+      Sidekiq::ScheduledSet.new.find_job(@job_id)&.delete
+    end
+
+    def trigger_transactional_callbacks?
+      true
+    end
+
+    def before_committed!(*); end
+
+    def rolledback!(**); end
+  end
+
   belongs_to :monster
   has_many :spooks, dependent: :delete_all
   has_many :spooked_npcs, class_name: 'Npc', through: :spooks
   has_many :dungeon_searches, dependent: :delete_all
   has_many :searching_users, through: :dungeon_searches, source: :user
-  alias_attribute :defeated_by, :users
 
-  validates :level, :hp, presence: true
+  validates :level, presence: true, numericality: { greater_than: 0 }
   validates :status, presence: true, inclusion: [
     statuses[:active],
     statuses[:defeated],
     statuses[:expired],
   ]
   validate :must_have_defeated_at
+  # Only when it changes, so other updates to rows from before this rule still work
+  validate :must_not_be_active_without_hp, if: -> { will_save_change_to_hp? || will_save_change_to_status? }
 
   before_validation :randomize_real_world_location!, on: :create
   before_validation :set_region_and_coordinates!, on: :create
@@ -43,6 +67,7 @@ class Dungeon < RealmLocation
 
   # This function sets targets for how many active dungeons there should be (in each region)
   # TODO: Consider raising the minimum slightly during night, to support undead spawn?
+  # TODO: Consider moving to separate class DungeonSpawner
   def self.min_active_dungeons(region = '')
     return 10 if Rails.env.test?
 
@@ -73,6 +98,12 @@ class Dungeon < RealmLocation
 
   delegate :desc, to: :monster
 
+  # The client's icon file name for the monster, /assets/icon/monster/<icon>.svg: its slug() of the monster's name.
+  # (The dungeon and monster JSON have no icon; the client derives it.) nil without a monster.
+  def icon
+    monster&.name&.gsub(/([a-z])([A-Z])/, '\1-\2')&.gsub(/[\s_]+/, '-')&.downcase
+  end
+
   def search_defeated_dungeon(user)
     raise "Can't search active dungeon" if active?
 
@@ -86,25 +117,50 @@ class Dungeon < RealmLocation
     loot_generator.generate_loot
   end
 
-  def battle_prediction_for(user)
-    helper = BattleHelper.new(self, user)
-    helper.battle_prediction
+  def defeated_by
+    return [] unless defeated?
+
+    user_ids = Battle
+               .battle_completed
+               .where(opponent_id: id) # This dungeon is the opponent
+               .pluck(:winner_id).uniq
+    User.where(id: user_ids)
   end
 
-  def battle_as(user)
-    helper = BattleHelper.new(self, user)
-    helper.battle
-  end
+  def defeated!
+    return if defeated? && defeated_at
 
-  def defeated_by!(user)
     Dungeon.transaction do
       cancel_expiration!
-      # Battle.create!(realm_location: self, monster: monster, user: user)
       self.status = Dungeon.statuses[:defeated]
-      self.defeated_at = Time.current if defeated_at.nil? # defeated_at should always be the FIRST time a dungeon was defeated
+      self.defeated_at ||= Time.current # defeated_at should always be the FIRST time a dungeon was defeated
       save!
       remove_spooks!
     end
+  end
+
+  # An active dungeon at 0 HP is defeated (HpLedger, Battle#end!). An expired one is off the map already and stays
+  # expired, unless a battle is won (defeated_by_win!). The caller holds this dungeon's lock.
+  def defeated_if_down!
+    defeated! if active? && self[:hp].to_i.zero?
+  end
+
+  # For a won battle (Battle#end!). A dungeon that expired during it comes back as a battle site (Alice, 2026-12-26), but
+  # not one that was a site before. The caller holds this dungeon's lock.
+  def defeated_by_win!
+    defeated_if_down!
+    defeated! if expired? && defeated_at.nil?
+  end
+
+  CHANGED_BY_DEFEAT = %i[status defeated_at expiry_job_id expires_at].freeze
+
+  # Settling can defeat a dungeon, so the caller's object must not keep showing it as active. Its own unsaved changes
+  # are kept.
+  def sync_from_locked!(locked)
+    super
+    outdated = CHANGED_BY_DEFEAT.reject { |attribute| will_save_change_to_attribute?(attribute) }
+    outdated.each { |attribute| self[attribute] = locked[attribute] }
+    clear_attribute_changes(outdated)
   end
 
   def spook_nearby_shopkeepers!
@@ -132,39 +188,31 @@ class Dungeon < RealmLocation
   end
 
   def cancel_expiration!
-    return unless expiry_job_id
+    return unless expiry_job_id || expires_at # A boss expires dungeons without a job
 
-    Sidekiq::ScheduledSet.new.find_job(expiry_job_id)&.delete
-    update!(expiry_job_id: nil, expires_at: nil)
+    Dungeon.transaction do
+      # Redis can't be rolled back, so the job is only deleted once this has been committed
+      self.class.connection.add_transaction_record(ExpiryJobDeletion.new(expiry_job_id)) if expiry_job_id
+      update!(expiry_job_id: nil, expires_at: nil)
+    end
   end
 
-  def defeated!
-    raise('Use defeated_by! instead')
+  # For the expiry job. False, and nothing happens, if this job isn't the planned one (any more). A defeat cancels it, but
+  # can't delete a job that has already started. The status doesn't tell: a defeated dungeon expires too, later.
+  def self.expire_as_scheduled!(id, job_id)
+    transaction do
+      dungeon = lock.find(id) # Waits for a defeat that is being saved
+      next false unless job_id.present? && dungeon.expiry_job_id == job_id
+
+      dungeon.expired!
+      true
+    end
   end
 
   def expired!
-    update!(status: Dungeon.statuses[:expired])
+    # Not planned if a boss drives it away. Without a date DungeonDestroyWorker would never delete it.
+    update!(status: Dungeon.statuses[:expired], expires_at: expires_at || Time.current)
     remove_spooks!
-  end
-
-  # Calculate baseline battle difficulty based on player level and dungeon level.
-  # This is a number between 0 and 100 which indicates the users chance % of winning the fight.
-  # For example, a difficulty class of 14 means the player has 14% chance of success.
-  def difficulty_class_for(user)
-    base = {
-      1 => 180.0,
-      2 => 22.2,
-      3 => 6.0,
-      4 => 3.0,
-      5 => 2.0,
-      6 => 1.8,
-      7 => 1.6,
-      8 => 1.4,
-      9 => 1.2,
-      10 => 1.0,
-    }[level]
-
-    (base * (user.level.to_f / 2)).floor.clamp(0, 100)
   end
 
   # Handle the search process for a given user
@@ -183,6 +231,10 @@ class Dungeon < RealmLocation
 
   def must_have_defeated_at
     errors.add(:defeated_at, 'can\'t be blank') if defeated? && defeated_at.nil?
+  end
+
+  def must_not_be_active_without_hp
+    errors.add(:status, "can't be active at 0 HP") if active? && self[:hp]&.zero?
   end
 
   def remove_spooks!
@@ -214,7 +266,7 @@ class Dungeon < RealmLocation
       self.monster = monster
       self.level = monster.level
       self.name = monster.name
-      self.hp = monster.hp
+      self.hp = self.max_hp = monster.hp
       self
     end
 

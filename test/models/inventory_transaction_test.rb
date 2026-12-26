@@ -8,7 +8,7 @@ class InventoryTransactionTest < ActiveSupport::TestCase
     @inventory2 = users(:john_doe).inventory
     @item = Item.first
     @inventory_item = @inventory1.add @item # Jane Doe's inventory item
-    @transaction = InventoryTransaction.create!(description: 'Test Transaction')
+    @transaction = InventoryTransaction.new(description: 'Test Transaction')
   end
 
   # === Validation Tests ===
@@ -82,11 +82,23 @@ class InventoryTransactionTest < ActiveSupport::TestCase
   # === Apply Method Tests ===
 
   test 'apply should process create_items and complete the transaction' do
-    assert_difference('@inventory1.inventory_items.size', 1) do
-      @transaction.order_create_item(@item, @inventory1)
-      assert @transaction.save_and_apply!, 'Transaction apply failed'
-      assert_equal InventoryTransaction.statuses[:completed], @transaction.status
-    end
+    # Executes create_item transaction?
+    @transaction.order_create_item(@item, @inventory1)
+    assert @transaction.save_and_apply!, 'Transaction apply failed'
+
+    # Transaction completed?
+    assert @transaction.completed?
+
+    # Transaction keeps a record of the created item?
+    created_item_record = @transaction.create_items[0]
+    assert created_item_record[:inventory_item_id].present?
+    assert created_item_record[:item_id].present?
+    assert created_item_record[:destination_id].present?
+    assert InventoryItem.exists?(
+      id: created_item_record[:inventory_item_id],
+      item_id: created_item_record[:item_id],
+      inventory_id: created_item_record[:destination_id],
+    )
   end
 
   test 'apply should process transfer_items and update inventory' do
@@ -99,7 +111,15 @@ class InventoryTransactionTest < ActiveSupport::TestCase
   test 'apply should process destroy_items and remove inventory items' do
     @transaction.order_destroy_item(@inventory_item)
     assert @transaction.save_and_apply!, 'Transaction apply failed'
-    assert_equal InventoryTransaction.statuses[:completed], @transaction.status
+
+    # Transaction completed?
+    assert @transaction.completed?
+
+    # Transaction keeps a record of the destroyed item?
+    destroyed_item_record = @transaction.destroy_items[0]
+    assert_equal @inventory_item.id, destroyed_item_record[:inventory_item_id]
+
+    # Inventory item no longer exists
     assert_not InventoryItem.exists?(@inventory_item.id), 'Inventory item was not destroyed'
   end
 

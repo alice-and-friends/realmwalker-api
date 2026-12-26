@@ -1,0 +1,164 @@
+# frozen_string_literal: true
+
+# Action types are defined in code (moved out of the action_types table on 2026-12-13, see docs/effects.md).
+# All moves and numbers here are PLACEHOLDERS showing what the engine can express, not designed content.
+module ActionTypes
+  TARGETS = %w[enemy self self_or_ally none].freeze
+  DEFAULT_HIT_CHANCES = { 'miss' => 0.1, 'crit' => 0.1 }.freeze # Placeholder; the rest is a plain hit
+
+  class UnknownActionType < ArgumentError; end
+
+  Definition = Struct.new(:key, :name, :description, :targets, :item_name, :effects, :hit_chances,
+                          :battle_only, keyword_init: true) do
+    def hostile?
+      targets == 'enemy'
+    end
+
+    def requires_target?
+      targets == 'enemy'
+    end
+
+    # No effects: the battle round itself decides what happens (BattleRoundResolver)
+    def battle_only?
+      battle_only.present?
+    end
+
+    def requires_item?
+      item_name.present?
+    end
+
+    # One hit roll per action, only if some effect depends on it
+    def rolls?
+      effects.any? { |effect| effect.fetch('requires_hit') { effect.fetch('on', 'self') == 'target' && hostile? } }
+    end
+
+    def damage_types
+      effects.map { |effect| effect['damage_type'] }.compact.uniq
+    end
+
+    def as_json(*)
+      {
+        key: key,
+        name: name,
+        description: description,
+        targets: targets,
+        requires_item: requires_item?,
+        item_name: item_name,
+        damage_types: damage_types,
+      }
+    end
+
+    def validate!
+      raise Effects::DefinitionError, "#{key}: targets must be one of #{TARGETS.join(', ')}" unless TARGETS.include?(targets)
+      raise Effects::DefinitionError, "#{key}: needs at least one effect" if effects.empty? && !battle_only?
+
+      effects.each_with_index do |effect, index|
+        Effects.validate_definition!(effect, trigger: 'on_use')
+        if effect.fetch('on', 'self') == 'target' && targets == 'none'
+          raise Effects::DefinitionError, "#{key}: effect ##{index} targets 'target' but the action has no target"
+        end
+      rescue Effects::DefinitionError => e
+        raise Effects::DefinitionError, "#{key}: effect ##{index}: #{e.message}"
+      end
+      true
+    end
+  end
+
+  # Descriptions go on the battle screen's buttons: 25 characters at most. They repeat the effects' numbers.
+  RAW_DEFINITIONS = {
+    'basic_attack' => {
+      name: 'Unarmed Strike',
+      description: 'Deals 5 damage',
+      targets: 'enemy',
+      effects: [
+        { type: 'damage', on: 'target', amount: 5, damage_type: 'bludgeoning' },
+      ],
+    },
+    'venom_strike' => {
+      name: 'Venom Strike',
+      description: '4 damage and poison',
+      targets: 'enemy',
+      effects: [
+        { type: 'damage', on: 'target', amount: 4, damage_type: 'piercing' },
+        { type: 'apply_condition', on: 'target', condition: 'poison' },
+      ],
+    },
+    'blood_maledict' => {
+      name: 'Blood Maledict',
+      description: 'Lose 5 HP to deal 12',
+      targets: 'enemy',
+      effects: [
+        { type: 'damage', on: 'self', amount: 5, damage_type: 'necrotic' },
+        { type: 'damage', on: 'target', amount: 12, damage_type: 'necrotic' },
+      ],
+    },
+    'health_potion' => {
+      name: 'Health Potion',
+      description: 'Heals 25 HP',
+      targets: 'self_or_ally',
+      item_name: 'Health Potion',
+      effects: [
+        { type: 'consume_item' },
+        { type: 'heal', on: 'target', amount: 25 },
+      ],
+    },
+    'cleanse' => {
+      name: 'Cleanse',
+      description: 'Removes poison',
+      targets: 'self',
+      effects: [
+        { type: 'remove_condition', condition: 'poison' },
+      ],
+    },
+    # Ends the battle, for now always successfully (Alice, 2026-12-25)
+    'flee' => {
+      name: 'Flee',
+      description: 'Ends the battle',
+      targets: 'none',
+      battle_only: true,
+      effects: [],
+    },
+    # The only possible move while a condition prevents acting, and refused otherwise
+    'skip' => {
+      name: 'Continue',
+      description: "You can't act this turn",
+      targets: 'none',
+      battle_only: true,
+      effects: [],
+    },
+  }.freeze
+
+  DEFINITIONS = RAW_DEFINITIONS.to_h do |key, raw|
+    definition = Definition.new(
+      key: key,
+      name: raw[:name],
+      description: raw[:description],
+      targets: raw[:targets],
+      item_name: raw[:item_name],
+      effects: raw[:effects].map { |effect| effect.deep_stringify_keys.freeze }.freeze,
+      hit_chances: DEFAULT_HIT_CHANCES.merge((raw[:hit_chances] || {}).stringify_keys).freeze,
+      battle_only: raw.fetch(:battle_only, false),
+    )
+    [key, definition.freeze]
+  end.freeze
+
+  def self.all
+    DEFINITIONS.values
+  end
+
+  def self.keys
+    DEFINITIONS.keys
+  end
+
+  def self.valid?(key)
+    DEFINITIONS.key?(key.to_s)
+  end
+
+  def self.find(key)
+    DEFINITIONS.fetch(key.to_s) { raise UnknownActionType, "Unknown action type: #{key.inspect}" }
+  end
+
+  def self.validate_all!
+    all.each(&:validate!)
+  end
+end

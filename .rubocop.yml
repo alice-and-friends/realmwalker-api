@@ -64,6 +64,9 @@ Style/FormatStringToken:
 Style/IpAddresses:
   Exclude:
 
+Style/StringConcatenation:
+  Enabled: false
+
 Style/SymbolArray:
   Enabled: false
 

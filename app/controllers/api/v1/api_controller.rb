@@ -2,12 +2,26 @@
 
 # All other API controllers are subclasses of this class
 class Api::V1::ApiController < ApplicationController
+  include SettlingSkippable
+
+  around_action :track_hp_settlement # Reading unsettled HP in a request raises in dev and test (HpSettlement)
   before_action :authorize
+  before_action :settle_current_user
+  include LivingPlayerRequired # Writes are refused while dead, unless allow_while_dead. Needs the settled user
   before_action :auth_debug if Rails.env.development?
-  before_action :set_lock_timeout
-  rescue_from ActiveRecord::StatementInvalid, with: :handle_lock_timeout
 
   private
+
+  def track_hp_settlement(&block)
+    HpSettlement.track(&block)
+  end
+
+  # The current user's HP is settled once per request, right after authorization, unless a page doesn't need it
+  def settle_current_user
+    return if skip_settling?
+
+    @current_user&.settle! if @current_user&.persisted?
+  end
 
   def geolocate
     latitude, longitude = request.headers['Geolocation']&.split&.map(&:to_f)
@@ -40,15 +54,11 @@ class Api::V1::ApiController < ApplicationController
 
     # Validate token against Auth0
     decoded_token, err = Auth0Helper.validate_token(access_token)
-    render json: { message: err.message }, status: :err.status and return if err
+    render json: { message: err.message }, status: err.status and return if err
 
     # Get user data from Auth0
     auth0_user, err = Auth0Helper.get_user(access_token)
-    if err.is_a? Net::HTTPTooManyRequests
-      render json: { message: 'Too many requests' }, status: :too_many_requests and return
-    elsif err
-      render json: { message: 'Unknown error from Auth0 helper in identify_user' }, status: :internal_server_error and return
-    end
+    render json: { message: err.message }, status: err.status and return if err
 
     # Check if we have a matching user, or create a new one
     @current_user = User.find_or_initialize_by(email: auth0_user.email)
@@ -73,21 +83,16 @@ class Api::V1::ApiController < ApplicationController
     puts "📥 Processing request for authenticated user #{current_user_log_str}"
   end
 
+  # Overwrite the default render method, ensure errors are logged
+  # def render(options = nil, extra_options = {}, &block)
+  #   if options.is_a?(Hash) && options[:status]
+  #     status_code = Rack::Utils::SYMBOL_TO_STATUS_CODE[options[:status]] || options[:status]
+  #     Rails.logger.error "Rendered #{status_code}: #{options[:json] || options[:text]}" if status_code.to_i >= 400
+  #   end
+  #   super(options, extra_options, &block)
+  # end
+
   def current_user_log_str
     "#{@current_user&.auth0_user_id} a.k.a. \"#{@current_user&.name}\""
-  end
-
-  def set_lock_timeout
-    ActiveRecord::Base.connection.execute("SET LOCAL lock_timeout = '1s'")
-  rescue ActiveRecord::StatementInvalid
-    # Ignore if not in transaction or if DB doesn't support it
-  end
-
-  def handle_lock_timeout(error)
-    if /lock timeout|could not obtain lock/i.match?(error.message)
-      render json: { error: 'Record is currently locked. Please try again shortly.' }, status: :locked
-    else
-      raise error
-    end
   end
 end

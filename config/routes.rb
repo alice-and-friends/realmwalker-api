@@ -24,6 +24,7 @@ Rails.application.routes.draw do
       get 'users/me', to: 'users#me', as: :me
       patch 'users/me', to: 'users#update', as: :update_user
       patch 'users/me/preferences', to: 'users#update_preference', as: :update_preference
+      post 'users/me/respawn', to: 'users#respawn', as: :respawn
       post 'users/me/improve_ability', to: 'users#improve_ability', as: :improve_ability
       get 'inventory', to: 'inventory#show', as: :show_inventory
       post 'inventory/set_equipped', to: 'inventory#set_equipped', as: :set_equipped
@@ -34,6 +35,8 @@ Rails.application.routes.draw do
       resource :daily_rewards, only: [:show] do
         post 'claim', on: :collection
       end
+      get 'actions', to: 'actions#index', as: :actions
+      post 'actions', to: 'actions#create', as: :take_action
 
       # World info
       get 'home', to: 'home#home', as: :home
@@ -53,17 +56,14 @@ Rails.application.routes.draw do
         end
       end
       resources :dungeons, only: [:show] do
-        get 'analyze', to: 'dungeons#analyze', as: :analyze
-        post 'battle', to: 'dungeons#battle', as: :battle # TODO: Remove
         post 'search', to: 'dungeons#search', as: :search
+      end
+      resources :battles, only: %i[show create] do
+        post 'actions', to: 'battles#take_action', as: :take_action
+        post 'abandon', to: 'battles#abandon', as: :abandon
       end
       resources :ley_lines, only: [:show] do
         post 'capture', to: 'ley_lines#capture', as: :capture
-      end
-
-      # Battle
-      resources :battles, only: [:create, :show] do
-        resources :battle_turns, only: [:update]
       end
 
       # Other

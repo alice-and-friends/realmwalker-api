@@ -1,0 +1,515 @@
+# frozen_string_literal: true
+
+require 'test_helper'
+require 'support/fixed_condition_numbers'
+require 'support/fixed_rolls'
+require 'minitest/mock'
+
+# One round: the player's move, the dungeon's reply and the turn tick (docs/battles.md).
+# Pinned numbers (FixedConditionNumbers): poison 3 damage per stack, 10 ticks. An unarmed strike does 5, crits double.
+class BattleRoundTest < ActiveSupport::TestCase
+  include FixedConditionNumbers
+
+  setup do
+    @t0 = Time.zone.parse('2026-01-01 12:00:00')
+    Timecop.freeze(@t0)
+    @player = generate_test_user
+    @other_player = generate_test_user
+    @dungeon = Dungeon.create!
+    @dungeon.update_columns(name: 'Cave Troll')
+    [@player, @other_player, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
+    @battle = Battle.start!(@player, @dungeon)
+  end
+
+  teardown do
+    Timecop.return
+  end
+
+  def play(key, *rolls, turn: @battle.next_turn, battle: @battle, item: nil)
+    battle.take_turn!(action_type_key: key, turn: turn, inventory_item_id: item&.id, rng: FixedRolls.new(*rolls))
+  end
+
+  def texts(round)
+    round.events.pluck('text')
+  end
+
+  def hps
+    [@player.reload.hp, @dungeon.reload.hp]
+  end
+
+  # --- The player's move and the reply
+
+  test 'both sides hit' do
+    round = play('basic_attack', 'hit', 'hit')
+
+    assert_equal ['You strike the cave troll for 5.', 'The cave troll strikes you for 5.'], texts(round)
+    assert_equal([[100, 95], [95, 95]], round.events.map { |event| [event['player']['hp'], event['opponent']['hp']] })
+    assert_equal [95, 95], hps
+    assert_equal [1, 2], [round.turn, @battle.next_turn]
+    assert_equal([@player, @dungeon], @battle.actions.order(:id).map(&:actor))
+    assert @battle.reload.battle_ongoing?
+  end
+
+  test 'misses and critical hits' do
+    assert_equal ['You miss.', 'The cave troll misses you.'], texts(play('basic_attack', 'miss', 'miss'))
+    assert_equal [100, 100], hps
+    assert_equal 'Critical hit! You strike the cave troll for 10.', texts(play('basic_attack', 'crit', 'miss')).first
+    assert_equal [100, 90], hps
+  end
+
+  test 'the same seed plays the same round' do
+    other_battle = Battle.start!(@other_player, @dungeon)
+    rounds = [@battle, other_battle].map { |battle| battle.take_turn!(action_type_key: 'basic_attack', turn: 1, rng: Random.new(7)) }
+    assert_equal texts(rounds.first), texts(rounds.second)
+  end
+
+  test 'a potion uses the turn and the item' do
+    @player.update_columns(hp: 50)
+    potion = @player.gain_item(Item.find_by!(name: 'Health Potion'))
+    round = play('health_potion', 'hit', 'miss', item: potion) # A potion never rolls
+
+    assert_equal ['You use a Health Potion. You recover 25 HP.', 'The cave troll misses you.'], texts(round)
+    assert_not InventoryItem.exists?(potion.id)
+  end
+
+  test 'refused moves change nothing' do
+    others_potion = @other_player.gain_item(Item.find_by!(name: 'Health Potion'))
+    [['no_such_move', nil], ['health_potion', nil], ['health_potion', others_potion], ['skip', nil]].each do |key, item|
+      assert_raises(Battle::InvalidMove, key) { play(key, 'hit', 'hit', item: item) }
+    end
+    assert_equal [100, 100], hps
+    assert_equal [0, 0], [@battle.rounds.count, @battle.actions.count]
+    assert InventoryItem.exists?(others_potion.id)
+  end
+
+  # --- The turn tick
+
+  test 'poison from this battle ticks once per turn, whatever the time' do
+    round = play('venom_strike', 'hit', 'miss')
+    assert_equal 'You strike the cave troll for 4 with Venom Strike. The cave troll is affected by poison.', texts(round).first
+    assert_equal 'Your poison hurts the cave troll for 3.', texts(round).last
+    assert_equal [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'stacks' => 1, 'expires_in_seconds' => nil,
+                    'next_tick_in_seconds' => nil, 'damage_per_tick' => 3, 'blocks_regeneration' => false, 'turns_left' => 10 }], round.events.first['opponent']['conditions']
+    assert_equal 9, round.events.last['opponent']['conditions'].first['turns_left']
+    assert_equal 93, @dungeon.reload.hp
+
+    Timecop.freeze(@t0 + 1.hour)
+    play('basic_attack', 'miss', 'miss')
+    assert_equal 90, @dungeon.reload.hp
+  end
+
+  test "poison from another player's battle and from outside battles doesn't tick on this battle's turns" do
+    other_battle = Battle.start!(@other_player, @dungeon)
+    @dungeon.apply_condition!('poison', source: @other_player, battle: other_battle)
+    outside = @dungeon.apply_condition!('poison', source: @other_player)
+
+    3.times { play('basic_attack', 'miss', 'miss') }
+    assert_equal 100, @dungeon.reload.hp
+
+    round = play('basic_attack', 'miss', 'miss', battle: other_battle, turn: 1)
+    assert_match(/\AYour poison hurts/, texts(round).last)
+    assert_equal 97, @dungeon.reload.hp
+
+    Timecop.freeze(@t0 + 1.minute)
+    play('basic_attack', 'miss', 'miss')
+    assert_equal 94, @dungeon.reload.hp, 'the one from outside runs on real time'
+    assert_not outside.reload.paused?
+  end
+
+  test 'every condition the player has ticks, also from before the battle, and wears off' do
+    @battle.abandon!
+    @player.apply_condition!('poison', source: @dungeon, duration_seconds: 60)
+    @battle = Battle.start!(@player, @dungeon)
+
+    round = play('basic_attack', 'miss', 'miss')
+    assert_equal ["The cave troll's poison hurts you for 3.", 'The poison on you wears off.'], texts(round).last(2)
+    assert_empty round.events.last['player']['conditions']
+    assert_equal 97, @player.reload.hp
+  end
+
+  # --- The order of the ticks: first applied first, across both sides
+
+  # Poison on both sides (3 damage per stack), the player's applied `player_at` seconds after t0 and the dungeon's `dungeon_at`
+  def poison_both(player_at:, dungeon_at:)
+    { @player => [player_at, @dungeon], @dungeon => [dungeon_at, @player] }.sort_by { |_, (at, _)| at }.map do |subject, (at, source)|
+      Timecop.freeze(@t0 + at.seconds) { subject.apply_condition!('poison', source: source, battle: @battle) }
+    end
+    Timecop.freeze(@t0 + 10.seconds)
+  end
+
+  YOUR_POISON = 'Your poison hurts the cave troll for 3.'
+  ITS_POISON = "The cave troll's poison hurts you for 3."
+
+  test 'the older condition ticks first, whichever side it is on' do
+    poison_both(player_at: 2, dungeon_at: 1)
+    round = play('basic_attack', 'miss', 'miss')
+    assert_equal [YOUR_POISON, ITS_POISON], texts(round).last(2)
+    assert_equal([[100, 97], [97, 97]], round.events.last(2).map { |event| [event['player']['hp'], event['opponent']['hp']] })
+    assert_equal([9, 10], round.events[-2].values_at('opponent', 'player').map { |side| side['conditions'].first['turns_left'] },
+                 'each event shows the conditions right after it')
+    assert_equal [YOUR_POISON, ITS_POISON], texts(play('basic_attack', 'miss', 'miss')).last(2), 'the same order every turn'
+  end
+
+  test 'the older condition ticks first when it is on the player' do
+    poison_both(player_at: 1, dungeon_at: 2)
+    assert_equal [ITS_POISON, YOUR_POISON], texts(play('basic_attack', 'miss', 'miss')).last(2)
+  end
+
+  test 'both would go down: the older poison on the dungeon wins the battle, and the player lives' do
+    poison_both(player_at: 2, dungeon_at: 1)
+    [@player, @dungeon].each { |entity| entity.update_columns(hp: 3) }
+    round = play('basic_attack', 'miss', 'miss')
+
+    assert_equal [YOUR_POISON, 'You defeat the cave troll.'], texts(round).last(2)
+    assert_equal 'won', @battle.reload.end_reason
+    assert_equal [3, 0], hps
+    assert_equal 0, Action.deaths_of(@player).count
+    assert_equal 0, @player.condition_ticks.count, "the player's poison didn't tick"
+    assert_equal 10, @player.conditions.first.ticks_left, 'and kept that tick'
+  end
+
+  test 'both would go down: the older poison on the player loses the battle, and the dungeon lives' do
+    poison_both(player_at: 1, dungeon_at: 2)
+    [@player, @dungeon].each { |entity| entity.update_columns(hp: 3) }
+    round = play('basic_attack', 'miss', 'miss')
+
+    assert_equal [ITS_POISON, 'The cave troll defeats you.', 'You are dead.'], texts(round).last(3)
+    assert_equal 'lost', @battle.reload.end_reason
+    assert_equal [0, 3], hps
+    assert_equal 1, Action.deaths_of(@player).count
+    assert_equal 0, @dungeon.condition_ticks.count
+  end
+
+  test 'conditions applied at the same moment tick in the order they were created' do
+    [[@dungeon, @player], [@player, @dungeon]].each do |first, second|
+      battle = @battle
+      first.apply_condition!('poison', source: second, battle: battle)
+      second.apply_condition!('poison', source: first, battle: battle)
+      expected = first == @player ? [ITS_POISON, YOUR_POISON] : [YOUR_POISON, ITS_POISON]
+      assert_equal expected, texts(play('basic_attack', 'miss', 'miss')).last(2)
+
+      @battle.abandon!
+      [@player, @dungeon].each { |entity| entity.conditions.delete_all }
+      @battle = Battle.start!(@player, @dungeon)
+    end
+  end
+
+  test 'applied_at decides before the id' do
+    poison_both(player_at: 1, dungeon_at: 2)
+    @dungeon.conditions.first.update_columns(applied_at: @t0)
+    assert_equal [YOUR_POISON, ITS_POISON], texts(play('basic_attack', 'miss', 'miss')).last(2)
+  end
+
+  test 'stacks tick together as one event, in the place of the first one' do
+    poison_both(player_at: 2, dungeon_at: 1)
+    Timecop.freeze(@t0 + 20.seconds)
+    @dungeon.apply_condition!('poison', source: @player, battle: @battle, stacks: 2)
+    round = play('basic_attack', 'miss', 'miss')
+
+    assert_equal ['Your poison hurts the cave troll for 9.', ITS_POISON], texts(round).last(2)
+    assert_equal 1, @dungeon.condition_ticks.count
+  end
+
+  test 'a poison that kills with its last tick is gone' do
+    @player.apply_condition!('poison', source: @dungeon, battle: @battle, duration_seconds: 60)
+    @player.update_columns(hp: 3)
+    round = play('basic_attack', 'miss', 'miss')
+    assert_equal [ITS_POISON, 'The cave troll defeats you.', 'You are dead.'], texts(round).last(3)
+    assert_not @player.reload.affected_by?('poison')
+  end
+
+  # --- Unable to act (test-only condition: no game condition prevents acting now)
+
+  test 'a player who cannot act can only skip; the dungeon still replies and the turn ticks' do
+    @player.apply_condition!('test_stun', source: @dungeon, battle: @battle)
+    @player.apply_condition!('poison', source: @dungeon, battle: @battle)
+    %w[basic_attack flee].each { |key| assert_raises(Battle::InvalidMove, key) { play(key, 'hit', 'hit') } }
+
+    round = play('skip', 'hit')
+    assert_equal ["You can't act this turn.", 'The cave troll strikes you for 5.', 'The test stun on you wears off.',
+                  "The cave troll's poison hurts you for 3."], texts(round)
+    assert_equal [92, 100], hps
+
+    assert_raises(Battle::InvalidMove) { play('skip', 'hit') }
+    assert_equal 2, play('basic_attack', 'hit', 'miss').turn
+  end
+
+  test 'what a player puts on a dungeon only counts in their own battle' do
+    other_battle = Battle.start!(@other_player, @dungeon)
+    @dungeon.apply_condition!('test_stun', source: @player, battle: @battle)
+    @dungeon.apply_condition!('test_sunder', source: @player, battle: @battle)
+    assert_equal([-2, 0, 0], [@battle, other_battle, nil].map { |battle| @dungeon.condition_modifier(:defense, battle: battle) })
+
+    other_round = play('basic_attack', 'miss', 'hit', battle: other_battle, turn: 1)
+    assert_equal 'The cave troll strikes you for 5.', texts(other_round).last
+    assert_empty other_round.events.last['opponent']['conditions']
+
+    round = play('basic_attack', 'miss')
+    assert_equal "The cave troll can't act this turn.", texts(round).second
+    assert_equal ['You miss.', 'The cave troll strikes you for 5.'], texts(play('basic_attack', 'miss', 'hit')).first(2)
+  end
+
+  # --- Endings
+
+  test 'the dungeon at 0 HP ends the battle as won, without a reply or loot' do
+    @dungeon.update_columns(hp: 5)
+    items = @player.inventory.inventory_items.count
+    round = play('basic_attack', 'hit')
+
+    assert_equal ['You strike the cave troll for 5.', 'You defeat the cave troll.'], texts(round)
+    @battle.reload
+    assert_equal ['completed', 'won', @player], [@battle.status, @battle.end_reason, @battle.winner]
+    assert_not @player.reload.conditions_paused?
+    assert_equal items, @player.inventory.inventory_items.count
+    assert_equal ['defeated', @t0], [@dungeon.reload.status, @dungeon.defeated_at]
+    assert_equal [@player], @dungeon.defeated_by.to_a
+  end
+
+  test 'another player still in battle with a defeated dungeon wins on the next move, and it is not defeated twice' do
+    other_battle = Battle.start!(@other_player, @dungeon)
+    @dungeon.update_columns(hp: 5)
+    play('basic_attack', 'hit')
+
+    Timecop.freeze(@t0 + 1.minute)
+    round = play('basic_attack', battle: other_battle, turn: 1)
+    assert_equal ['The cave troll has already been defeated.'], texts(round)
+    assert_equal ['won', @other_player], [other_battle.reload.end_reason, other_battle.winner]
+    assert_equal ['defeated', @t0], [@dungeon.reload.status, @dungeon.defeated_at]
+  end
+
+  test 'losing and fleeing leave the dungeon active' do
+    play('flee')
+    assert @dungeon.reload.active?
+
+    @battle = Battle.start!(@player, @dungeon)
+    @player.update_columns(hp: 5)
+    play('basic_attack', 'miss', 'hit')
+    assert_equal 'lost', @battle.reload.end_reason
+    assert @dungeon.reload.active?
+  end
+
+  test 'the player at 0 HP loses the battle and dies, and the dungeon takes the items' do
+    @player.gains_or_loses_xp(700)
+    opal = @player.gain_item(Item.find_by!(name: 'Opal'))
+    @player.update_columns(hp: 5)
+    round = play('basic_attack', 'miss', 'hit')
+
+    assert_equal ['The cave troll defeats you.', 'You are dead.'], texts(round).last(2)
+    @battle.reload
+    assert_equal ['completed', 'lost', @dungeon], [@battle.status, @battle.end_reason, @battle.winner]
+    assert_operator @player.reload.xp, :<, 700
+    assert @player.dead?
+    assert_equal @dungeon.inventory, opal.reload.inventory
+    assert_includes @battle.death['items_lost'], { 'name' => 'Opal', 'quantity' => 1 }
+  end
+
+  # What the summary lists as lost is exactly what moved from the player to the dungeon
+  test 'a dungeon without an inventory gets one to take the items of a dead player' do
+    @dungeon.inventory.destroy!
+    @player.gain_item(Item.find_by!(name: 'Opal'))
+    before = @player.inventory.inventory_items.reload.map(&:name)
+    @player.update_columns(hp: 5)
+    play('basic_attack', 'miss', 'hit')
+
+    kept = Inventory.find_by!(user: @player).inventory_items.map(&:name)
+    taken = Dungeon.find(@dungeon.id).inventory.inventory_items.map(&:name)
+    lost = @battle.reload.death['items_lost'].flat_map { |item| [item['name']] * item['quantity'] }
+    assert_includes taken, 'Opal'
+    assert_equal lost.sort, taken.sort
+    assert_equal before.sort, (kept + taken).sort
+  end
+
+  test 'if the items cannot be moved, the death is rolled back too' do
+    @player.gain_item(Item.find_by!(name: 'Opal'))
+    @player.update_columns(hp: 5)
+    InventoryItem.set_callback(:save, :before, :refuse_in_test)
+    InventoryItem.define_method(:refuse_in_test) { throw :abort }
+    assert_raises(ActiveRecord::RecordNotSaved) { play('basic_attack', 'miss', 'hit') }
+
+    assert_equal [5, 100], hps
+    assert @battle.reload.battle_ongoing?
+    assert_equal 0, Action.deaths_of(@player).count
+  ensure
+    InventoryItem.skip_callback(:save, :before, :refuse_in_test)
+    InventoryItem.remove_method(:refuse_in_test)
+  end
+
+  test 'a move whose cost kills the player never hits, and loses the battle' do
+    @player.update_columns(hp: 5)
+    @dungeon.update_columns(hp: 12)
+    round = play('blood_maledict', 'hit')
+    assert_equal ['You lose 5 HP to Blood Maledict.', 'The cave troll defeats you.', 'You are dead.'], texts(round)
+    assert_equal ['lost', @dungeon], [@battle.reload.end_reason, @battle.winner]
+    assert_equal [0, 12], hps
+    assert_equal 1, Action.deaths_of(@player).count
+  end
+
+  test 'a move whose cost the player survives hits, and can win' do
+    @player.update_columns(hp: 6)
+    @dungeon.update_columns(hp: 12)
+    round = play('blood_maledict', 'hit')
+    assert_equal 'You defeat the cave troll.', texts(round).last
+    assert_equal 'won', @battle.reload.end_reason
+    assert_equal [1, 0], hps
+    assert_equal 0, Action.deaths_of(@player).count
+  end
+
+  # Effects can't do this: each has one recipient, and the first to go down decides. Only setting HP by hand can.
+  test 'if both are down the player wins, but dies too' do
+    [@player, @dungeon].each { |entity| entity.update_columns(hp: 0) }
+    round = play('basic_attack')
+    assert_equal ['The cave troll has already been defeated.', 'You are dead.'], texts(round)
+    assert_equal 'won', @battle.reload.end_reason
+    assert_equal 1, Action.deaths_of(@player).count
+  end
+
+  # Plays with a reply that has these effects, instead of the unarmed strike
+  def play_with_reply(*effects)
+    reply = ActionTypes.find('basic_attack').dup
+    reply.effects = effects
+    original = ActionTypes.method(:find)
+    ActionTypes.stub(:find, ->(key) { key == BattleRoundResolver::DUNGEON_ACTION ? reply : original.call(key) }) do
+      play('cleanse', 'hit', 'hit')
+    end
+  end
+
+  test 'the first effect of a reply that takes the player down decides, and the rest of the reply does not run' do
+    kill = { 'type' => 'damage', 'on' => 'target', 'amount' => 5, 'damage_type' => 'piercing' }
+    dungeons_own_cost = { 'type' => 'damage', 'on' => 'self', 'amount' => 100, 'damage_type' => 'necrotic' }
+    @player.update_columns(hp: 5)
+    @dungeon.apply_condition!('poison', source: @player, battle: @battle)
+    play_with_reply(kill, dungeons_own_cost)
+
+    assert_equal 'lost', @battle.reload.end_reason
+    assert_equal [0, 100], hps, "neither the dungeon's own cost nor the poison on it"
+    assert_equal [nil, 'down'], @battle.actions.find_by!(actor: @dungeon, action_type_key: 'basic_attack').result_data['effects'].pluck('skipped')
+    assert_equal 0, @dungeon.condition_ticks.count
+  end
+
+  test 'the first effect of a reply that takes the dungeon down decides too' do
+    dungeons_own_cost = { 'type' => 'damage', 'on' => 'self', 'amount' => 100, 'damage_type' => 'necrotic' }
+    kill = { 'type' => 'damage', 'on' => 'target', 'amount' => 100, 'damage_type' => 'piercing' }
+    play_with_reply(dungeons_own_cost, kill)
+
+    assert_equal 'won', @battle.reload.end_reason
+    assert_equal [100, 0], hps
+  end
+
+  test 'one tick with two effects is decided by the first, and wearing off does nothing then' do
+    recoil = TestConditionTypes::SUNDER.dup
+    hurt = ->(role, amount) { { 'type' => 'damage', 'on' => role, 'amount' => amount, 'damage_type' => 'necrotic' } }
+    recoil.duration_seconds = 60 # One turn
+    recoil.effects = { 'on_tick' => [hurt.call('self', 3), hurt.call('source', 100)], 'on_expire' => [hurt.call('source', 100)] }
+    replace_constant(ConditionTypes, :DEFINITIONS, ConditionTypes::DEFINITIONS.merge('test_sunder' => recoil).freeze)
+    @player.apply_condition!('test_sunder', source: @dungeon, battle: @battle)
+    @player.update_columns(hp: 3)
+    play('basic_attack', 'miss', 'miss')
+
+    assert_equal 'lost', @battle.reload.end_reason
+    assert_equal [0, 100], hps
+    assert_not @player.reload.affected_by?('test_sunder')
+  end
+
+  test 'a refused move applies no penalties' do
+    @player.update_columns(hp: 0)
+    assert_raises(Battle::InvalidMove) { play('no_such_move') }
+    assert_equal 0, Action.deaths_of(@player).count
+  end
+
+  test 'a tick can end the battle, either way' do
+    @dungeon.update_columns(hp: 7)
+    round = play('venom_strike', 'hit', 'miss')
+    assert_equal ['Your poison hurts the cave troll for 3.', 'You defeat the cave troll.'], texts(round).last(2)
+    assert @dungeon.reload.defeated?
+
+    @dungeon.update_columns(hp: 100, status: 'active', defeated_at: nil)
+    @battle = Battle.start!(@player, @dungeon)
+    @player.apply_condition!('poison', source: @dungeon, battle: @battle)
+    @player.update_columns(hp: 3)
+    play('basic_attack', 'miss', 'miss')
+    assert_equal 'lost', @battle.reload.end_reason
+  end
+
+  test 'a dungeon that went down since the last turn ends the battle on the next move' do
+    @dungeon.update_columns(hp: 0)
+    round = play('basic_attack')
+    assert_equal ['The cave troll has already been defeated.'], texts(round)
+    assert_equal 'won', @battle.reload.end_reason
+    assert @dungeon.reload.defeated?, 'also if its HP was set to 0 by hand'
+  end
+
+  # --- Flee
+
+  test 'fleeing ends the battle with the carry-over rules and without a reply' do
+    @player.apply_condition!('poison', source: @dungeon, battle: @battle)
+    @dungeon.apply_condition!('poison', source: @player, battle: @battle)
+    round = play('flee')
+
+    assert_equal ['You flee.'], texts(round)
+    assert_equal %w[completed fled], [@battle.reload.status, @battle.end_reason]
+    assert_nil @battle.winner_id
+    assert_equal ['poison'], round.events.last['player']['conditions'].pluck('key')
+    assert_empty round.events.last['opponent']['conditions']
+    assert_not @dungeon.reload.affected_by?('poison')
+    assert_not @player.reload.conditions_paused?
+    assert_equal [100, 100], hps
+  end
+
+  # --- Playing a turn again
+
+  test 'a turn that was already played returns the stored round, also after the battle ended' do
+    first = play('basic_attack', 'hit', 'hit')
+    assert_equal first, play('venom_strike', turn: 1)
+    assert_equal [95, 95], hps
+    assert_equal 2, @battle.actions.count
+
+    last = play('flee')
+    assert_equal last, play('flee', turn: 2)
+    assert_raises(Battle::NotOngoing) { play('basic_attack', turn: 3) }
+  end
+
+  test 'refuses a turn that is not the next one' do
+    [0, 2].each { |turn| assert_raises(Battle::StaleTurn) { play('basic_attack', 'hit', 'hit', turn: turn) } }
+  end
+
+  # --- Outside the round
+
+  test 'a player in battle cannot act outside it, and battle moves need a battle' do
+    outside = ActionResolver.new(actor: @player, action_type: 'basic_attack', target: @dungeon)
+    error = assert_raises(ActionResolverError) { outside.execute! }
+    assert_equal 'You are in a battle.', error.message
+    assert_raises(ActionResolverError) { ActionResolver.new(actor: @other_player, action_type: 'flee').execute! }
+  end
+end
+
+# Two real database connections: the same turn sent twice at once is played once. Transactional tests share one
+# connection between threads, so they are off here and the test removes its own rows.
+class BattleRoundConcurrencyTest < ActiveSupport::TestCase
+  self.use_transactional_tests = false
+
+  setup do
+    @player = generate_test_user
+    @dungeon = Dungeon.create!
+    [@player, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
+    @battle = Battle.start!(@player, @dungeon)
+  end
+
+  teardown do
+    @battle.destroy!
+    @dungeon.destroy!
+    @player.destroy!
+  end
+
+  test 'the same turn sent twice at once is played once' do
+    rounds = Array.new(2) do
+      Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          Battle.find(@battle.id).take_turn!(action_type_key: 'basic_attack', turn: 1)
+        end
+      end
+    end.map(&:value)
+
+    assert_equal 1, rounds.map(&:id).uniq.size
+    assert_equal 2, @battle.actions.count
+  end
+end

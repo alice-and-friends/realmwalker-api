@@ -10,48 +10,110 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 700) do
+ActiveRecord::Schema[7.0].define(version: 710) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pgcrypto"
   enable_extension "plpgsql"
   enable_extension "postgis"
 
-  create_table "battle_turns", force: :cascade do |t|
-    t.bigint "battle_id", null: false
-    t.integer "sequence", null: false
-    t.string "actor_type", null: false
-    t.uuid "actor_id", null: false
-    t.string "target_type", null: false
-    t.uuid "target_id", null: false
-    t.string "action"
-    t.integer "damage"
-    t.string "status", null: false
+  create_table "actions", force: :cascade do |t|
+    t.bigint "battle_id"
+    t.integer "sequence"
+    t.jsonb "input_data", default: {}
+    t.jsonb "result_data", default: {}
+    t.datetime "executed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["action"], name: "index_battle_turns_on_action"
-    t.index ["actor_id", "actor_type"], name: "index_battle_turns_on_actor_id_and_actor_type"
-    t.index ["actor_type", "actor_id"], name: "index_battle_turns_on_actor"
-    t.index ["battle_id", "sequence"], name: "index_battle_turns_on_battle_id_and_sequence", unique: true
-    t.index ["battle_id", "status"], name: "index_battle_turns_on_battle_id_and_status"
-    t.index ["battle_id"], name: "index_battle_turns_on_battle_id"
-    t.index ["target_id", "target_type"], name: "index_battle_turns_on_target_id_and_target_type"
-    t.index ["target_type", "target_id"], name: "index_battle_turns_on_target"
+    t.string "actor_type", null: false
+    t.uuid "actor_id", null: false
+    t.string "target_type"
+    t.uuid "target_id"
+    t.string "action_type_key", null: false
+    t.index ["action_type_key"], name: "index_actions_on_action_type_key"
+    t.index ["actor_type", "actor_id"], name: "index_actions_on_actor"
+    t.index ["battle_id"], name: "index_actions_on_battle_id"
+    t.index ["target_type", "target_id"], name: "index_actions_on_target"
+  end
+
+  create_table "battle_rounds", force: :cascade do |t|
+    t.bigint "battle_id", null: false
+    t.integer "turn", null: false
+    t.jsonb "events", default: [], null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["battle_id", "turn"], name: "index_battle_rounds_on_battle_id_and_turn", unique: true
   end
 
   create_table "battles", force: :cascade do |t|
-    t.bigint "monster_id"
     t.uuid "player_id", null: false
     t.string "opponent_type", null: false
     t.uuid "opponent_id", null: false
+    t.string "winner_type"
+    t.uuid "winner_id"
     t.string "status", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["monster_id"], name: "index_battles_on_monster_id"
+    t.string "end_reason"
+    t.datetime "ended_at"
+    t.jsonb "rewards"
     t.index ["opponent_type", "opponent_id"], name: "index_battles_on_opponent"
-    t.index ["player_id", "status"], name: "index_battles_on_player_id_and_status"
+    t.index ["player_id", "opponent_id", "status"], name: "index_battles_on_player_id_and_opponent_id_and_status"
     t.index ["player_id"], name: "index_battles_on_player_id"
     t.index ["status", "updated_at"], name: "index_battles_on_status_and_updated_at"
     t.index ["status"], name: "index_battles_on_status"
+    t.index ["winner_id", "opponent_id", "status"], name: "index_battles_on_winner_id_and_opponent_id_and_status"
+    t.index ["winner_type", "winner_id"], name: "index_battles_on_winner"
+  end
+
+  create_table "condition_ticks", force: :cascade do |t|
+    t.string "subject_type", null: false
+    t.uuid "subject_id", null: false
+    t.bigint "condition_id"
+    t.string "condition_key", null: false
+    t.string "source_type"
+    t.uuid "source_id"
+    t.datetime "due_at", null: false
+    t.integer "hp_before"
+    t.integer "hp_delta"
+    t.integer "hp_after"
+    t.integer "overkill", default: 0, null: false
+    t.integer "overheal", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.string "trigger", default: "time", null: false
+    t.string "event", default: "tick", null: false
+    t.string "effect_type", null: false
+    t.jsonb "result", default: {}, null: false
+    t.index ["condition_id"], name: "index_condition_ticks_on_condition_id"
+    t.index ["source_type", "source_id"], name: "index_condition_ticks_on_source"
+    t.index ["subject_type", "subject_id", "due_at"], name: "index_condition_ticks_on_subject_and_due_at"
+    t.index ["subject_type", "subject_id"], name: "index_condition_ticks_on_subject"
+  end
+
+  create_table "conditions", force: :cascade do |t|
+    t.string "subject_type", null: false
+    t.uuid "subject_id", null: false
+    t.string "key", null: false
+    t.string "source_type"
+    t.uuid "source_id"
+    t.bigint "source_action_id"
+    t.string "timing", default: "time", null: false
+    t.integer "tick_interval_seconds", null: false
+    t.integer "stacks", default: 1, null: false
+    t.datetime "applied_at", null: false
+    t.datetime "last_ticked_at"
+    t.datetime "next_tick_at", null: false
+    t.datetime "expires_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.datetime "paused_at"
+    t.bigint "battle_id"
+    t.index ["battle_id"], name: "index_conditions_on_battle_id"
+    t.index ["source_action_id"], name: "index_conditions_on_source_action_id"
+    t.index ["source_type", "source_id"], name: "index_conditions_on_source"
+    t.index ["subject_type", "subject_id", "key", "source_type", "source_id", "battle_id"], name: "index_conditions_on_subject_key_source_and_battle", unique: true, where: "(battle_id IS NOT NULL)"
+    t.index ["subject_type", "subject_id", "key", "source_type", "source_id"], name: "index_conditions_on_subject_key_and_source", unique: true, where: "(battle_id IS NULL)"
+    t.index ["subject_type", "subject_id", "next_tick_at"], name: "index_conditions_on_subject_and_next_tick_at"
+    t.index ["subject_type", "subject_id"], name: "index_conditions_on_subject"
   end
 
   create_table "dungeon_searches", force: :cascade do |t|
@@ -109,7 +171,7 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.datetime "updated_at", null: false
   end
 
-  create_table "items", force: :cascade do |t|
+  create_table "items", id: :serial, force: :cascade do |t|
     t.string "name", null: false
     t.string "type", null: false
     t.string "icon", null: false
@@ -119,15 +181,14 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.integer "drop_max_amount", default: 1, null: false
     t.string "weapon_ability"
     t.boolean "two_handed", default: false, null: false
-    t.integer "attack_bonus", limit: 2, default: 0
-    t.integer "defense_bonus", limit: 2, default: 0
+    t.integer "attack", limit: 2, default: 0
+    t.integer "defense", limit: 2, default: 0
     t.string "classification_bonus"
     t.integer "classification_attack_bonus", limit: 2, default: 0
     t.integer "classification_defense_bonus", limit: 2, default: 0
     t.float "xp_bonus", default: 0.0
     t.float "loot_bonus", default: 0.0
     t.boolean "consumable", default: false, null: false
-    t.string "actions", default: [], array: true
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["name"], name: "index_items_on_name", unique: true
@@ -208,16 +269,20 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.string "gender", limit: 1
     t.string "role"
     t.bigint "portrait_id"
+    t.bigint "monster_id"
     t.string "status"
     t.integer "level"
-    t.bigint "monster_id"
     t.integer "hp"
+    t.integer "max_hp"
     t.datetime "defeated_at"
     t.string "expiry_job_id"
     t.datetime "expires_at"
     t.string "runestone_id"
     t.bigint "writing_id"
     t.datetime "captured_at"
+    t.datetime "conditions_paused_at"
+    t.datetime "hp_regen_settled_at"
+    t.float "hp_regen_progress", default: 0.0, null: false
     t.index ["coordinates"], name: "index_realm_locations_on_coordinates", using: :gist
     t.index ["monster_id"], name: "index_realm_locations_on_monster_id"
     t.index ["owner_id"], name: "index_realm_locations_on_owner_id", unique: true
@@ -267,6 +332,8 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.bigint "portrait_id"
     t.integer "xp", default: 0
     t.integer "level", default: 1
+    t.integer "hp", null: false
+    t.integer "max_hp", null: false
     t.text "ability_score_improvements", default: [], array: true
     t.text "achievements", default: [], array: true
     t.text "discovered_runestones", default: [], array: true
@@ -274,6 +341,9 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.integer "reward_streak", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "conditions_paused_at"
+    t.datetime "hp_regen_settled_at"
+    t.float "hp_regen_progress", default: 0.0, null: false
     t.index ["auth0_user_id"], name: "index_users_on_auth0_user_id", unique: true
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["portrait_id"], name: "index_users_on_portrait_id"
@@ -290,9 +360,9 @@ ActiveRecord::Schema[7.0].define(version: 700) do
     t.index ["author_id"], name: "index_writings_on_author_id"
   end
 
-  add_foreign_key "battle_turns", "battles"
-  add_foreign_key "battles", "monsters"
+  add_foreign_key "battle_rounds", "battles"
   add_foreign_key "battles", "users", column: "player_id"
+  add_foreign_key "conditions", "battles"
   add_foreign_key "dungeon_searches", "realm_locations"
   add_foreign_key "dungeon_searches", "users"
   add_foreign_key "inventory_items", "inventories"

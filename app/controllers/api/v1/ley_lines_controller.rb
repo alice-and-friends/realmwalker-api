@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class Api::V1::LeyLinesController < Api::V1::ApiController
+  skip_settling_for :show
   before_action :geolocate
   before_action :find_ley_line
   before_action :location_inspected, only: %i[show]

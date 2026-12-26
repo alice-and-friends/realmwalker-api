@@ -6,7 +6,7 @@ class DungeonSearchTest < ActiveSupport::TestCase
   setup do
     @user = generate_test_user
     @dungeon = Dungeon.create!(level: 1)
-    @dungeon.defeated_by! @user
+    @dungeon.defeated!
   end
 
   test 'destroying a user also destroys associated dungeon searches' do

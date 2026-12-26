@@ -37,17 +37,17 @@ class SeedHelper
   end
 
   def init
-    unless ENV['globals'] || ENV['geographies'] || ENV['items']
+    unless ENV['globals'] || ENV['geographies'] || ENV['items_only']
       puts "INFO: db:seed requires at least one parameter to run. Available parameters are:
   globals=yes # Seeds non-geographical data such as monsters, items, etc
   geographies=Sweden,Norway # Instructs which geographies to seed locations for
-  items=yes # Re-seeds items and trade offers from file. Ignores other parameters."
+  items_only=yes # Re-seeds items and trade offers from file. Ignores other parameters."
       exit
     end
 
     puts 'Seeding the database... This might take a while.'
     execution_time = Benchmark.measure do
-      if ENV['items']
+      if ENV['items_only']
         seed(:items)
         seed(:trade_offers)
         break
@@ -174,18 +174,22 @@ class SeedHelper
       # Equipable
       item.weapon_ability = row['weapon_ability']
       item.two_handed = row['two_handed']
-      item.attack_bonus = row['attack']
-      item.defense_bonus = row['defense']
+      item.attack = row['attack']
+      item.defense = row['defense']
       item.classification_bonus = row['classification_bonus']
       item.classification_attack_bonus = row['classification_attack_bonus']
       item.classification_defense_bonus = row['classification_defense_bonus']
       item.xp_bonus = row['xp_bonus']
       item.loot_bonus = row['loot_bonus']
 
+      # Associated actions
+      # item.actions = row['actions']
+
       # Lootable
       item.rarity = row['rarity'].downcase.tr(' ', '_') if row['rarity'].present?
       if row['dropped_by_monsters'].present?
-        item.monsters = Monster.where(id: row['dropped_by_monsters'].delete(' ').split(',').map(&:to_i))
+        monster_ids = row['dropped_by_monsters'].delete(' ').split(',').map(&:to_i)
+        item.monsters = Monster.where(id: monster_ids)
       end
 
       items << item
@@ -298,7 +302,7 @@ class SeedHelper
           end
 
           test = Portrait.where(':species = ANY(species) AND :gender = ANY(genders) and :group = ANY(groups)',
-                                  species: species, gender: gender, group: group)
+                                  species: species, gender: gender, group: group,)
           # puts "👤 #{test.count} portrait options for #{species} #{gender} #{group}" if ENV['verbose']
           puts "⚠️  Warning: No portrait match for #{species} #{gender} #{group}" if test.empty?
         end
@@ -471,6 +475,7 @@ class SeedHelper
         data_to_import = data
       end
       model.import(data_to_import, batch_size: @batch_size, validate: validate, on_duplicate_key_ignore: skip_duplicates, recursive: recursive)
+      ActiveRecord::Base.connection.reset_pk_sequence!(model.name)
     else
       data.each do |o|
         if o.valid?

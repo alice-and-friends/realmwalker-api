@@ -6,7 +6,7 @@ class NaturalLanguageHelper
     (LanguageFilter::Filter.new matchlist: :profanity, creative_letters: true),
     (LanguageFilter::Filter.new matchlist: :sex, creative_letters: true),
     (LanguageFilter::Filter.new matchlist: :violence, creative_letters: true),
-    (LanguageFilter::Filter.new matchlist: %w[nigger retard murder kys hate idiot], creative_letters: true),
+    (LanguageFilter::Filter.new matchlist: %w[nigger retard regard murder kys unalive hate idiot], creative_letters: true),
   ].freeze
 
   # Method to suppress warnings temporarily
@@ -43,7 +43,7 @@ class NaturalLanguageHelper
       end
     end
 
-    sanitized_text
+    remove_disallowed_characters(sanitized_text).strip
   end
 
   # Normalize the text by translating leetspeak and removing non-alphabetical characters
@@ -61,5 +61,9 @@ class NaturalLanguageHelper
                .gsub(/2/, 'z')
                .gsub(/[_]/, ' ') # Remove underscores and other non-word characters
     text.downcase
+  end
+
+  def self.remove_disallowed_characters(text)
+    text.gsub(/[^a-zA-Z0-9_!\-$ ]/, '')
   end
 end

@@ -11,13 +11,12 @@ class InventoryItem < ApplicationRecord
   scope :alphabetical, -> { joins(:item).order('items.name': :asc) }
   scope :ordered, -> { joins(:item).order(is_equipped: :desc, 'items.name': :asc) }
 
+  delegate :owner, to: :inventory
+  delegate :name, to: :item
+
   def equipped?
     is_equipped
   end
-
-  delegate :owner, to: :inventory
-  delegate :name, to: :item
-  delegate :actions, to: :item
 
   private
 
@@ -31,7 +30,7 @@ class InventoryItem < ApplicationRecord
     begin
       writing.destroy!
     rescue ActiveRecord::RecordNotDestroyed
-      # this is fine, probably means the writing is used for something else
+      # this is fine
     end
   end
 end

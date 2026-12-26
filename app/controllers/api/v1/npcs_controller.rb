@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class Api::V1::NpcsController < Api::V1::ApiController
+  skip_settling_for :show # Sorts its offers by what the player carries; that order may briefly be out of date
   before_action :geolocate
   before_action :find_npc, only: [:show]
   before_action :location_inspected, only: [:show]

@@ -1,0 +1,89 @@
+# frozen_string_literal: true
+
+require 'test_helper'
+
+class Api::V1::ActionControllerTest < ActionDispatch::IntegrationTest
+  test 'Should get list of available actions' do
+    get '/api/v1/actions', params: { action_intent: { action_type_key: nil } },
+                           headers: generate_headers
+    assert_response :ok
+    assert_instance_of Array, response.parsed_body['availableActions']
+  end
+  test 'Should handle incorrect action_type_key' do
+    post '/api/v1/actions', params: { action_intent: { action_type_key: nil } },
+                            headers: generate_headers
+    assert_response :bad_request
+    post '/api/v1/actions', params: { action_intent: { action_type_key: 'some nonsense' } },
+                            headers: generate_headers
+    assert_response :not_found
+  end
+  test 'Drink health potion' do
+    user = users(:jane_doe)
+    inventory_item = user.gain_item Item.find_by!(name: 'Health Potion')
+    post '/api/v1/actions', params: { action_intent: { action_type_key: 'health_potion', inventory_item_id: inventory_item.id } },
+                            headers: generate_headers
+    assert_response :ok
+  end
+
+  # --- Only on yourself, outside battle
+
+  setup do
+    @user = User.first # The API user in tests
+    @user.update_columns(hp: 100, max_hp: 100)
+  end
+
+  def act(key, **intent)
+    post '/api/v1/actions', params: { actionIntent: { actionTypeKey: key, **intent } }, headers: generate_headers, as: :json
+    response.parsed_body
+  end
+
+  def attacks
+    ActionTypes.all.select(&:hostile?)
+  end
+
+  test 'every attack is refused outside battle, on a dungeon and on a player' do
+    dungeon = Dungeon.create!
+    other = User.where.not(id: @user.id).first!
+    [dungeon, other].each { |target| target.update_columns(hp: 100, max_hp: 100) }
+    assert_includes attacks.map(&:key), 'venom_strike'
+
+    assert_no_difference(-> { Action.count }) do
+      attacks.product([['Dungeon', dungeon], ['User', other]]).each do |attack, (type, target)|
+        answer = act(attack.key, targetType: type, targetId: target.id)
+        assert_response :unprocessable_entity
+        assert_equal({ 'success' => false, 'error' => 'not_in_battle', 'message' => "#{attack.name} is only possible in battle." }, answer)
+        assert_equal 100, target.reload[:hp]
+        assert_empty target.conditions.reload
+      end
+    end
+    assert_equal 100, @user.reload[:hp]
+  end
+
+  test 'attacks are refused in battle too: those are played as turns' do
+    dungeon = Dungeon.create!.tap { |entity| entity.update_columns(hp: 100, max_hp: 100) }
+    Battle.start!(@user, dungeon)
+    attacks.each do |attack|
+      assert_equal({ 'success' => false, 'error' => 'You are in a battle.' }, act(attack.key, targetType: 'Dungeon', targetId: dungeon.id))
+      assert_response :unprocessable_entity
+    end
+    assert_equal 100, dungeon.reload[:hp]
+  end
+
+  test 'what a player does to themselves still works' do
+    @user.apply_condition!('poison')
+    act('cleanse')
+    assert_response :ok
+    assert_empty @user.conditions.reload
+
+    @user.update_columns(hp: 50)
+    potion = @user.gain_item(Item.find_by!(name: 'Health Potion'))
+    act('health_potion', inventoryItemId: potion.id)
+    assert_response :ok
+    assert_operator @user.reload[:hp], :>=, 75
+  end
+
+  test 'attacks are not offered outside battle' do
+    get '/api/v1/actions', headers: generate_headers
+    assert_equal %w[cleanse health_potion], response.parsed_body['availableActions'].pluck('key').sort
+  end
+end

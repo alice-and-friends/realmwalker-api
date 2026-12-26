@@ -32,6 +32,10 @@ module RealmwalkerApi
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
 
+    # Raise error when trying to write to readonly attr. (Requires upgrade to Rails 7.1)
+    # https://apidock.com/rails/ActiveRecord/ReadonlyAttributes/ClassMethods/attr_readonly
+    # config.active_record.raise_on_assign_to_attr_readonly = true
+
     # Configure Sidekiq as the queue adapter for Active Job
     config.active_job.queue_adapter = :sidekiq
 
@@ -46,6 +50,10 @@ module RealmwalkerApi
 
     # Use RackAttack to prevent DDOS and similar
     config.middleware.use Rack::Attack
+
+    # In the Rails console, reading hp that a settle would change prints a warning (HpConsoleWarning). A config value,
+    # because it has to survive reload!
+    console { |app| app.config.x.warn_about_stale_hp = true }
 
     # Log errors to Sentry (see Sentry initializer for additional config)
     if defined? SentryLogger

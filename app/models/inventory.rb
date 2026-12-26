@@ -10,6 +10,7 @@ class Inventory < ApplicationRecord
   validate :must_belong_to_something
 
   def owner
+    # NB: Might return nil if the RealmLocation isn't owned by anyone
     realm_location.present? ? realm_location.owner : user
   end
 

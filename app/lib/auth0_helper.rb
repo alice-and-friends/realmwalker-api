@@ -7,7 +7,10 @@ class Auth0Helper
 
   # Auth0 Client Objects
   Error = Struct.new(:message, :status)
-  Response = Struct.new(:decoded_token, :error)
+
+  # Auth0 can't be reached, or what it sent is unusable. JWKError is about its keys, not about the token.
+  UNAVAILABLE_ERRORS = [SocketError, SystemCallError, Timeout::Error, IOError, OpenSSL::SSL::SSLError, Net::ProtocolError,
+                        Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, JSON::ParserError, JWT::JWKError].freeze
 
   # Token = Struct.new(:token) do
   #   def validate_permissions(permissions)
@@ -45,22 +48,27 @@ class Auth0Helper
     jwks_response = jwks
 
     unless jwks_response.is_a? Net::HTTPSuccess
-      error = Error.new(message: 'Unable to verify credentials', status: :internal_server_error)
-      return Response.new(nil, error)
+      return [nil, unavailable]
     end
 
     jwks_hash = JSON.parse(jwks_response.body).deep_symbolize_keys
 
     decoded_token = decode_token(token, jwks_hash)
 
-    # Response.new(Token.new(decoded_token), nil)
     [decoded_token, nil]
-  rescue JWT::VerificationError, JWT::DecodeError => e
-    error = Error.new('Bad credentials', :unauthorized)
-    # Response.new(nil, error)
-    [nil, error]
+  rescue *UNAVAILABLE_ERRORS => e # First: a JWKError is a DecodeError too
+    [nil, unavailable(e)]
+  rescue JWT::DecodeError
+    [nil, Error.new('Bad credentials', :unauthorized)]
   end
 
+  # Not :unauthorized: the token may be fine, so the client shouldn't log the player out
+  def self.unavailable(cause = nil)
+    Rails.logger.warn "⚠️ Auth0 can't be reached or sent something unusable: #{cause.class}" if cause
+    Error.new('Unable to verify credentials', :internal_server_error)
+  end
+
+  # Returns the user data, or nil and an Error
   def self.get_user(access_token)
     uri = URI("#{domain_url}userinfo")
     req = Net::HTTP::Get.new(uri)
@@ -68,10 +76,14 @@ class Auth0Helper
     res = Net::HTTP.start(uri.hostname, uri.port, use_ssl: true) do |http|
       http.request(req)
     end
-    json = JSON.parse(res.body, symbolize_names: true)
 
-    return Auth0UserData.new(json), nil if res.is_a? Net::HTTPSuccess
-
-    [nil, res] # error
+    case res
+    when Net::HTTPSuccess then [Auth0UserData.new(JSON.parse(res.body, symbolize_names: true)), nil]
+    when Net::HTTPUnauthorized, Net::HTTPForbidden then [nil, Error.new('Bad credentials', :unauthorized)] # E.g. a revoked login
+    when Net::HTTPTooManyRequests then [nil, Error.new('Too many requests', :too_many_requests)]
+    else [nil, unavailable]
+    end
+  rescue *UNAVAILABLE_ERRORS => e
+    [nil, unavailable(e)]
   end
 end

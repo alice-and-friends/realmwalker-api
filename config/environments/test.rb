@@ -7,6 +7,10 @@ require 'active_support/core_ext/integer/time'
 # your test database is "scratch space" for the test suite and is wiped
 # and recreated between test runs. Don't rely on the data there!
 
+# Never the Redis from .env: a development Sidekiq reads that one, and would run the test suite's jobs on
+# development data. Set here because .env is loaded before this file and Sidekiq connects after it.
+ENV['REDIS_URL'] = ENV.fetch('TEST_REDIS_URL', 'redis://localhost:6379/15')
+
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
 
