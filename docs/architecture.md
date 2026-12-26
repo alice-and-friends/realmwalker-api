@@ -33,7 +33,7 @@ Scheduled in `config/schedule.yml`:
 - `DungeonDestroyWorker` (hourly) deletes long-expired dungeons, except those in an ongoing battle.
 - `EventsScheduler` (daily) schedules the full-moon event, which spawns werecreatures.
 
-Ad hoc jobs: `AreaActivationWorker`, `LocationRelevanceWorker`, `RenewableGrowthWorker` (reschedules itself), `LycanthropeExpirationWorker`.
+Ad hoc jobs: `AreaActivationWorker`, `LocationRelevanceWorker`, `RenewableGrowthWorker` (reschedules itself, and only one is ever scheduled), `LycanthropeExpirationWorker`.
 
 Queues: `environment-fast`, `environment-normal`, `default`, `slow`.
 
