@@ -1,6 +1,6 @@
 # Combat
 
-Status as of 2026-12-26 (branch `wip/turnbased-combat`). Turn-based combat works from start to finish, and the client plays it. How it works now is in:
+Status as of 2026-12-26 (in `main`, merged from `wip/turnbased-combat` that day). Turn-based combat works from start to finish, and the client plays it. How it works now is in:
 
 - [battles.md](battles.md): rounds, endings, rewards, leaving a battle, and the API
 - [conditions.md](conditions.md) and [effects.md](effects.md): conditions, HP and what a move can do
@@ -14,9 +14,9 @@ Combat has been attempted three times. Each branch builds on the one before.
 
 | Branch | Date | What it has |
 |---|---|---|
-| `main` (pushed) | 2025-03-29 | `BattlesController` with **create-or-resume** (`POST /battles`, which abandons stale or other ongoing battles, then finds or creates one for the player and opponent) and `GET /battles/:id` (`BattleSerializer` with `your_turn`, `next_step` and `available_actions`). Also has the `LockedTransaction` concern (row lock with a 2 s lock timeout), a `BattleTurn` model and `PlayerActionRegistry`. `BattleTurnsController#update` is an empty stub. |
+| `main` before the merge (up to commit `3eac112`) | 2025-03-29 | `BattlesController` with **create-or-resume** (`POST /battles`, which abandons stale or other ongoing battles, then finds or creates one for the player and opponent) and `GET /battles/:id` (`BattleSerializer` with `your_turn`, `next_step` and `available_actions`). Also has the `LockedTransaction` concern (row lock with a 2 s lock timeout), a `BattleTurn` model and `PlayerActionRegistry`. `BattleTurnsController#update` is an empty stub. |
 | `turnbased` (pushed) | 2025-07-27 | Same create and show endpoints, a code-defined `ActionRegistry`, `Battle#handle_new_action!` storing turns in a JSON `turn_log`, `Action#resolve!` and `apply!`, a `battlesim` rake task, and controller tests. `BattlesController#submit_action` exists, but **its route is commented out** and the method refers to an undefined `action`, so it can't work as written. |
-| `turnbased-take2` and `wip/turnbased-combat` (local) | 2025-08 to 2026-04 | A rewrite towards data-driven `ActionType`s and the `ActionResolver` with effects. It **removed** `BattlesController`, `BattleTurnsController`, the battle serializers, `LockedTransaction`, `battlesim.rake` and the old action tests. |
+| `turnbased-take2` (local) and `wip/turnbased-combat` | 2025-08 to 2026-12 | **`wip/turnbased-combat` is what `main` has now**; it started from `turnbased-take2`. A rewrite towards data-driven `ActionType`s and the `ActionResolver` with effects. It **removed** `BattlesController`, `BattleTurnsController`, the battle serializers, `LockedTransaction`, `battlesim.rake` and the old action tests, and later got a new `BattlesController`. Merged into `main` on 2026-12-26, with this branch's version kept in every conflict. |
 
 `turnbased` stays for `Action#to_log_message`, the old battle narrator, which is the starting point for a later battle log (see [battles.md](battles.md)).
 

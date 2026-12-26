@@ -64,7 +64,7 @@ Learned while debugging the client connection on 2026-12-13.
 - `lib/seeds/geographies/` holds very large files: CSVs up to about 86 MB and `.osm.pbf` files up to 1.3 GB. Don't read or stage it wholesale.
 - Users and `realm_locations` (dungeons, NPCs and other map objects) use UUID primary keys. Most other tables use bigint. Polymorphic references to users or dungeons must therefore be `type: :uuid`. The `actions` table got this wrong until migration 701 (branch `fix/actions-uuid-references`).
 - The `Geolocation` request header is `"<latitude> <longitude>"`. The `?debug` parameter forces a fixed location in Oslo.
-- Combat work lives on `turnbased-take2` and `wip/turnbased-combat` (snapshot of uncommitted work, 2026-12-13, not pushed). `main`, `development`, `staging` and `production` also exist.
+- Turn-based combat is in `main` since 2026-12-26 (merged from `wip/turnbased-combat`), so start new combat work from `main`. Keep `turnbased` (the old battle narrator) and `turnbased-take2`. `development`, `staging` and `production` also exist, but are old.
 
 ## Future work
 
