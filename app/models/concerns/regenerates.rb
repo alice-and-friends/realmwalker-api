@@ -59,14 +59,15 @@ module Regenerates
     next_change_at && [(next_change_at - Time.current).ceil, 0].max
   end
 
-  # Runs the evaluator ahead to when the last condition is over, without writing anything
+  # Runs the evaluator ahead to when the last condition that does damage is over, without writing anything
   def seconds_until_death(running_conditions)
     return if conditions_paused? || hp <= 0
-    return unless running_conditions.any? { |condition| damaging?(condition) }
+    damaging = running_conditions.select { |condition| damaging?(condition) } # Not those with impossible numbers
+    return if damaging.empty?
 
     now = Time.current
     limit = now + DEATH_FORECAST_LIMIT
-    over_at = running_conditions.map { |condition| condition.expires_at || limit }.max
+    over_at = damaging.map { |condition| condition.expires_at || limit }.max
     ticks = ConditionEvaluator.preview(self, now: [over_at, limit].min)&.ticks.to_a
     fatal = ticks.find { |tick| tick.hp_after&.zero? && tick.result['recipient_id'] == id }
     fatal && [(fatal.due_at - now).ceil, 0].max
