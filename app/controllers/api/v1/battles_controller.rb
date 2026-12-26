@@ -67,11 +67,25 @@ class Api::V1::BattlesController < Api::V1::ApiController
     render json: { battle: current_report }
   end
 
-  # Loads the battle again, so it shows what is stored, and settles both sides
+  # The battle as it is stored now, with both sides settled. Read under the lock that a round takes too, so another
+  # request can't play one in between: the battle, the player and the opponent are from the same moment.
   def current_report
-    battle = @current_user.battles_as_player.find(@battle.id)
-    HpSettlement.settle_all([battle.player, battle.opponent])
-    BattleReport.new(battle).as_json
+    retried ||= false
+    ConditionLocks.lock!([@battle.player, @battle.opponent]) do |locked|
+      battle = @current_user.battles_as_player.find(@battle.id)
+      battle.player = locked.fetch(ConditionLocks.sort_key(@battle.player))
+      battle.opponent = locked.fetch(ConditionLocks.sort_key(@battle.opponent)) if @battle.opponent
+      HpSettlement.settle_all([battle.player, battle.opponent])
+      BattleReport.new(battle).as_json
+    end
+  rescue ActiveRecord::RecordNotFound
+    raise if retried
+
+    # The dungeon was deleted while this waited for its lock. Now the battle is shown without an opponent.
+    retried = true
+    ActiveRecord::Base.connection.clear_query_cache
+    @battle = @current_user.battles_as_player.find(@battle.id)
+    retry
   end
 
   def render_ongoing_battle

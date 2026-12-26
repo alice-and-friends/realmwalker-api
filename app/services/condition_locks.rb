@@ -75,6 +75,9 @@ module ConditionLocks
     entities.sort_by { |entity| sort_key(entity) }.each do |entity|
       locked[sort_key(entity)] ||= entity.class.base_class.lock.find(entity.id)
     end
+    # A request caches what it reads until it writes something. What it read before it waited for these locks can be
+    # outdated now, so nothing after this may come from that cache.
+    ActiveRecord::Base.connection.clear_query_cache
     locked
   end
 end

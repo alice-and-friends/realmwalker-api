@@ -21,6 +21,7 @@ The battle ends as soon as someone is at 0 HP, see the outcome rule below.
 - **Flee** (Alice: "just end the battle in a way that observes condition transfer rules") always succeeds: the battle ends as `fled`, with no reply and no tick.
 - **Unable to act** (a `prevent_action` condition): the player's only move is `skip`. The dungeon still replies and the turn ticks. `skip` is refused otherwise. **Working assumption, not Alice's decision:** this prevents fleeing too. No game condition does this at the moment. When one comes back: a condition the dungeon's reply applies already ticks at the end of that same round, so it needs two ticks to cost the player a turn.
 - **Playing a turn is idempotent.** Each round is a `battle_rounds` row, unique per battle and turn number, with the events that were sent. Sending a played turn again returns those events, also for the move that ended the battle.
+- **Every answer shows one moment.** `BattlesController#current_report` reads the battle and both sides under the lock a round takes, so requests that arrive at the same time never mix the state before and after a round. `ConditionLocks` also clears the request's query cache once it has its locks: what was read before waiting can be outdated.
 - **Moves are placeholders:** no gear grants any yet, so everyone has every move in `ActionTypes` that needs no item, and `health_potion` while they carry one.
 - **`POST /actions` refuses a player who is in battle**, because it would skip the reply and the tick.
 - Text comes from `BattleNarrator`, from the player's perspective.
