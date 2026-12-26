@@ -2,6 +2,7 @@
 
 require 'test_helper'
 require 'minitest/mock'
+require 'support/fixed_rolls'
 
 # rubocop:disable Rails/SkipsModelValidations
 # rake battlesim: a whole fight with the real battle code that leaves nothing behind
@@ -61,7 +62,7 @@ class BattleSimulatorTest < ActiveSupport::TestCase
     assert_leaves_nothing do
       result = simulate(monster: boss)
       assert_equal [:opponent, 0], [result.winner, result.turns.last.player_hp]
-      assert_equal 'You are dead.', result.turns.last.lines.last
+      assert_equal 'You are dead.', result.turns.last.lines.last.text
     end
   end
 
@@ -90,6 +91,47 @@ class BattleSimulatorTest < ActiveSupport::TestCase
     assert_equal simulate(seed: 3).turns, simulate(seed: 3).turns
   end
 
+  # --- Which move made each line
+
+  def first_turn(*rolls, player: fighter(name: 'Alice'))
+    BattleSimulator.new(player: player, monster: @snake, rng: FixedRolls.new(*rolls), max_turns: 1).play.turns.first
+  end
+
+  test 'says which move each side used, with the weapon and ability behind it' do
+    @snake.update_columns(name: 'Snake')
+    lines = first_turn('hit', 'miss').lines
+    assert_equal ['Alice used Attack (Shortsword, strength)', 'The Snake used Attack'], lines.map(&:move)
+    assert_match(/\AYou strike the snake for \d+\.\z/, lines.first.text)
+    assert_equal 'The snake misses you.', lines.last.text
+  end
+
+  test 'names the ability of the weapon, and the bare fists without one' do
+    bow = Item.where(type: 'weapon', weapon_ability: 'DEX').first!
+    { [bow] => "Alice used Attack (#{bow.name}, dexterity)",
+      [] => 'Alice used Unarmed Strike (bare fists, strength)', }.each do |items, move|
+      assert_equal move, first_turn('miss', 'miss', player: fighter(name: 'Alice', items: items)).lines.first.move
+    end
+  end
+
+  test 'takes the move from what was played, without a weapon if its damage is fixed, and none for a condition' do
+    @snake.update_columns(name: 'Snake', hp: 100, defense: 0)
+    played = ->(actor) { ActionTypes.find(actor.is_a?(User) ? 'venom_strike' : 'basic_attack') }
+    lines = ActionTypes.stub(:basic_attack_of, played) { first_turn('hit', 'miss').lines }
+    assert_equal ['Alice used Venom Strike', 'The Snake used Attack', nil], lines.map(&:move)
+    assert_match(/poison hurts the snake/, lines.last.text)
+  end
+
+  test 'says when defense absorbed a hit, and not when it is a normal miss' do
+    @snake.update_columns(name: 'Snake', defense: 10_000)
+    assert_equal "You miss. (the Snake's defense of 10000 absorbed it)", first_turn('hit', 'miss').lines.first.text
+    assert_equal 'You miss.', first_turn('miss', 'miss').lines.first.text
+
+    @snake.update_columns(defense: 0, min_damage: 1, max_damage: 1)
+    defense = fighter.items.sum(&:defense)
+    assert_operator defense, :>=, 1
+    assert_equal "The snake misses you. (Alice's defense of #{defense} absorbed it)", first_turn('miss', 'hit').lines.last.text
+  end
+
   test 'a fight that nobody can win stops' do
     @snake.update_columns(defense: 10_000, min_damage: 1, max_damage: 1)
     result = BattleSimulator.new(player: fighter, monster: @snake, max_turns: 4).play
@@ -111,7 +153,7 @@ class BattleSimulatorTest < ActiveSupport::TestCase
     assert_leaves_nothing { output = run_console(number, @snake.name, 'n') }
     assert_match(/✅ Picked, level 5, with .*Shortsword/, output)
     assert_match(/⚔️  Picked vs #{@snake.name}/, output)
-    assert_match(%r{Turn 1\n(➡️  .+\n)+   Picked ❤️  \d+/200}, output)
+    assert_match(%r{Turn 1\n➡️  Picked used Attack \(Shortsword, strength\)\n   You .+\n(.+\n)*   Picked ❤️  \d+/200}, output)
     assert_match(/🏆 .* wins in \d+ turns?/, output)
     assert_match(/Until next time/, output)
   end

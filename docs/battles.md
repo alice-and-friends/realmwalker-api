@@ -57,7 +57,7 @@ The combat baseline (Alice, 2026-12-26), migration 711. The player's numbers are
 
 **Levels and HP:** a new level raises HP by as much as the maximum. After losing a level, HP is capped at the new maximum. 0 HP stays 0. The events of a win show the HP from before a new level, because the client only gets the new maximum with `battle`, after the events.
 
-**Try it:** `rake battlesim` plays a whole fight with this code: pick a player, or make one up, and a monster. It saves nothing (`BattleSimulator`): it fights with copies in a transaction that is always rolled back, and doesn't enqueue jobs.
+**Try it:** `rake battlesim` plays a whole fight with this code: pick a player, or make one up, and a monster. Its log also says which move, weapon and ability is behind each strike, and when defense absorbed a hit, which the game's own log doesn't. It saves nothing (`BattleSimulator`): it fights with copies in a transaction that is always rolled back, and doesn't enqueue jobs.
 
 **Leaving from outside the battle** (Alice, 2026-12-26): a broken battle must not keep a player stuck, and leaving must never be better than fleeing. `BattleEscape` does it for `POST /battles/:id/abandon` and for the timeout, under the locks a round takes:
 

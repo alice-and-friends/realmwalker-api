@@ -14,6 +14,8 @@
 class BattleSimulator
   MAX_TURNS = 500 # If neither side gets through the other's defense, it would never end
 
+  # One line of the battle log. move: who used what for it, nil if it isn't about a move, such as a condition's damage
+  Line = Struct.new(:move, :text, keyword_init: true)
   Turn = Struct.new(:number, :lines, :player_hp, :opponent_hp, keyword_init: true)
   # player and opponent: { name:, level:, max_hp:, defense:, damage: (a range, before defense) } at the start. winner: nil if undecided
   Result = Struct.new(:player, :opponent, :move, :turns, :winner, keyword_init: true)
@@ -50,11 +52,14 @@ class BattleSimulator
   def fight(player, dungeon)
     move = ActionTypes.basic_attack_of(player)
     result = Result.new(player: describe(player, dungeon), opponent: describe(dungeon, player), move: move.name, turns: [])
+    @player = player
+    @dungeon = dungeon
+    @weapon = player.weapon&.item # Before the fight: dying can cost it
     battle = Battle.start!(player, dungeon)
     while battle.battle_ongoing? && result.turns.size < @max_turns
       number = result.turns.size + 1
       round = battle.take_turn!(action_type_key: move.key, turn: number, rng: @rng)
-      result.turns << describe_turn(round)
+      result.turns << describe_turn(round, battle)
       battle.reload
     end
     result.winner = { 'won' => :player, 'lost' => :opponent }[battle.end_reason]
@@ -71,11 +76,52 @@ class BattleSimulator
     }
   end
 
-  def describe_turn(round)
+  def describe_turn(round, battle)
     events = round.events.map(&:deep_symbolize_keys)
     # When the monster is down, not after it: a win can give a level, and HP with it
     last = events.find { |event| event[:opponent][:hp].zero? } || events.last
-    Turn.new(number: round.turn, lines: events.pluck(:text), player_hp: last[:player][:hp], opponent_hp: last[:opponent][:hp])
+    Turn.new(number: round.turn, lines: describe_lines(events, battle), player_hp: last[:player][:hp], opponent_hp: last[:opponent][:hp])
+  end
+
+  # A round starts with one event for each action, in the same order
+  def describe_lines(events, battle)
+    actions = battle.actions.where('id > ?', @last_action_id || 0).where.not(action_type_key: Action::DEATH).order(:id).to_a
+    @last_action_id = actions.last.id if actions.any?
+    events.pluck(:text).zip(actions).map do |text, action|
+      Line.new(move: action && describe_move(action), text: [text, action && describe_absorbed(action)].compact.join(' '))
+    end
+  end
+
+  def describe_move(action)
+    action_type = action.action_type
+    return if action_type.battle_only?
+
+    by_player = action.actor_id == @player.id
+    behind_it = by_player ? weapon_and_ability(action_type) : []
+    "#{name_of(action.actor_id)} used #{action_type.name}#{" (#{behind_it.join(', ')})" if behind_it.any?}"
+  end
+
+  # What the formula takes a player's damage from. Nothing for a move with fixed damage.
+  def weapon_and_ability(action_type)
+    formula = action_type.formula_effect
+    return [] if formula.nil?
+    return [('bare fists' if action_type.weapon == 'forbidden'), ability_name(formula['ability'])].compact if formula['attack']
+
+    [@weapon&.name, ability_name(@weapon&.weapon_ability)].compact
+  end
+
+  def ability_name(key)
+    User.abilities.key(key)
+  end
+
+  # The game's own log only says that it was a miss
+  def describe_absorbed(action)
+    absorbed = action.result_data&.fetch('effects', nil)&.find { |effect| effect['absorbed'] }
+    "(#{name_of(absorbed['recipient_id'])}'s defense of #{absorbed['defense']} absorbed it)".sub('(The ', '(the ') if absorbed
+  end
+
+  def name_of(id)
+    id == @player.id ? @player.name : "The #{@dungeon.name}"
   end
 
   def create_player

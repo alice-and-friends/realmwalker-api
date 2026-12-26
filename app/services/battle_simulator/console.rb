@@ -159,7 +159,7 @@ class BattleSimulator::Console
   def show_turn(turn, result)
     sleep @pause if @pause.positive? && turn.number <= LONGEST_FIGHT_SHOWN_SLOWLY
     say "\nTurn #{turn.number}"
-    turn.lines.each { |line| say "➡️  #{line}" }
+    turn.lines.each { |line| say "➡️  #{[line.move, line.text].compact.join("\n   ")}" }
     say "   #{result.player[:name]} ❤️  #{turn.player_hp}/#{result.player[:max_hp]}   " \
         "#{result.opponent[:name]} ❤️  #{turn.opponent_hp}/#{result.opponent[:max_hp]}"
   end
