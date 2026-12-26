@@ -200,6 +200,18 @@ class Dungeon < RealmLocation
     end
   end
 
+  # For the expiry job. False, and nothing happens, if this job isn't the planned one (any more). A defeat cancels it, but
+  # can't delete a job that has already started. The status doesn't tell: a defeated dungeon expires too, later.
+  def self.expire_as_scheduled!(id, job_id)
+    transaction do
+      dungeon = lock.find(id) # Waits for a defeat that is being saved
+      next false unless job_id.present? && dungeon.expiry_job_id == job_id
+
+      dungeon.expired!
+      true
+    end
+  end
+
   def expired!
     update!(status: Dungeon.statuses[:expired])
     remove_spooks!

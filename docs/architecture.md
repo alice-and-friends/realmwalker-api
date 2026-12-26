@@ -27,7 +27,7 @@
 
 Scheduled in `config/schedule.yml`:
 - `DungeonCreateWorker` (every 2 minutes) keeps each region at `Dungeon.min_active_dungeons`.
-- `DungeonExpirationScheduler` (every 2 minutes) schedules expiry for old, defeated or wrong-time-of-day dungeons. `DungeonExpirationWorker` then expires each one 10 minutes later.
+- `DungeonExpirationScheduler` (every 2 minutes) schedules expiry for old, defeated or wrong-time-of-day dungeons. `DungeonExpirationWorker` then expires each one 10 minutes later, unless that was cancelled in the meantime (a defeat does that): it only acts if the dungeon's `expiry_job_id` is its own.
 - `DungeonDestroyWorker` (hourly) deletes long-expired dungeons.
 - `EventsScheduler` (daily) schedules the full-moon event, which spawns werecreatures.
 

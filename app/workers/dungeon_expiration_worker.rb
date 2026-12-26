@@ -5,8 +5,6 @@ class DungeonExpirationWorker
   sidekiq_options queue: 'environment-normal'
 
   def perform(dungeon_id)
-    Dungeon.find(dungeon_id).expired!
-
-    puts '🟠 Expired 1 dungeons.'
+    puts '🟠 Expired 1 dungeons.' if Dungeon.expire_as_scheduled!(dungeon_id, jid)
   end
 end
