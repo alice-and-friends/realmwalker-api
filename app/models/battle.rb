@@ -98,6 +98,22 @@ class Battle < ApplicationRecord
     ).play!
   end
 
+  # What this participant needs to find the battle again: which one, and against whom. The name is nil if
+  # the dungeon's row is gone without its callbacks, which would have ended the battle; it still has to be ended.
+  def summary_for(user)
+    other_type, other_id, other = if player_id == user.id
+                                    [opponent_type, opponent_id, opponent]
+                                  else
+                                    [User.polymorphic_name, player_id, player]
+                                  end
+    {
+      id: id,
+      opponent_type: other_type == User.polymorphic_name ? 'user' : 'dungeon', # The column says RealmLocation
+      opponent_id: other_id,
+      opponent_name: other&.name,
+    }
+  end
+
   def next_turn
     rounds.maximum(:turn).to_i + 1
   end

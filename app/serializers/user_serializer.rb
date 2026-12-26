@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 class UserSerializer < ActiveModel::Serializer
-  attributes :id, :name, :xp_level_report, :base, :preferences, :daily_reward, :ability_scores, :hp, :conditions, :dead, :death
+  attributes :id, :name, :xp_level_report, :base, :preferences, :daily_reward, :ability_scores, :hp, :conditions, :dead, :death,
+             :battle
 
   # An object, not the bare number (Regenerates#hp_report). The user must have been settled in this request.
   def hp
@@ -21,6 +22,12 @@ class UserSerializer < ActiveModel::Serializer
   # What the death cost, null while alive
   def death
     object.current_death
+  end
+
+  # The battle the client leads the player back to, null when they aren't in one (Battle#summary_for)
+  def battle
+    # take: first would add ORDER BY id, which can make PostgreSQL walk through all battles
+    Battle.ongoing_for(object).take&.summary_for(object)
   end
 
   def base
