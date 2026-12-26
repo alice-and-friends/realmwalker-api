@@ -75,6 +75,14 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
     BattleRoundResolver.stub(:new, ->(*args, **options) { original.call(*args, **options, rng: FixedRolls.new('hit', 'hit')) }, &block)
   end
 
+  test 'an expiry job that starts while the dungeon is being defeated leaves it defeated' do
+    @dungeon.schedule_expiration!
+    job_id = @dungeon.expiry_job_id
+    job = ->(_session) { DungeonExpirationWorker.new.tap { |worker| worker.jid = job_id }.perform(@dungeon.id) }
+    at_once(job, change: -> { Dungeon.find(@dungeon.id).defeated! })
+    assert_equal ['defeated', nil], Dungeon.find(@dungeon.id).then { |dungeon| [dungeon.status, dungeon.expiry_job_id] }
+  end
+
   test 'the same turn sent twice at once gets the same answer twice' do
     answers = with_hits { at_once(method(:strike), method(:strike)) }
 

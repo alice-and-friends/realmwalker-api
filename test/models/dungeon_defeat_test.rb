@@ -121,6 +121,33 @@ class DungeonDefeatTest < ActionDispatch::IntegrationTest
     end
   end
 
+  def run_expiry_job(job_id)
+    capture_io { DungeonExpirationWorker.new.tap { |job| job.jid = job_id }.perform(@dungeon.id) }.first
+  end
+
+  test 'an expiry job that had already started when the dungeon was defeated does nothing' do
+    @dungeon.schedule_expiration!
+    cancelled = @dungeon.expiry_job_id
+    @dungeon.defeated!
+    assert_empty run_expiry_job(cancelled)
+    assert @dungeon.reload.defeated?
+
+    @dungeon.schedule_expiration! # As the scheduler does two days after the defeat
+    assert_empty run_expiry_job(cancelled)
+    assert_empty run_expiry_job(nil)
+    assert @dungeon.reload.defeated?
+
+    assert_match(/Expired 1/, run_expiry_job(@dungeon.expiry_job_id))
+    assert @dungeon.reload.expired?
+    assert_not_nil @dungeon.expires_at, 'or it would never be deleted'
+  end
+
+  test 'the expiry job expires an active dungeon' do
+    @dungeon.schedule_expiration!
+    run_expiry_job(@dungeon.expiry_job_id)
+    assert @dungeon.reload.expired?
+  end
+
   test 'what the API answers for a dungeon defeated in a battle' do
     battle = Battle.start!(@user, @dungeon)
     @dungeon.update_columns(hp: 1)
