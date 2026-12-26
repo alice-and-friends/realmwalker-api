@@ -27,7 +27,7 @@ Captured as Alice describes her vision.
 - Combat is "a little bit inspired by Pokémon mechanics". Which mechanics she means is still to be pinned down.
 - **HP belongs to each participant.** The player has HP, and so does the opponent. A **dungeon** is Alice's word for a monster instance: a `Dungeon` row is one spawned instance of a `Monster` template, and it carries its own HP. This matches the current schema, where `hp`/`max_hp` are on `users` and on dungeons (`realm_locations`). It goes against step 1 of the suggested approach below, which would copy HP into a per-battle combatant row.
 - **HP carries over.** You enter a battle with the HP you had before it, and you leave with the HP the battle ended at. There is no reset at the start or end of a fight.
-- **HP slowly regenerates over time outside battle** (Alice: "we can also say", so tentative). Open: the rate, whether it also applies to dungeons, and whether anything speeds it up (potions, resting at your base). Nothing in the code regenerates HP yet.
+- **HP slowly regenerates over time outside battle** (Alice: "we can also say", so tentative). Open: the rate, whether it also applies to dungeons, and whether anything speeds it up (potions, resting at your base). Built since, see [conditions.md](conditions.md).
 - **Dungeon HP is shared.** Asked whether players who fight the same dungeon wear down the same HP, Alice said: "Yes, that would seem to be a consequence of the current design." So it's accepted as following from "HP belongs to the participant" and "a dungeon is one monster instance on the map", rather than chosen as a feature on its own. What it implies:
   - **Concurrent battles.** Several players can fight one dungeon at the same time, each in their own `Battle`. Every HP change to the dungeon must lock the dungeon row, not just the battle, so two hits can't overwrite each other.
   - **HP can change between your turns.** Another player's hit can lower the dungeon's HP, or kill it, while you're choosing a move. The battle has to handle "your opponent died in someone else's fight" (end it, and decide what you get).
@@ -192,7 +192,7 @@ Claude inferred this from both repos on 2026-12-13: `wip/turnbased-combat`, the 
 **Guesses (not shown by the code, but Alice says they match)**
 
 - The Pokémon part is probably the **turn structure** (pick one move, then the enemy responds), **move sets with side effects**, **status conditions** and **healing items in battle**. It is less likely to be creature collecting or switching. The one hint the other way is the FigJam idea of Prisms capturing monsters to defend territory.
-- **HP probably carries over between fights** and recovers outside combat (potions, base, time), like healing between battles in Pokémon. Nothing in the code regenerates HP yet.
+- **HP probably carries over between fights** and recovers outside combat (potions, base, time), like healing between battles in Pokémon. Built since, see [conditions.md](conditions.md).
 - **VIT probably sets max HP.** Players currently get a flat 100.
 - **Gear is the character build.** Equipment decides both your moves and your matchups, so loadout choice before a fight ("Change equipment" sits next to "Battle!") is meant to be a key decision.
 - **Damage types will eventually meet resistances or weaknesses** (on monster classes or individual monsters). Otherwise there'd be little reason to show them on every action.
