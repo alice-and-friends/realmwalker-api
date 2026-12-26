@@ -23,6 +23,39 @@ class ConditionsReportTest < ActiveSupport::TestCase
     @player.conditions_report
   end
 
+  def interval(key)
+    ConditionTypes.find(key).tick_interval_seconds
+  end
+
+  def damage(key)
+    ConditionTypes.find(key).effects_for('on_tick').sum { |effect| effect['amount'] }
+  end
+
+  def next_tick(report)
+    report.first.values_at(:next_tick_in_seconds, :damage_per_tick)
+  end
+
+  test 'the next tick is the soonest one, with the damage of only the sources that tick then' do
+    @player.apply_condition!('poison', source: @dragon, stacks: 2, tick_interval_seconds: 10, duration_seconds: 100)
+    @player.apply_condition!('poison', source: @wolf, stacks: 3, tick_interval_seconds: 15, duration_seconds: 100)
+
+    assert_equal [10, 2 * damage('poison')], next_tick(report_at(@t0))
+    assert_equal [4, 3 * damage('poison')], next_tick(report_at(@t0 + 11.4.seconds))
+    assert_equal [10, 5 * damage('poison')], next_tick(report_at(@t0 + 20.seconds)), 'both tick at 30 seconds'
+  end
+
+  test 'in battle there is no next tick by time, and the damage is that of all sources in one turn' do
+    @player.apply_condition!('poison', source: @dragon, stacks: 2, duration_seconds: 100)
+    @player.apply_condition!('poison', source: @wolf, stacks: 1, duration_seconds: 100)
+    @player.pause_conditions!
+    assert_equal [nil, 3 * damage('poison')], next_tick(report_at(@t0 + 1.minute))
+  end
+
+  test 'a condition that heals does no damage' do
+    @player.apply_condition!('regeneration')
+    assert_equal [interval('regeneration'), 0], next_tick(report_at(@t0))
+  end
+
   test 'no conditions' do
     assert_equal [], report_at(@t0)
   end
@@ -31,7 +64,8 @@ class ConditionsReportTest < ActiveSupport::TestCase
     @player.apply_condition!('poison', source: @dragon, stacks: 2)
     duration = ConditionTypes.find('poison').duration_seconds
 
-    expected = { key: 'poison', name: 'Poisoned', harmful: true, stacks: 2, expires_in_seconds: duration, blocks_regeneration: false }
+    expected = { key: 'poison', name: 'Poisoned', harmful: true, stacks: 2, expires_in_seconds: duration,
+                 next_tick_in_seconds: interval('poison'), damage_per_tick: 2 * damage('poison'), blocks_regeneration: false }
     assert_equal [expected], report_at(@t0)
     assert_equal duration - 5, report_at(@t0 + 5.4.seconds).first[:expires_in_seconds], 'rounded up'
   end

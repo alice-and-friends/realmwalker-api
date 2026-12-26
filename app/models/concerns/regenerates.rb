@@ -15,6 +15,9 @@ module Regenerates
   # i.e. 1 HP every 6 seconds at 100 max HP
   PLAYER_MINUTES_TO_FULL_HP = 10
 
+  # How far ahead #hp_report looks for a death. Also keeps a long or permanent condition from needing endless ticks.
+  DEATH_FORECAST_LIMIT = 1.hour
+
   # HP per hour, may be fractional. Subjects override this; nothing regenerates by default.
   def regeneration_per_hour
     0.0
@@ -26,6 +29,8 @@ module Regenerates
   # - progress: the fraction (0 to 1) towards the next point
   # - next_change_in_seconds: when a condition next ticks or expires, so the client knows when to ask again.
   #   nil if none will. Basic regeneration isn't counted: the client can predict that itself.
+  # - dies_in_seconds: when the running conditions take HP to 0 if nothing else happens, regeneration included.
+  #   nil if they won't (within DEATH_FORECAST_LIMIT), in battle, and at 0 HP
   def hp_report
     running = conditions_active_at(hp_regen_settled_at || Time.current).reject(&:paused?)
     {
@@ -34,6 +39,7 @@ module Regenerates
       regen_per_hour: effective_regeneration_per_hour(running),
       progress: hp.between?(1, max_hp - 1) ? hp_regen_progress.to_f : 0.0, # Settling resets it at 0 and max HP
       next_change_in_seconds: seconds_until_next_change(running),
+      dies_in_seconds: seconds_until_death(running),
     }
   end
 
@@ -51,5 +57,22 @@ module Regenerates
   def seconds_until_next_change(running_conditions)
     next_change_at = running_conditions.filter_map(&:next_change_at).min
     next_change_at && [(next_change_at - Time.current).ceil, 0].max
+  end
+
+  # Runs the evaluator ahead to when the last condition is over, without writing anything
+  def seconds_until_death(running_conditions)
+    return if conditions_paused? || hp <= 0
+    return unless running_conditions.any? { |condition| damaging?(condition) }
+
+    now = Time.current
+    limit = now + DEATH_FORECAST_LIMIT
+    over_at = running_conditions.map { |condition| condition.expires_at || limit }.max
+    ticks = ConditionEvaluator.preview(self, now: [over_at, limit].min)&.ticks.to_a
+    fatal = ticks.find { |tick| tick.hp_after&.zero? && tick.result['recipient_id'] == id }
+    fatal && [(fatal.due_at - now).ceil, 0].max
+  end
+
+  def damaging?(condition)
+    %w[on_tick on_expire].any? { |trigger| condition.effects_for(trigger).any? { |effect| effect['type'] == 'damage' } }
   end
 end

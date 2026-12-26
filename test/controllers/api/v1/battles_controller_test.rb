@@ -98,12 +98,13 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
 
     shown = json['battle']
-    assert_equal %w[availableActions death endReason id log opponent player status turn winner], shown.keys.sort
-    assert_equal [battle.id, 'ongoing', nil, 1, nil, []], shown.values_at('id', 'status', 'endReason', 'turn', 'winner', 'log')
+    assert_equal %w[availableActions death endReason endedAt id log opponent player rewards status turn winner], shown.keys.sort
+    assert_equal [battle.id, 'ongoing', nil, nil, nil, 1, nil, []],
+                 shown.values_at('id', 'status', 'endReason', 'endedAt', 'rewards', 'turn', 'winner', 'log')
     assert_equal({ 'id' => @user.id, 'name' => @user.name, 'level' => @user.level, 'hp' => 100, 'maxHp' => 100, 'conditions' => [] }, shown['player'])
     assert_equal({ 'id' => @dungeon.id, 'name' => 'Cave Troll', 'level' => @dungeon.level, 'hp' => 100, 'maxHp' => 100,
                    'conditions' => [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'stacks' => 2, 'expiresInSeconds' => nil,
-                                     'blocksRegeneration' => false, 'turnsLeft' => 10 }],
+                                     'nextTickInSeconds' => nil, 'damagePerTick' => 6, 'blocksRegeneration' => false, 'turnsLeft' => 10 }],
                    'icon' => @dungeon.monster.name.downcase.tr(' ', '-') }, shown['opponent'])
     assert_equal %w[basic_attack venom_strike blood_maledict health_potion cleanse flee], shown['availableActions'].pluck('key')
     assert_equal({ 'key' => 'health_potion', 'name' => 'Health Potion', 'description' => 'Heals 25 HP',
@@ -157,9 +158,22 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     last = json
     assert_equal %w[completed won player], last['battle'].values_at('status', 'endReason', 'winner')
     assert_empty last['battle']['availableActions']
-    act(battle, 'basic_attack', turn: 2)
-    assert_response :ok
-    assert_equal last, json
+    xp = @dungeon.monster.xp
+    assert_equal xp, last['battle']['rewards']['xpGained']
+    assert_equal %w[levelAfter levelBefore xpGained], last['battle']['rewards'].keys.sort
+    assert_equal Time.current, Time.zone.parse(last['battle']['endedAt'])
+
+    Timecop.freeze(Time.current + 1.minute)
+    assert_no_difference(-> { @user.reload.xp }) do
+      act(battle, 'basic_attack', turn: 2)
+      assert_response :ok
+      assert_equal last['battle'].slice('rewards', 'endedAt'), json['battle'].slice('rewards', 'endedAt')
+      assert_equal last['events'], json['events']
+      get "/api/v1/battles/#{battle.id}", headers: generate_headers
+      assert_equal last['battle'].slice('rewards', 'endedAt'), json['battle'].slice('rewards', 'endedAt')
+      post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
+      assert_equal last['battle']['rewards'], json['battle']['rewards']
+    end
   end
 
   test 'a lost battle names the winner and says what the death cost, once' do

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 709) do
+ActiveRecord::Schema[7.0].define(version: 710) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pgcrypto"
   enable_extension "plpgsql"
@@ -55,6 +55,7 @@ ActiveRecord::Schema[7.0].define(version: 709) do
     t.datetime "updated_at", null: false
     t.string "end_reason"
     t.datetime "ended_at"
+    t.jsonb "rewards"
     t.index ["opponent_type", "opponent_id"], name: "index_battles_on_opponent"
     t.index ["player_id", "opponent_id", "status"], name: "index_battles_on_player_id_and_opponent_id_and_status"
     t.index ["player_id"], name: "index_battles_on_player_id"

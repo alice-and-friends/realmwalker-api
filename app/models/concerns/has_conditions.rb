@@ -154,6 +154,10 @@ module HasConditions
   # the same type are added up: all their stacks, and the longest time left. Settle first: it describes the moment the
   # subject was last settled, and writes nothing. Types that no longer exist do nothing, so they are left out.
   # - expires_in_seconds: rounded up, nil if it never expires or its clock is paused (in battle)
+  # - next_tick_in_seconds: the soonest tick of any source, rounded up. nil if none is left or the clock is paused
+  # - damage_per_tick: what that tick takes from the subject, only the sources that tick then. In battle, where every
+  #   source ticks once per turn, what they take together in one turn. 0 if it does no damage.
+  #   A dungeon can have the same type from this battle and from outside it. Then both describe only this battle's.
   # - active: the conditions to report, by default all that are active (a battle passes those that count in it)
   def conditions_report(active = conditions_active_at(hp_regen_settled_at || Time.current))
     known = active.select(&:known_type?).sort_by(&:id)
@@ -165,6 +169,7 @@ module HasConditions
         harmful: instances.first.harmful?,
         stacks: instances.sum(&:stacks),
         expires_in_seconds: longest_seconds_left(instances, now),
+        **next_tick_report(instances, now),
         blocks_regeneration: instances.first.blocks_regeneration?,
       }
     end
@@ -289,6 +294,17 @@ module HasConditions
     return if instances.any? { |condition| condition.paused? || condition.permanent? }
 
     [(instances.map(&:expires_at).max - now).ceil, 0].max
+  end
+
+  def next_tick_report(instances, now)
+    ticking = instances.select { |condition| condition.ticks_remaining? && condition.effects_for('on_tick').any? }
+    in_battle = ticking.select(&:paused?)
+    next_tick_at = ticking.map(&:next_tick_at).min if in_battle.empty?
+    next_ones = in_battle.presence || ticking.select { |condition| condition.next_tick_at == next_tick_at }
+    {
+      next_tick_in_seconds: next_tick_at && [(next_tick_at - now).ceil, 0].max,
+      damage_per_tick: next_ones.sum(&:damage_per_tick),
+    }
   end
 
   # The regeneration rate and the HP cap depend on max_hp, so the time until now is settled with the old value
