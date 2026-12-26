@@ -41,3 +41,4 @@ The tests load the seeds through the same import, so a broken CSV file fails the
    - About 33,000 of the 3.8 million places are in more than one file, and the last file imported decides their region.
    - Each import adds 10 dungeons per region. That is probably unnecessary now that `DungeonCreateWorker` keeps every region at its minimum (Alice), but the tests use those dungeons.
    - Places that are gone from a file are never removed. Those with something built on them should never be.
+   - `SeedHelper#import` in `db/seeds.rb` was meant for bulk imports, but most models had to go one record at a time (`bulk: false`), because their validation depends on records saved before them (Alice, 2026-12-26). The main case: real world locations may not be within 40 m of each other. NPCs have a similar rule per shop type. Proposal: check such rules for the whole file at once, with places already in the database going first, and then insert what's left in bulk.
