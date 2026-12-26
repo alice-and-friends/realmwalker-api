@@ -1,4 +1,4 @@
-id,level_legacy,level,classification,tags,name,description,drops_gold,auto_spawn,spawn_time,health,health_override,defense,defense_override,damage_min,damage_min_override,damage_max,damage_max_override
+id,level_legacy,level,classification,tags,name,description,drops_gold,auto_spawn,spawn_time,health_on_curve,health,defense_on_curve,defense,damage_min_on_curve,damage_min,damage_max_on_curve,damage_max
 174,1,1,beast,,Ladybug,The unassuming Ladybug seems harmless enough.,FALSE,TRUE,,10,,0,,1,,3,
 8,1,2,beast,,Spider,"Large, web-spinning arachnids, lying in wait for their prey.",TRUE,TRUE,,20,,0,,2,,5,
 20,2,2,beast,,Frog,Amphibians with a powerful leap and a tongue that can snatch prey from a distance. They dwell in marshes and wetlands.,TRUE,TRUE,night,20,,0,,2,,5,

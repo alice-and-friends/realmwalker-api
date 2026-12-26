@@ -96,7 +96,7 @@ class Monster < ApplicationRecord
   def must_have_damage_in_order
     return if min_damage.nil? || max_damage.nil? || min_damage <= max_damage
 
-    errors.add(:min_damage, "(#{min_damage}) can't be higher than max damage (#{max_damage})")
+    errors.add(:min_damage, :above_max_damage, message: "(#{min_damage}) can't be higher than max damage (#{max_damage})")
   end
 
   def must_be_valid_spawn_time

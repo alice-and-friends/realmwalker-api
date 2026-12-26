@@ -28,19 +28,19 @@ The tests load the seeds through the same import, so a broken CSV file fails the
 
 ## The monsters' fight numbers
 
-Alice, 2026-12-26. Each number has a column that the sheet calculates from the level, and an override next to it:
+Alice, 2026-12-26. Each number has a column that the sheet calculates from the level (`..._on_curve`), and next to it one for the monster's own number:
 
-| Columns | In the game | Calculated as |
+| Columns | In the game | On the curve |
 |---|---|---|
-| `health`, `health_override` | `monsters.hp` | 10 × level |
-| `defense`, `defense_override` | `monsters.defense` | (level + 1) / 5, rounded down |
-| `damage_min`, `damage_min_override` | `monsters.min_damage` | half the average, rounded |
-| `damage_max`, `damage_max_override` | `monsters.max_damage` | 1.5 × the average, rounded |
+| `health_on_curve`, `health` | `monsters.hp` | 10 × level |
+| `defense_on_curve`, `defense` | `monsters.defense` | (level + 1) / 5, rounded down |
+| `damage_min_on_curve`, `damage_min` | `monsters.min_damage` | half the average, rounded |
+| `damage_max_on_curve`, `damage_max` | `monsters.max_damage` | 1.5 × the average, rounded |
 
 The average is 8 × (level / 5)^1.23, rounded, and at least 2. Halves are rounded up.
 
-- **The override wins** when it is filled in, also with 0. The database only has the result.
-- All eight columns must be there, and the calculated ones can't be empty, even next to an override. HP and damage are at least 1, and the minimum damage can't be higher than the maximum.
+- **The monster's own number wins** when it is filled in, also with 0. Otherwise the game uses the one on the curve. So `health` can be empty in the sheet, while `monsters.hp` in the database always has a value: the one the game uses.
+- All eight columns must be there, and the ones on the curve can't be empty, even next to a number of the monster's own. HP and damage are at least 1, and the minimum damage can't be higher than the maximum.
 - The import doesn't check the calculation, so a formula can be changed in the sheet alone.
 - **Dungeons that already exist** use the new defense and damage at once. They keep the HP they were created with.
 - The columns were added to `monsters.csv` in the repo first. They must be in the Google Sheet too before it is exported again.

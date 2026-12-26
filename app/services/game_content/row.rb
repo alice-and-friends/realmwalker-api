@@ -70,11 +70,16 @@ module GameContent
       end
     end
 
-    # What is in '<column>_override', also 0, or else what is in the column itself. Both are checked.
-    def integer_with_override(column)
-      calculated = integer(column)
-      override = integer("#{column}_override")
-      override.nil? ? calculated : override
+    # What is in the column, also 0, or else what is in '<column>_on_curve'. Both are checked.
+    def integer_or_on_curve(column)
+      on_curve = integer("#{column}_on_curve")
+      own = integer(column)
+      own.nil? ? on_curve : own
+    end
+
+    # The one that integer_or_on_curve takes the number from
+    def column_or_on_curve(column)
+      @cells[column].blank? ? "#{column}_on_curve" : column
     end
 
     def decimal(column)
