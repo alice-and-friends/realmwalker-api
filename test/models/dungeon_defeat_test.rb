@@ -142,6 +142,35 @@ class DungeonDefeatTest < ActionDispatch::IntegrationTest
     assert_not_nil @dungeon.expires_at, 'or it would never be deleted'
   end
 
+  test 'dungeons near a new boss expire at once, and are deleted a day later like any other' do
+    planned, defeated, already_expired, far = Array.new(4) { Dungeon.create!(level: 1) }
+    boss_location = RealWorldLocation.available.for_dungeon.first!
+    near = [@dungeon, planned, defeated, already_expired]
+    # In a row northwards from the boss, away from other locations: 100 metres apart, and the last one 1.1 km away
+    { boss_location => 0, @dungeon => 0.0009, planned => 0.0018, defeated => 0.0027, already_expired => 0.0036, far => 0.01 }.each do |place, north|
+      location = place.is_a?(Dungeon) ? place.real_world_location : place
+      location.update_columns(coordinates: RealWorldLocation.point_factory.point(-30, 40 + north))
+    end
+    defeated.defeated!
+    planned.schedule_expiration!
+    already_expired.update_columns(status: 'expired', expires_at: @t0 - 20.hours)
+
+    boss = Monster.first!.tap { |monster| monster.update_columns(level: 90) }
+    assert Dungeon.create!(monster: boss, real_world_location: boss_location).boss?
+    assert_equal [@t0, @t0 + 10.minutes, @t0, @t0 - 20.hours], near.map { |dungeon| dungeon.reload.expires_at }
+    assert near.all?(&:expired?)
+    assert_equal ['active', nil], [far.reload.status, far.expires_at]
+
+    left_after = lambda do |time|
+      Timecop.freeze(time)
+      capture_io { DungeonDestroyWorker.new.perform }
+      near.map { |dungeon| Dungeon.exists?(dungeon.id) }
+    end
+    assert_equal [true, true, true, true], left_after.call(@t0 + 1.hour)
+    assert_equal [false, true, false, false], left_after.call(@t0 + 1.day + 1.minute)
+    assert_equal [false] * 4, left_after.call(@t0 + 1.day + 11.minutes)
+  end
+
   test 'the expiry job expires an active dungeon' do
     @dungeon.schedule_expiration!
     run_expiry_job(@dungeon.expiry_job_id)

@@ -213,7 +213,8 @@ class Dungeon < RealmLocation
   end
 
   def expired!
-    update!(status: Dungeon.statuses[:expired])
+    # Not planned if a boss drives it away. Without a date DungeonDestroyWorker would never delete it.
+    update!(status: Dungeon.statuses[:expired], expires_at: expires_at || Time.current)
     remove_spooks!
   end
 
