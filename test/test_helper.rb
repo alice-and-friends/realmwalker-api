@@ -54,6 +54,12 @@ class ActiveSupport::TestCase
     user
   end
 
+  # A Shortsword that isn't worn, so the player loses it on death. Takes away the worn one, so there is only this one.
+  def give_spare_shortsword(user)
+    user.inventory_items.joins(:item).where(items: { name: 'Shortsword' }).destroy_all
+    user.gain_item(Item.find_by!(name: 'Shortsword'))
+  end
+
   def generate_test_renewable
     Renewable.create!(real_world_location: RealWorldLocation.available.sample)
   end

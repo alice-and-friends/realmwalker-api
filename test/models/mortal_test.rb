@@ -13,7 +13,7 @@ class MortalTest < ActiveSupport::TestCase
     Timecop.freeze(@t0)
     @player = generate_test_user
     @player.gains_or_loses_xp(700) # Level 3
-    @opal = @player.gain_item(Item.find_by!(name: 'Opal'))
+    @shortsword = give_spare_shortsword(@player)
   end
 
   teardown { Timecop.return }
@@ -35,9 +35,9 @@ class MortalTest < ActiveSupport::TestCase
     assert @player.dead?
     assert_equal 486, @player.xp, "the caller's object shows the loss too"
     assert_equal 486, @player.reload.xp
-    assert_not InventoryItem.exists?(@opal.id)
+    assert_not InventoryItem.exists?(@shortsword.id)
     assert_equal [214, 3], @player.current_death.values_at('xp_lost', 'level_before')
-    assert_includes @player.current_death['items_lost'], { 'name' => 'Opal', 'quantity' => 1 }
+    assert_includes @player.current_death['items_lost'], { 'name' => 'Shortsword', 'quantity' => 1 }
 
     Timecop.freeze(1.hour.from_now)
     @player.settle!
@@ -82,7 +82,7 @@ class MortalTest < ActiveSupport::TestCase
     poison_to_death
     assert_equal ['Amulet of Life', 0, []], @player.current_death.values_at('amulet_used', 'xp_lost', 'items_lost')
     assert_not InventoryItem.exists?(amulet.id)
-    assert InventoryItem.exists?(@opal.id)
+    assert InventoryItem.exists?(@shortsword.id)
   end
 
   test 'an amulet of loss saves the items only' do
@@ -90,7 +90,7 @@ class MortalTest < ActiveSupport::TestCase
     @player.equip_item(amulet, true)
     poison_to_death
     assert_equal ['Amulet of Loss', 214, []], @player.current_death.values_at('amulet_used', 'xp_lost', 'items_lost')
-    assert InventoryItem.exists?(@opal.id)
+    assert InventoryItem.exists?(@shortsword.id)
   end
 
   test 'respawning gives full HP and clears harmful conditions only' do
@@ -131,6 +131,6 @@ class MortalTest < ActiveSupport::TestCase
 
     battle.abandon!
     assert_equal [true, 1], [@player.reload.dead?, deaths]
-    assert_equal dungeon.inventory, @opal.reload.inventory
+    assert_equal dungeon.inventory, @shortsword.reload.inventory
   end
 end

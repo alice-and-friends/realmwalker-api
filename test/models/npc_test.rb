@@ -45,12 +45,12 @@ class NpcTest < ActiveSupport::TestCase
     assert_equal NPC.sell_offers.pluck(:item_id).uniq.count, NPC.sell_offers.pluck(:item_id).count
   end
   test 'different npcs trade different items' do
-    WEDDING_RING = Item.find_by(name: 'Wedding Ring')
     SHORTSWORD = Item.find_by(name: 'Shortsword')
     ARMORER = Npc.find_by(role: 'shopkeeper', shop_type: 'armorer')
     JEWELLER = Npc.find_by(role: 'shopkeeper', shop_type: 'jeweller')
-    assert WEDDING_RING.sold_by_npc? JEWELLER
-    assert_not WEDDING_RING.sold_by_npc? ARMORER
+    JEWELLER_ONLY = (JEWELLER.sell_offers.map(&:item) - ARMORER.sell_offers.map(&:item)).first
+    assert JEWELLER_ONLY.sold_by_npc? JEWELLER
+    assert_not JEWELLER_ONLY.sold_by_npc? ARMORER
     assert SHORTSWORD.sold_by_npc? ARMORER
     assert_not SHORTSWORD.sold_by_npc? JEWELLER
   end

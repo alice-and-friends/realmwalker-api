@@ -159,13 +159,13 @@ class BattleEscapeTest < ActiveSupport::TestCase
 
   test 'nobody escapes death through a broken battle' do
     battle = poisoned_battle
-    @player.gain_item(Item.find_by!(name: 'Opal'))
+    give_spare_shortsword(@player)
     @player.update_columns(hp: 0)
     logged_errors { with_broken_locks { BattleEscape.flee!(battle) } }
 
     assert @player.reload.dead?
     assert_equal [battle.id], Action.deaths_of(@player).pluck(:battle_id)
-    assert_includes @dungeon.reload.inventory.inventory_items.map(&:name), 'Opal'
+    assert_includes @dungeon.reload.inventory.inventory_items.map(&:name), 'Shortsword'
   end
 
   test 'a death that cannot be applied does not keep the battle going' do

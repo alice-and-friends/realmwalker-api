@@ -103,7 +103,7 @@ class Api::V1::DeadPlayerLockdownTest < ActionDispatch::IntegrationTest
     npc = Npc.find_by!(role: 'shopkeeper', shop_type: 'armorer')
     offer = npc.trade_offers.joins(:item).find_by!('items.name': 'Leather Armor')
     renewable = generate_test_renewable
-    renewable.inventory_items.create!(item: Item.find_by!(name: 'Opal')) if renewable.inventory_items.empty?
+    renewable.inventory_items.create!(item: Item.find_by!(name: 'Shortsword')) if renewable.inventory_items.empty?
     dungeon = Dungeon.create!
     dungeon.defeated!
     equipped = @user.gain_item(Item.find_by!(name: 'Shortsword'))
@@ -178,13 +178,13 @@ class Api::V1::DeathAfterBattleTest < ActionDispatch::IntegrationTest
     @user = User.first # The API user in tests
     @user.settle!
     @user.gains_or_loses_xp(700)
-    @user.gain_item(Item.find_by!(name: 'Opal'))
+    give_spare_shortsword(@user)
 
     npc = Npc.find_by!(role: 'shopkeeper', shop_type: 'armorer')
     offer = npc.trade_offers.joins(:item).find_by!('items.name': 'Leather Armor')
     @user.gain_item(offer.item)
     @renewable = generate_test_renewable
-    @renewable.inventory_items.create!(item: Item.find_by!(name: 'Opal'))
+    @renewable.inventory_items.create!(item: Item.find_by!(name: 'Shortsword'))
     @searchable = Dungeon.create!
     @searchable.defeated!
     @writes = {
@@ -222,7 +222,7 @@ class Api::V1::DeathAfterBattleTest < ActionDispatch::IntegrationTest
       assert_equal 'player_dead', response.parsed_body['error']
       death = response.parsed_body['death']
       assert_operator death['xpLost'], :>, 0
-      assert_includes death['itemsLost'], { 'name' => 'Opal', 'quantity' => 1 }
+      assert_includes death['itemsLost'], { 'name' => 'Shortsword', 'quantity' => 1 }
       assert_equal xp - death['xpLost'], @user.reload.xp
       assert_equal before, world, 'nothing collected, searched or sold'
       assert_empty @user.inventory_items.reload.where(is_equipped: false)

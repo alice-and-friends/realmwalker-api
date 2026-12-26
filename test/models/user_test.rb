@@ -76,9 +76,9 @@ class UserTest < ActiveSupport::TestCase
   test 'new user gains loot at standard rate' do
     assert_equal 0.0, generate_test_user.loot_bonus
   end
-  test 'user has a loot bonus when wearing ring of treasure hunter' do
+  test 'user has a loot bonus when wearing something with a loot bonus' do
+    Item.find_by!(name: 'Leather Armor').update!(loot_bonus: 0.1) # Every new player wears it
     u = generate_test_user
-    u.equip_item u.gain_item Item.find_by(name: 'Ring of Treasure Hunter')
     assert u.loot_bonus.positive?
   end
   test 'new user gains xp at standard rate' do
@@ -87,9 +87,9 @@ class UserTest < ActiveSupport::TestCase
     u.gains_or_loses_xp 100
     assert_equal 100, u.xp
   end
-  test 'user gains more xp when wearing amulet of abundance' do
+  test 'user gains more xp when wearing something with an xp bonus' do
+    Item.find_by!(name: 'Leather Armor').update!(xp_bonus: 0.1) # Every new player wears it
     u = generate_test_user
-    u.equip_item u.gain_item Item.find_by(name: 'Amulet of Abundance')
     assert_operator u.xp_multiplier, :>, 1.0
     u.gains_or_loses_xp 100
     assert_operator u.xp, :>, 100
@@ -214,7 +214,7 @@ class UserTest < ActiveSupport::TestCase
   end
   test 'a dungeon without an inventory gets one for the items and the piece of equipment a dead user loses' do
     user = generate_test_user
-    user.gain_item(Item.find_by!(name: 'Opal'))
+    user.gain_item(Item.find_by!(name: 'Shortsword'))
     user = User.find(user.id) # Equipped items are memoized
     user.define_singleton_method(:rand) { |*| 1 } # 1 in 10: loses equipment too
     dungeon = Dungeon.create!
@@ -231,7 +231,7 @@ class UserTest < ActiveSupport::TestCase
   test 'a death where the items cannot be moved changes nothing' do
     user = generate_test_user
     user.gains_or_loses_xp(700)
-    2.times { user.gain_item(Item.find_by!(name: 'Opal')) }
+    2.times { user.gain_item(Item.find_by!(name: 'Shortsword')) }
     dungeon = Dungeon.create!
     dungeon.inventory # Loaded, then removed by someone else
     Inventory.find_by!(realm_location: dungeon).destroy!

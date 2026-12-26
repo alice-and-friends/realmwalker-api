@@ -3,19 +3,19 @@
 require 'test_helper'
 require 'csv'
 
-# The test database already matches lib/seeds. Each test changes a copy of the CSV files and imports that.
+# These tests import their own small sheets, so changing the real content never breaks them. Only the first two use the
+# real sheets.
 class GameContentImportTest < ActiveSupport::TestCase
-  RUBY_NECKLACE = 7
-  SCARAB_AMULET = 11 # Only the Sphinx drops it
-  LADYBUG = 174
-  SHORTSWORD = 'Shortsword'
-
-  setup do
-    @directory = Pathname(Dir.mktmpdir)
-    ['monsters.csv', 'items.csv', 'trade offers.csv'].each { |name| FileUtils.cp(GameContent::Import::DIRECTORY.join(name), @directory) }
-  end
-
-  teardown { FileUtils.remove_entry(@directory) }
+  RAT = 1
+  BAT = 2
+  PEBBLE = 1 # Dropped by both, and bought by two shops
+  TWIG = 2 # Dropped by the bat only
+  CURIO = 3 # Can't be obtained
+  STARTING_TYPES = {
+    'Shortsword' => { 'type' => 'Weapon', 'attack' => '1', 'weapon_ability' => 'STR' },
+    'Leather Armor' => { 'type' => 'Armor' },
+    'Brass Helmet' => { 'type' => 'Helmet' },
+  }.freeze
 
   test 'the real sheets have no problems and are already in the database' do
     report = GameContent::Import.new.preview
@@ -25,40 +25,61 @@ class GameContentImportTest < ActiveSupport::TestCase
     assert_equal 'The database already matches the sheets.', report.outcome
   end
 
-  test 'fills an empty database' do
+  test 'the real sheets fill an empty database' do
     clear_content
-    report = apply!
+    report = GameContent::Import.new.apply
 
+    assert_empty report.problems
     assert_equal live_rows('monsters.csv'), Monster.count
     assert_equal live_rows('items.csv'), Item.count
-    assert_operator TradeOffer.count, :>, 200
     assert_equal [:create], report.changes.map(&:action).uniq
-    assert_equal ['Vampire', 'Vampire Lord', 'Warlock'], Item.find(RUBY_NECKLACE).monsters.pluck(:name).sort
-    assert_empty apply!.changes
+    assert_operator TradeOffer.count, :>, 0
+    assert_empty GameContent::Import.new.apply.changes
   end
 
+  setup do
+    @directory = Pathname(Dir.mktmpdir)
+    next if name.include?('the_real_sheets')
+
+    write('monsters.csv', [monster(RAT, 'Rat'), monster(BAT, 'Bat'), monster(3, 'Werewolf', 'auto_spawn' => 'FALSE')])
+    write('items.csv', [
+            item(PEBBLE, 'Pebble', 'dropped_by_monsters' => '1, 2', 'monsters' => 'Rat, Bat'),
+            item(TWIG, 'Twig', 'dropped_by_monsters' => '2', 'monsters' => 'Bat'),
+            item(CURIO, 'Curio'),
+            *items_named_in_code,
+          ],)
+    write('trade offers.csv', [
+            offers(PEBBLE, 'Pebble', 'jeweller_buy' => '$100', 'magic_buy' => '$90'),
+            offers(TWIG, 'Twig', 'magic_buy' => '$5'),
+          ],)
+    clear_content
+    apply!
+  end
+
+  teardown { FileUtils.remove_entry(@directory) }
+
   test 'a preview reports the changes and writes nothing' do
-    edit('monsters.csv', LADYBUG, 'level' => '9')
-    before = Monster.find(LADYBUG).attributes
+    edit('monsters.csv', RAT, 'level' => '9')
+    before = Monster.find(RAT).attributes
     report = import.preview
 
-    assert_equal [[:update, 'monster', '174 (Ladybug)', ['level 1 → 9']]], report.changes.map(&:to_a)
+    assert_equal [[:update, 'monster', '1 (Rat)', ['level 1 → 9']]], report.changes.map(&:to_a)
     assert_not report.applied
-    assert_equal before, Monster.find(LADYBUG).attributes
+    assert_equal before, Monster.find(RAT).attributes
   end
 
   test 'a renamed item is the same item, also for a player who has it' do
-    owned = give_player(Item.find(RUBY_NECKLACE))
-    edit('items.csv', RUBY_NECKLACE, 'name' => 'Garnet Necklace')
-    edit('trade offers.csv', RUBY_NECKLACE, 'name' => 'Garnet Necklace')
+    owned = give_player(Item.find(PEBBLE))
+    edit('items.csv', PEBBLE, 'name' => 'Stone')
+    edit('trade offers.csv', PEBBLE, 'name' => 'Stone')
     apply!
 
-    assert_equal 'Garnet Necklace', owned.reload.name
-    assert_equal RUBY_NECKLACE, owned.item_id
+    assert_equal 'Stone', owned.reload.name
+    assert_equal PEBBLE, owned.item_id
   end
 
   test 'two items can swap names' do
-    first, second = Item.find(6, RUBY_NECKLACE)
+    first, second = Item.find(PEBBLE, TWIG)
     edit('items.csv', first.id, 'name' => second.name)
     edit('items.csv', second.id, 'name' => first.name)
     apply!
@@ -74,23 +95,23 @@ class GameContentImportTest < ActiveSupport::TestCase
 
   test 'a new item is created with its drops and offers' do
     add('items.csv', 'id' => '900', 'draft' => 'FALSE', 'name' => 'Pocket Lint', 'type' => 'Valuable', 'icon' => 'lint',
-                     'stackable' => 'TRUE', 'two_handed' => 'FALSE', 'rarity' => 'Common', 'dropped_by_monsters' => '8, 20',)
+                     'stackable' => 'TRUE', 'two_handed' => 'FALSE', 'rarity' => 'Common', 'dropped_by_monsters' => '1, 2',)
     add('trade offers.csv', 'item_id' => '900', 'name' => 'Pocket Lint', 'magic_buy' => '$1,200')
     apply!
 
     item = Item.find(900)
-    assert_equal %w[Frog Spider], item.monsters.pluck(:name).sort
+    assert_equal %w[Bat Rat], item.monsters.pluck(:name).sort
     assert_equal [1200], item.trade_offers.pluck(:buy_offer)
   end
 
   test 'changed drops are updated and reported' do
-    edit('items.csv', RUBY_NECKLACE, 'dropped_by_monsters' => '132, 8', 'monsters' => 'Vampire, Spider')
+    edit('items.csv', PEBBLE, 'dropped_by_monsters' => '2, 3', 'monsters' => 'Bat, Werewolf')
     report = apply!
 
-    assert_equal %w[Spider Vampire], Item.find(RUBY_NECKLACE).monsters.pluck(:name).sort
+    assert_equal %w[Bat Werewolf], Item.find(PEBBLE).monsters.pluck(:name).sort
     details = report.changes.sole.details
-    assert_includes details, 'now dropped by Spider'
-    assert_includes details, 'no longer dropped by Warlock'
+    assert_includes details, 'now dropped by Werewolf'
+    assert_includes details, 'no longer dropped by Rat'
   end
 
   test 'every item still drops one at a time' do
@@ -99,71 +120,70 @@ class GameContentImportTest < ActiveSupport::TestCase
 
   # What should happen to them is still open (Alice, 2026-12-26), so nothing does
   test 'a retired item leaves the game, but players keep theirs' do
-    owned = give_player(Item.find(RUBY_NECKLACE))
-    assert_not_empty TradeOffer.where(item_id: RUBY_NECKLACE)
-    edit('items.csv', RUBY_NECKLACE, 'retired' => 'TRUE')
+    owned = give_player(Item.find(PEBBLE))
+    assert_not_empty TradeOffer.where(item_id: PEBBLE)
+    edit('items.csv', PEBBLE, 'retired' => 'TRUE')
     apply!
 
     assert InventoryItem.exists?(owned.id)
-    assert_empty Item.find(RUBY_NECKLACE).monsters
-    assert_empty TradeOffer.where(item_id: RUBY_NECKLACE)
+    assert_empty Item.find(PEBBLE).monsters
+    assert_empty TradeOffer.where(item_id: PEBBLE)
     assert_empty apply!.changes
   end
 
   test 'a retired item can come back' do
-    edit('items.csv', RUBY_NECKLACE, 'retired' => 'TRUE')
+    edit('items.csv', PEBBLE, 'retired' => 'TRUE')
     apply!
-    edit('items.csv', RUBY_NECKLACE, 'retired' => 'FALSE')
+    edit('items.csv', PEBBLE, 'retired' => 'FALSE')
     apply!
 
-    assert_equal 3, Item.find(RUBY_NECKLACE).monsters.count
-    assert_not_empty TradeOffer.where(item_id: RUBY_NECKLACE)
+    assert_equal 2, Item.find(PEBBLE).monsters.count
+    assert_not_empty TradeOffer.where(item_id: PEBBLE)
   end
 
   test 'a retired monster stops spawning, but its dungeons stay' do
-    monster = Dungeon.active.first!.monster
-    edit('monsters.csv', monster.id, 'retired' => 'TRUE')
-    dungeons = Dungeon.where(monster_id: monster.id).count
+    dungeon = Dungeon.create!(monster: Monster.find(RAT))
+    edit('monsters.csv', RAT, 'retired' => 'TRUE')
     apply!
 
-    assert_not monster.reload.auto_spawn
-    assert_equal dungeons, Dungeon.where(monster_id: monster.id).count
+    assert_not Monster.find(RAT).auto_spawn
+    assert_equal RAT, dungeon.reload.monster_id
   end
 
   test 'something retired is not created in an empty database' do
-    edit('monsters.csv', LADYBUG, 'retired' => 'TRUE')
+    edit('monsters.csv', RAT, 'retired' => 'TRUE')
     clear_content
     apply!
 
-    assert_not Monster.exists?(LADYBUG)
+    assert_not Monster.exists?(RAT)
   end
 
   test 'refuses a row that is gone' do
-    rewrite('items.csv') { |rows| rows.reject { |row| row['id'] == RUBY_NECKLACE.to_s } }
-    rewrite('monsters.csv') { |rows| rows.reject { |row| row['id'] == LADYBUG.to_s } }
+    rewrite('items.csv') { |rows| rows.reject { |row| row['id'] == PEBBLE.to_s } }
+    rewrite('monsters.csv') { |rows| rows.reject { |row| row['id'] == RAT.to_s } }
 
-    assert_refused('item 7 (Ruby Necklace) is in the game but has no row', 'monster 174 (Ladybug) is in the game but has no row')
+    assert_refused('item 1 (Pebble) is in the game but has no row', 'monster 1 (Rat) is in the game but has no row')
   end
 
   test 'refuses to make an existing item a draft' do
-    edit('items.csv', RUBY_NECKLACE, 'draft' => 'TRUE')
+    edit('items.csv', PEBBLE, 'draft' => 'TRUE')
 
-    assert_refused("items.csv row 8 (Ruby Necklace): is already in the game, so it can't be a draft")
+    assert_refused("items.csv row 2 (Pebble): is already in the game, so it can't be a draft")
   end
 
   test 'one problem stops everything' do
-    edit('monsters.csv', LADYBUG, 'level' => '9')
-    edit('items.csv', RUBY_NECKLACE, 'type' => 'Necklace')
+    edit('monsters.csv', RAT, 'level' => '9')
+    edit('items.csv', PEBBLE, 'type' => 'Necklace')
 
     assert_refused('Type is not included in the list')
-    assert_equal 1, Monster.find(LADYBUG).level
+    assert_equal 1, Monster.find(RAT).level
   end
 
   test 'reports every problem in the cells at once' do
-    edit('monsters.csv', LADYBUG, 'level' => 'high', 'classification' => 'insect', 'description' => '')
-    edit('monsters.csv', 8, 'drops_gold' => 'maybe', 'description' => '#REF!')
-    edit('items.csv', RUBY_NECKLACE, 'dropped_by_monsters' => '132, 9999', 'defense' => '40000')
-    edit('trade offers.csv', 6, 'magic_buy' => '5 gold')
+    edit('monsters.csv', RAT, 'level' => 'high', 'classification' => 'insect', 'description' => '')
+    edit('monsters.csv', BAT, 'drops_gold' => 'maybe', 'description' => '#REF!')
+    edit('items.csv', PEBBLE, 'dropped_by_monsters' => '1, 9999', 'defense' => '40000')
+    edit('trade offers.csv', TWIG, 'magic_buy' => '5 gold')
 
     assert_refused(
       "level is 'high', but must be a whole number", "classification is 'insect'", 'description is empty',
@@ -173,11 +193,11 @@ class GameContentImportTest < ActiveSupport::TestCase
   end
 
   test 'refuses an id that is used twice, and a name that is used twice' do
-    edit('items.csv', 6, 'name' => 'Ruby Necklace')
+    edit('items.csv', TWIG, 'name' => 'Pebble')
     assert_refused('Name has already been taken')
 
-    edit('items.csv', 6, 'id' => '7')
-    assert_refused('id 7 is used by Ruby Necklace and Ruby Necklace')
+    edit('items.csv', TWIG, 'id' => '1')
+    assert_refused('id 1 is used by Pebble and Pebble')
   end
 
   test 'refuses a missing column, an empty file and a missing file' do
@@ -189,7 +209,7 @@ class GameContentImportTest < ActiveSupport::TestCase
   end
 
   test 'refuses to rename or retire what the code looks up by name' do
-    edit('items.csv', Item.find_by!(name: SHORTSWORD).id, 'retired' => 'TRUE')
+    edit('items.csv', Item.find_by!(name: 'Shortsword').id, 'retired' => 'TRUE')
     edit('items.csv', Item.find_by!(name: 'Amulet of Life').id, 'name' => 'Amulet of Living')
     edit('monsters.csv', Monster.find_by!(name: 'Werewolf').id, 'name' => 'Wolfman')
 
@@ -197,94 +217,121 @@ class GameContentImportTest < ActiveSupport::TestCase
   end
 
   test 'a changed price keeps the same trade offer' do
-    offer = TradeOffer.joins(:trade_offer_list).find_by!(item_id: RUBY_NECKLACE, trade_offer_lists: { name: 'jeweller' })
-    edit('trade offers.csv', RUBY_NECKLACE, 'jeweller_buy' => '$1')
+    offer = TradeOffer.joins(:trade_offer_list).find_by!(item_id: PEBBLE, trade_offer_lists: { name: 'jeweller' })
+    edit('trade offers.csv', PEBBLE, 'jeweller_buy' => '$1')
     apply!
 
     assert_equal 1, offer.reload.buy_offer
   end
 
   test 'a trade offer that is no longer in the sheet is deleted' do
-    rewrite('trade offers.csv') { |rows| rows.reject { |row| row['item_id'] == RUBY_NECKLACE.to_s } }
+    rewrite('trade offers.csv') { |rows| rows.reject { |row| row['item_id'] == PEBBLE.to_s } }
     report = apply!
 
-    assert_empty TradeOffer.where(item_id: RUBY_NECKLACE)
+    assert_empty TradeOffer.where(item_id: PEBBLE)
     assert_equal [:delete], report.changes.map(&:action).uniq
   end
 
   test 'prices can move past each other, but infinite money is refused' do
-    edit('trade offers.csv', RUBY_NECKLACE, 'jeweller_buy' => '$100', 'jeweller_sell' => '$200', 'magic_buy' => '', 'magic_sell' => '')
+    edit('trade offers.csv', PEBBLE, 'jeweller_buy' => '$100', 'jeweller_sell' => '$200', 'magic_buy' => '', 'magic_sell' => '')
     apply!
-    edit('trade offers.csv', RUBY_NECKLACE, 'jeweller_buy' => '$1,000', 'jeweller_sell' => '$2,000')
+    edit('trade offers.csv', PEBBLE, 'jeweller_buy' => '$1,000', 'jeweller_sell' => '$2,000')
     apply!
-    edit('trade offers.csv', RUBY_NECKLACE, 'magic_sell' => '$900')
+    edit('trade offers.csv', PEBBLE, 'magic_sell' => '$900')
 
-    assert_refused('infinite money with Ruby Necklace: magic sells it for $900 and jeweller buys it for $1000')
+    assert_refused('infinite money with Pebble: magic sells it for $900 and jeweller buys it for $1000')
   end
 
   test 'refuses offers for an unknown item or an unknown shop' do
     add('trade offers.csv', 'item_id' => '9999', 'name' => 'Nothing', 'magic_buy' => '$5')
     assert_refused('there is no item 9999')
 
-    edit('trade offers.csv', RUBY_NECKLACE, 'bakery_buy' => '$5')
+    edit('trade offers.csv', PEBBLE, 'bakery_buy' => '$5')
     assert_refused("unknown shop 'bakery'")
   end
 
   test 'notes what looks outdated without refusing it' do
-    edit('items.csv', RUBY_NECKLACE, 'monsters' => 'Imp', 'actions' => 'venom_strike')
-    edit('trade offers.csv', RUBY_NECKLACE, 'name' => 'Old name')
+    edit('items.csv', PEBBLE, 'monsters' => 'Rat', 'actions' => 'venom_strike')
+    edit('trade offers.csv', PEBBLE, 'name' => 'Old name')
     report = apply!
 
-    assert_equal 3, report.notes.grep(/Ruby Necklace/).size
+    assert_equal 3, report.notes.grep(/Pebble/).size
   end
 
   test 'notes that the names of the monsters are gone, but keeps the drops' do
-    edit('items.csv', SCARAB_AMULET, 'monsters' => '')
+    edit('items.csv', TWIG, 'monsters' => '')
     report = apply!
 
-    assert(report.notes.any? { |note| note.include?("(Scarab Amulet): dropped_by_monsters means Sphinx, but 'monsters' is empty") })
+    assert(report.notes.any? { |note| note.include?("(Twig): dropped_by_monsters means Bat, but 'monsters' is empty") })
     assert_empty report.changes
   end
 
   test 'notes an item that players can no longer get' do
-    edit('items.csv', SCARAB_AMULET, 'dropped_by_monsters' => '', 'monsters' => '')
+    edit('items.csv', TWIG, 'dropped_by_monsters' => '', 'monsters' => '')
 
-    assert_lost 'Scarab Amulet'
+    assert_lost 'Twig'
   end
 
   test 'an item is also lost when the only monster that drops it is retired' do
-    edit('monsters.csv', Monster.find_by!(name: 'Sphinx').id, 'retired' => 'TRUE')
+    edit('monsters.csv', BAT, 'retired' => 'TRUE')
 
-    assert_lost 'Scarab Amulet'
+    assert_lost 'Twig'
   end
 
   test 'an item of a type that monsters never drop is lost without a shop' do
-    edit('items.csv', SCARAB_AMULET, 'type' => 'Miscellaneous', 'rarity' => 'Common')
+    edit('items.csv', TWIG, 'type' => 'Miscellaneous', 'rarity' => 'Common')
 
-    assert_lost 'Scarab Amulet'
+    assert_lost 'Twig'
   end
 
   test 'an item that a shop sells is not lost' do
-    edit('items.csv', SCARAB_AMULET, 'dropped_by_monsters' => '', 'monsters' => '')
-    edit('trade offers.csv', SCARAB_AMULET, 'jeweller_sell' => '$90,000')
+    edit('items.csv', TWIG, 'dropped_by_monsters' => '', 'monsters' => '')
+    edit('trade offers.csv', TWIG, 'jeweller_sell' => '$90')
 
-    assert_empty apply!.notes.grep(/Scarab Amulet.*no longer get/)
+    assert_empty apply!.notes.grep(/Twig.*no longer get/)
   end
 
   test 'a retired item is not noted as lost' do
-    edit('items.csv', SCARAB_AMULET, 'retired' => 'TRUE')
+    edit('items.csv', TWIG, 'retired' => 'TRUE')
 
-    assert_empty apply!.notes.grep(/Scarab Amulet/)
+    assert_empty apply!.notes.grep(/Twig/)
   end
 
   test 'items that players could never get are together in one note' do
     notes = import.preview.notes.grep(/nothing drops, sells or hands out/)
 
     assert_equal 1, notes.size
-    assert_includes notes.first, 'Golden Key'
+    assert_includes notes.first, 'Curio'
   end
 
   private
+
+  def monster(id, name, cells = {})
+    blank(GameContent::MonsterImporter::COLUMNS).merge(
+      'id' => id.to_s, 'name' => name, 'level' => '1', 'classification' => 'beast', 'description' => 'For tests',
+      'drops_gold' => 'TRUE', 'auto_spawn' => 'TRUE', **cells,
+    )
+  end
+
+  def item(id, name, cells = {})
+    blank(GameContent::ItemImporter::COLUMNS + %w[monsters actions]).merge(
+      'id' => id.to_s, 'draft' => 'FALSE', 'name' => name, 'type' => 'Valuable', 'icon' => 'test', 'stackable' => 'FALSE',
+      'two_handed' => 'FALSE', 'rarity' => 'Common', **cells,
+    )
+  end
+
+  def offers(item_id, name, prices)
+    blank(GameContent::TradeOfferImporter::COLUMNS).merge('item_id' => item_id.to_s, 'name' => name, **prices)
+  end
+
+  def blank(columns)
+    columns.index_with(nil)
+  end
+
+  def items_named_in_code
+    names = GameContent::NamesInCode.given_out_items + ['Amulet of Loss', 'Amulet of Life', 'Health Potion']
+    names.uniq.each.with_index(100).map { |name, id| item(id, name, STARTING_TYPES.fetch(name, {})) }
+  end
 
   def assert_lost(name)
     assert(import.preview.notes.any? { |note| note.include?("(#{name}): players can no longer get this") })
@@ -324,7 +371,7 @@ class GameContentImportTest < ActiveSupport::TestCase
   end
 
   def live_rows(file)
-    CSV.read(@directory.join(file), headers: true).count { |row| row['draft'] != 'TRUE' }
+    CSV.read(GameContent::Import::DIRECTORY.join(file), headers: true).count { |row| row['draft'] != 'TRUE' }
   end
 
   def edit(file, id, changes)
@@ -341,9 +388,12 @@ class GameContentImportTest < ActiveSupport::TestCase
 
   def rewrite(file)
     path = @directory.join(file)
-    rows = yield CSV.read(path, headers: true).map(&:to_h)
+    write(file, yield(CSV.read(path, headers: true).map(&:to_h)))
+  end
+
+  def write(file, rows)
     headers = rows.flat_map(&:keys).uniq
-    CSV.open(path, 'w') do |csv|
+    CSV.open(@directory.join(file), 'w') do |csv|
       csv << headers
       rows.each { |row| csv << row.values_at(*headers) }
     end

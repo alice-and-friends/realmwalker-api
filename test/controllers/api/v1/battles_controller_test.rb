@@ -188,7 +188,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'a lost battle names the winner and says what the death cost, once' do
     @user.inventory_items.where(is_equipped: false).destroy_all
-    2.times { @user.gain_item(Item.find_by!(name: 'Opal')) }
+    2.times { @user.gain_item(Item.find_by!(name: 'Shortsword')) }
     @user.equipped_items.each { |item| item.update!(is_equipped: true) }
     battle = started_battle
     @user.update_columns(hp: 1, xp: 700, level: 3)
@@ -198,7 +198,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_equal ['The cave troll defeats you.', 'You are dead.'], lost['events'].pluck('text').last(2)
     death = lost['battle']['death']
     assert_equal [214, 3, nil], death.values_at('xpLost', 'levelBefore', 'amuletUsed')
-    assert_includes death['itemsLost'], { 'name' => 'Opal', 'quantity' => 2 }
+    assert_includes death['itemsLost'], { 'name' => 'Shortsword', 'quantity' => 2 }
     assert_equal 486, @user.reload.xp
 
     act(battle, 'basic_attack', turn: 1)

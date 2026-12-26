@@ -293,7 +293,7 @@ class BattleRoundTest < ActiveSupport::TestCase
 
   test 'the player at 0 HP loses the battle and dies, and the dungeon takes the items' do
     @player.gains_or_loses_xp(700)
-    opal = @player.gain_item(Item.find_by!(name: 'Opal'))
+    shortsword = give_spare_shortsword(@player)
     @player.update_columns(hp: 5)
     round = play('basic_attack', 'miss', 'hit')
 
@@ -302,14 +302,14 @@ class BattleRoundTest < ActiveSupport::TestCase
     assert_equal ['completed', 'lost', @dungeon], [@battle.status, @battle.end_reason, @battle.winner]
     assert_operator @player.reload.xp, :<, 700
     assert @player.dead?
-    assert_equal @dungeon.inventory, opal.reload.inventory
-    assert_includes @battle.death['items_lost'], { 'name' => 'Opal', 'quantity' => 1 }
+    assert_equal @dungeon.inventory, shortsword.reload.inventory
+    assert_includes @battle.death['items_lost'], { 'name' => 'Shortsword', 'quantity' => 1 }
   end
 
   # What the summary lists as lost is exactly what moved from the player to the dungeon
   test 'a dungeon without an inventory gets one to take the items of a dead player' do
     @dungeon.inventory.destroy!
-    @player.gain_item(Item.find_by!(name: 'Opal'))
+    give_spare_shortsword(@player)
     before = @player.inventory.inventory_items.reload.map(&:name)
     @player.update_columns(hp: 5)
     play('basic_attack', 'miss', 'hit')
@@ -317,13 +317,13 @@ class BattleRoundTest < ActiveSupport::TestCase
     kept = Inventory.find_by!(user: @player).inventory_items.map(&:name)
     taken = Dungeon.find(@dungeon.id).inventory.inventory_items.map(&:name)
     lost = @battle.reload.death['items_lost'].flat_map { |item| [item['name']] * item['quantity'] }
-    assert_includes taken, 'Opal'
+    assert_includes taken, 'Shortsword'
     assert_equal lost.sort, taken.sort
     assert_equal before.sort, (kept + taken).sort
   end
 
   test 'if the items cannot be moved, the death is rolled back too' do
-    @player.gain_item(Item.find_by!(name: 'Opal'))
+    give_spare_shortsword(@player)
     @player.update_columns(hp: 5)
     InventoryItem.set_callback(:save, :before, :refuse_in_test)
     InventoryItem.define_method(:refuse_in_test) { throw :abort }

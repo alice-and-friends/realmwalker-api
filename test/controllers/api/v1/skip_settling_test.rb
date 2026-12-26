@@ -39,7 +39,7 @@ class Api::V1::SkipSettlingTest < ActionDispatch::IntegrationTest
     Timecop.freeze(@t0)
     @user = User.first # The API user in tests
     @user.settle!
-    @user.gain_item(Item.find_by!(name: 'Opal'))
+    @user.gain_item(Item.find_by!(name: 'Shortsword'))
     @dungeon = Dungeon.create!(level: 1)
     battle = Battle.start!(@user, Dungeon.create!)
     battle.abandon!

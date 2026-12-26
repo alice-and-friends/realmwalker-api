@@ -50,10 +50,9 @@ class LootGeneratorTest < ActiveSupport::TestCase
     dungeon = dungeon_with_loot
     lost = Item.find_by!(name: 'Amulet of Loss')
     InventoryItem.create!(item: lost, inventory: dungeon.inventory)
+    Item.find_by!(name: 'Leather Armor').update!(loot_bonus: 0.1) # Every new player wears it
     player = generate_test_user
-    ring = player.gain_item(Item.find_by!(name: 'Ring of Treasure Hunter'))
-    ring.update!(is_equipped: true)
-    assert_predicate player.reload.loot_bonus, :positive?
+    assert_predicate player.loot_bonus, :positive?
     generator = generator_for(dungeon, player)
     container = generator.stub(:rand, 0.0) { generator.generate_loot }
     assert_equal({ Item.always.first! => 2, lost => 1 }, container.items.tally)

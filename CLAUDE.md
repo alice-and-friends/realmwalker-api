@@ -40,7 +40,7 @@ More detail:
 | Geography utilities | `rake geography:list`, `rake geography:stats`, `rake geography:chart` |
 | Reset dev environment | `rake dev:reset` |
 
-Tests load the seeds and fixtures. `DatabaseCleaner` uses deletion and keeps `spatial_ref_sys`. In tests, `ApiController#authorize` uses `User.first` as the current user.
+Tests load the seeds and fixtures, but shouldn't depend on content that Alice may change. Use the starting items every new player gets, Shortsword and Leather Armor (Alice, 2026-12-26), or items that the code itself looks up by name. `DatabaseCleaner` uses deletion and keeps `spatial_ref_sys`. In tests, `ApiController#authorize` uses `User.first` as the current user.
 
 ## Local development
 
