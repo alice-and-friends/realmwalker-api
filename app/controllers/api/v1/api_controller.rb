@@ -58,11 +58,7 @@ class Api::V1::ApiController < ApplicationController
 
     # Get user data from Auth0
     auth0_user, err = Auth0Helper.get_user(access_token)
-    if err.is_a? Net::HTTPTooManyRequests
-      render json: { message: 'Too many requests' }, status: :too_many_requests and return
-    elsif err
-      render json: { message: 'Unknown error from Auth0 helper in identify_user' }, status: :internal_server_error and return
-    end
+    render json: { message: err.message }, status: err.status and return if err
 
     # Check if we have a matching user, or create a new one
     @current_user = User.find_or_initialize_by(email: auth0_user.email)
