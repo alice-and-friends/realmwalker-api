@@ -80,6 +80,67 @@ class Api::V1::UsersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  def my_battle
+    get '/api/v1/users/me', headers: generate_headers
+    assert_response :ok
+    assert response.parsed_body.key?('battle')
+    response.parsed_body['battle']
+  end
+
+  # The API logs in as User.first, and ids are random: a new user can be the first
+  def me_and_another
+    generate_test_user
+    User.order(:id).first(2)
+  end
+
+  test 'says which battle I am in, until it ends' do
+    dungeon = Dungeon.create!
+    me, other = me_and_another
+    Battle.start!(other, Dungeon.create!)
+    assert_nil my_battle
+
+    battle = Battle.start!(me, dungeon)
+    expected = { 'id' => battle.id, 'opponentType' => 'dungeon', 'opponentId' => dungeon.id, 'opponentName' => dungeon.name }
+    assert_equal expected, my_battle
+    patch '/api/v1/users/me', headers: generate_headers, params: { user: { display_name: 'Bubblegum' } }
+    assert_equal expected, response.parsed_body['battle']
+
+    battle.end!(reason: 'fled')
+    assert_nil my_battle
+  end
+
+  test 'a battle whose dungeon is gone is still mine to end' do
+    dungeon = Dungeon.create!
+    battle = Battle.start!(User.first, dungeon)
+    dungeon.inventory.destroy!
+    dungeon.delete # Without the callbacks: destroying it ends the battle
+    assert_equal({ 'id' => battle.id, 'opponentType' => 'dungeon', 'opponentId' => dungeon.id, 'opponentName' => nil }, my_battle)
+
+    post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
+    assert_response :ok
+    assert_nil my_battle
+  end
+
+  test 'in a battle between players, each sees the other' do
+    me, other = me_and_another
+    battle = Battle.start!(me, other)
+    expected = { 'id' => battle.id, 'opponentType' => 'user', 'opponentId' => other.id, 'opponentName' => other.name }
+    assert_equal expected, my_battle
+    battle.end!(reason: 'fled')
+
+    battle = Battle.start!(other, me)
+    assert_equal expected.merge('id' => battle.id), my_battle
+  end
+
+  test 'the battle I died in is over' do
+    user = User.first
+    battle = Battle.start!(user, Dungeon.create!)
+    user.update_columns(hp: 0)
+    battle.end!(reason: 'lost')
+    assert_nil my_battle
+    assert response.parsed_body['dead']
+  end
+
   test 'refuses to respawn me during a battle' do
     Battle.start!(User.first, Dungeon.create!)
     post '/api/v1/users/me/respawn', headers: generate_headers
