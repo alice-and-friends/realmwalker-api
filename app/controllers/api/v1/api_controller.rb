@@ -54,7 +54,7 @@ class Api::V1::ApiController < ApplicationController
 
     # Validate token against Auth0
     decoded_token, err = Auth0Helper.validate_token(access_token)
-    render json: { message: err.message }, status: :err.status and return if err
+    render json: { message: err.message }, status: err.status and return if err
 
     # Get user data from Auth0
     auth0_user, err = Auth0Helper.get_user(access_token)
