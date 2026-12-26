@@ -175,7 +175,7 @@ Saving `hp` does **not** move the regeneration clock (`hp_regen_settled_at`): on
 
 ## Applying and removing conditions
 
-- **Built:** effects `apply_condition` and `remove_condition`, used by the placeholder moves Venom Strike and Cleanse (Sunder Armor was removed with `sundered`). `POST /actions` now applies outcomes, with or without a battle.
+- **Built:** effects `apply_condition` and `remove_condition`, used by the placeholder moves Venom Strike and Cleanse (Sunder Armor was removed with `sundered`). `ActionResolver` applies outcomes, with or without a battle; through the API, attacks need a battle ([battles.md](battles.md)).
 - ~~Regeneration as a permanent condition granted to every user, plus a backfill~~ Replaced: basic regeneration is built into HP (see above). Whether dungeons regenerate is still a decision.
 
 ## API

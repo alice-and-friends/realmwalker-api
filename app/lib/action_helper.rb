@@ -9,9 +9,9 @@ class ActionHelper
     @actor = actor
   end
 
-  # Outside battle
+  # Outside battle. No attacks (ActionsController)
   def available_actions(context: nil)
-    ActionTypes.all.reject(&:battle_only?)
+    ActionTypes.all.reject { |action_type| action_type.battle_only? || action_type.hostile? }
   end
 
   # What the player can do this turn, for BattleReport. PLACEHOLDER: no gear or level grants moves yet, so everyone has
