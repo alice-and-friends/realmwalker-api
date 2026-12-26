@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class LootContainer
+  class NotGranted < StandardError; end
+
   attr_reader :gold, :items, :empty
 
   def initialize
@@ -31,12 +33,18 @@ class LootContainer
     @empty = false if @gold.positive? || @items.length.positive?
   end
 
+  # Raises NotGranted if it fails, so a caller's transaction is rolled back with it
   def grant_to(user, transaction_description)
     @transaction = InventoryTransaction.new(description: transaction_description)
     @transaction.order_add_gold(@gold, user.inventory) if @gold.positive?
     @items.each do |item|
       @transaction.order_create_item(item, user.inventory)
     end
-    @transaction.save_and_apply!
+    raise NotGranted, "#{transaction_description}: could not give the loot" unless @transaction.save_and_apply!
+  end
+
+  # For the API, and how a battle stores it
+  def as_json(*)
+    { empty: empty?, gold: gold, items: items.map { |item| ItemSerializer.new(item).as_json } }
   end
 end

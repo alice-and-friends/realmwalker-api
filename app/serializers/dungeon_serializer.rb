@@ -2,8 +2,13 @@
 
 class DungeonSerializer < RealmLocationSerializer
   attributes :hp, :defeated_by, :monster
+  attribute :gone_at, if: :defeated?
   attribute :searchable, if: :user
   attribute :already_searched, if: :user
+
+  def defeated?
+    object.defeated?
+  end
 
   def defeated_by
     ActiveModelSerializers::SerializableResource.new(object.defeated_by, each_serializer: SafeUserSerializer) if object.defeated?

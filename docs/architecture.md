@@ -28,6 +28,8 @@
 Scheduled in `config/schedule.yml`:
 - `DungeonCreateWorker` (every 2 minutes) keeps each region at `Dungeon.min_active_dungeons`.
 - `DungeonExpirationScheduler` (every 2 minutes) schedules expiry for old, defeated or wrong-time-of-day dungeons. `DungeonExpirationWorker` then expires each one 10 minutes later, unless that was cancelled in the meantime (a defeat does that): it only acts if the dungeon's `expiry_job_id` is its own.
+- A battle site (a defeated dungeon) has `goneAt` in its JSON: when it leaves the map, 2 days and 10 minutes after the defeat (`Dungeon#gone_at`). Because the scheduler runs every 2 minutes, it can be up to 2 minutes later; once the job is planned, `goneAt` is its exact time.
+- `POST /dungeons/:id/search` answers `{ dungeon, loot }`, with `loot` as in a won battle ([battles.md](battles.md)). It locks the dungeon, so requests at the same moment can't give the finds twice.
 - `DungeonDestroyWorker` (hourly) deletes long-expired dungeons, except those in an ongoing battle.
 - `EventsScheduler` (daily) schedules the full-moon event, which spawns werecreatures.
 

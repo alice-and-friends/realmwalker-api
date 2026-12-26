@@ -12,6 +12,8 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
 
   setup do
     @user = User.first # The API user in tests
+    @gold_before = @user.inventory.gold
+    @items_before = @user.inventory_items.ids
     @user_before = @user.attributes.slice('hp', 'max_hp', 'hp_regen_settled_at', 'hp_regen_progress', 'xp', 'level')
     @dungeon = Dungeon.create!
     [@user, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
@@ -22,7 +24,13 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
     Condition.where(subject: [@user, @dungeon]).delete_all
     @battle.reload.destroy!
     Dungeon.find_by(id: @dungeon.id)&.destroy!
+    @user.inventory.reload.update_columns(gold: @gold_before)
+    gained_items.delete_all
     @user.reload.update_columns(@user_before.merge('conditions_paused_at' => nil))
+  end
+
+  def gained_items
+    InventoryItem.where(inventory: @user.inventory).where.not(id: @items_before)
   end
 
   def strike(session, turn: 1)
@@ -94,12 +102,30 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
 
   test 'also when it ends the battle' do
     @dungeon.update_columns(hp: 1)
+    @dungeon.monster.lootable_items = [Item.always.first!]
     answers = with_hits { at_once(method(:strike), method(:strike)) }
 
     assert_equal([[100, 0], [100, 0]], answers.map { |answer| shown(answer)['hp'] })
     assert_equal shown(answers.first), shown(answers.second)
     assert_equal(%w[won won], answers.map { |answer| answer['battle']['endReason'] })
     assert_equal @dungeon.monster.xp, @user.reload.xp - @user_before['xp']
+    loot = answers.first['battle']['rewards']['loot']
+    assert_equal [loot['gold'], [Item.always.first!.id]], [@user.inventory.reload.gold - @gold_before, gained_items.pluck(:item_id)]
+    assert_equal gained_items.pluck(:item_id), loot['items'].pluck('id')
+  end
+
+  test 'a battle site searched twice at once gives its finds once' do
+    @battle.abandon!
+    @dungeon.reload.defeated!
+    lost = Item.find_by!(name: 'Amulet of Loss')
+    InventoryItem.create!(item: lost, inventory: @dungeon.inventory)
+    @dungeon.monster.lootable_items = []
+    search = lambda do |session|
+      session.post "/api/v1/dungeons/#{@dungeon.id}/search", headers: generate_headers
+      session.response.status
+    end
+    assert_equal [200, 403], at_once(search, search).sort
+    assert_equal [lost.id], gained_items.pluck(:item_id)
   end
 
   test 'a turn that was overtaken by another request shows the state after it' do

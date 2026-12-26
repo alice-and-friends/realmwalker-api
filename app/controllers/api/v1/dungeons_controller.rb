@@ -21,12 +21,7 @@ class Api::V1::DungeonsController < Api::V1::ApiController
     end
 
     # Check if the user has already searched this dungeon
-    if @current_user.searched_dungeon? @dungeon
-      render json: ErrorResponse.new(
-        message: 'You have already searched this dungeon.',
-      ).to_h, status: :forbidden
-      return
-    end
+    return render_already_searched if @current_user.searched_dungeon? @dungeon
 
     # Execute on request
     loot_container = @dungeon.handle_search_by @current_user
@@ -34,9 +29,17 @@ class Api::V1::DungeonsController < Api::V1::ApiController
       dungeon: ActiveModelSerializers::SerializableResource.new(@dungeon, serializer: DungeonSerializer, user: @current_user),
       loot: loot_container,
     }
+  rescue Dungeon::AlreadySearched # By another request at the same moment
+    render_already_searched
   end
 
   private
+
+  def render_already_searched
+    render json: ErrorResponse.new(
+      message: 'You have already searched this dungeon.',
+    ).to_h, status: :forbidden
+  end
 
   def find_dungeon
     dungeon_id = params[:action] == 'show' ? params[:id] : params[:dungeon_id]

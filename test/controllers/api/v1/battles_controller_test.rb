@@ -160,7 +160,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_empty last['battle']['availableActions']
     xp = @dungeon.monster.xp
     assert_equal xp, last['battle']['rewards']['xpGained']
-    assert_equal %w[levelAfter levelBefore xpGained], last['battle']['rewards'].keys.sort
+    assert_equal %w[levelAfter levelBefore loot xpGained], last['battle']['rewards'].keys.sort
     assert_equal Time.current, Time.zone.parse(last['battle']['endedAt'])
 
     Timecop.freeze(Time.current + 1.minute)

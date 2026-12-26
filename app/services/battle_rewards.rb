@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-# What a player gets for winning a battle against a dungeon: XP, no loot yet. See docs/battles.md.
+# What a player gets for winning a battle against a dungeon: XP and loot. See docs/battles.md.
 #
-# Who gets XP is decided in #earned? and nowhere else. Everyone who helped gets the full XP (Alice, 2026-12-26): a
-# player whose battle ends as won, so they were still in it when the dungeon was defeated, who is alive and did damage
-# to the dungeon during that battle. Whoever fled or abandoned before that has no won battle and gets nothing.
+# Who gets something is decided in #earned? and nowhere else. Everyone who helped gets the full XP and a loot roll of
+# their own (Alice, 2026-12-26): a player whose battle ends as won, so they were still in it when the dungeon was
+# defeated, who is alive and did damage to the dungeon during that battle. Whoever fled or abandoned before that has no won battle and gets nothing.
 class BattleRewards
   # player and dungeon: the copies locked by Battle#end!, which calls this once per battle, before it saves the result
   def initialize(battle, player:, dungeon:)
@@ -13,13 +13,27 @@ class BattleRewards
     @dungeon = dungeon
   end
 
-  # Pays the player and returns what they got, to store with the battle. A win without damage gives 0 XP, not nil.
+  # Pays the player and returns what they got, to store with the battle. A win without damage gives 0 XP, not nil, and
+  # has no loot key: the monster may have carried something, but not for this player.
   def grant!
-    change = @player.gains_or_loses_xp(earned? ? @dungeon.monster.xp : 0)
-    { xp_gained: change[:xp_diff], level_before: change[:prev_level], level_after: change[:current_level] }
+    earned = earned?
+    change = @player.gains_or_loses_xp(earned ? @dungeon.monster.xp : 0)
+    rewards = { xp_gained: change[:xp_diff], level_before: change[:prev_level], level_after: change[:current_level] }
+    rewards[:loot] = grant_loot!.as_json if earned
+    rewards
   end
 
   private
+
+  def grant_loot!
+    generator = LootGenerator.new
+    generator.set_dungeon @dungeon
+    generator.set_player @player
+    generator.leave_dungeon_inventory!
+    loot = generator.generate_loot
+    loot.grant_to(@player, "User #{@player.id} won battle #{@battle.id}") unless loot.empty?
+    loot
+  end
 
   def earned?
     @player[:hp].positive? && damaged?

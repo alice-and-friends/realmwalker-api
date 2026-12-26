@@ -45,7 +45,7 @@ class BattleRewardsTest < ActiveSupport::TestCase
     assert_equal 1200, @xp
     kill!
     assert_equal [@xp, @xp], gained(@killer, @battle)
-    assert_equal({ 'xp_gained' => 1200, 'level_before' => 1, 'level_after' => @killer.level }, @battle.rewards)
+    assert_equal({ 'xp_gained' => 1200, 'level_before' => 1, 'level_after' => @killer.level }, @battle.rewards.except('loot'))
     assert_operator @killer.level, :>, 1
     assert_equal @killer.level, @battle.player.level
   end
@@ -142,17 +142,94 @@ class BattleRewardsTest < ActiveSupport::TestCase
     play(@battle, 'basic_attack', 'hit', 'miss')
     [@killer, @dungeon].each { |entity| entity.update_columns(hp: 0) }
     play(@battle, 'basic_attack')
+    assert_not @battle.reload.rewards.key?('loot')
     assert_equal ['won', 0], [@battle.reload.end_reason, @battle.rewards['xp_gained']]
     assert_equal 0, @killer.reload.xp
   end
 
+  # --- Loot
+
+  # The monster drops this in every roll, and gold
+  def drops!
+    @crystal = Item.always.first!
+    @dungeon.monster.lootable_items = [@crystal]
+    @dungeon.monster.update_columns(drops_gold: true)
+  end
+
+  # What the player has now: gold, and how many crystals
+  def owns(player)
+    [player.inventory.reload.gold, player.inventory_items.where(item: @crystal).count]
+  end
+
+  def loot_of(battle)
+    battle.reload.rewards['loot']
+  end
+
+  test 'the loot is in the inventory when the battle ends, and stored with it' do
+    drops!
+    gold, = owns(@killer)
+    kill!
+    assert_equal [gold + loot_of(@battle)['gold'], 1], owns(@killer)
+    crystal = ItemSerializer.new(@crystal).as_json.deep_stringify_keys
+    assert_equal({ 'empty' => false, 'items' => [crystal] }, loot_of(@battle).except('gold'))
+  end
+
+  test 'every player who helped gets loot of their own, others get none' do
+    drops!
+    helping = Battle.start!(@other, @dungeon)
+    play(helping, 'basic_attack', 'hit', 'miss')
+    bystander = generate_test_user
+    watching = Battle.start!(bystander, @dungeon)
+    kill!
+    [helping, watching].each { |battle| play(battle, 'basic_attack') }
+    assert_equal([1, 1, 0], [@killer, @other, bystander].map { |player| owns(player).last })
+    assert_not watching.reload.rewards.key?('loot')
+  end
+
+  test 'a monster that carried nothing gives empty loot' do
+    drops!
+    @dungeon.monster.lootable_items = []
+    @dungeon.monster.update_columns(drops_gold: false)
+    assert_no_difference(-> { InventoryTransaction.count }) { kill! }
+    assert_equal({ 'empty' => true, 'gold' => 0, 'items' => [] }, loot_of(@battle))
+  end
+
+  test 'what a dead player lost stays for whoever searches the site first' do
+    drops!
+    lost = InventoryItem.create!(item: Item.find_by!(name: 'Amulet of Loss'), inventory: @dungeon.inventory)
+    kill!
+    assert_equal [@crystal.id], loot_of(@battle)['items'].pluck('id')
+    first, second = [@other, @killer].map { |player| Dungeon.find(@dungeon.id).handle_search_by(player).items }
+    assert_includes first, lost.item
+    assert_not_includes second, lost.item
+  end
+
+  test 'if the loot cannot be given, the battle is not won either, and the same turn can be played again' do
+    drops!
+    missing = Item.new(@crystal.attributes.merge('id' => 0)) # Not in the database
+    generator = LootGenerator.instance_method(:generate_loot)
+    LootGenerator.define_method(:generate_loot) { LootContainer.new.tap { |container| container.add_item(missing) } }
+    begin
+      assert_raises(LootContainer::NotGranted) { kill! }
+    ensure
+      LootGenerator.define_method(:generate_loot, generator)
+    end
+    assert_equal [[0, nil], true, 0], [gained(@killer, @battle), @battle.battle_ongoing?, owns(@killer).last]
+    @battle = Battle.find(@battle.id)
+    kill!
+    assert_equal 1, owns(@killer).last
+  end
+
   test 'it is paid once' do
+    drops!
     round = kill!
-    assert_no_difference(-> { @killer.reload.xp }) do
+    loot = loot_of(@battle)
+    assert_no_difference([-> { @killer.reload.xp }, -> { @killer.inventory.reload.gold }, -> { @killer.inventory_items.count }]) do
       assert_equal round, @battle.take_turn!(action_type_key: 'basic_attack', turn: round.turn)
       assert_raises(Battle::NotOngoing) { @battle.end!(reason: 'won', winner: @killer) }
       assert_raises(Battle::NotOngoing) { @battle.take_turn!(action_type_key: 'basic_attack', turn: round.turn + 1) }
     end
+    assert_equal loot, loot_of(@battle)
   end
 
   test 'at the XP limit it says what was really added' do

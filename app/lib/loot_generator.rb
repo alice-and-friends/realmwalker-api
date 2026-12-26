@@ -44,6 +44,11 @@ class LootGenerator
     @reduced_mode = true
   end
 
+  # For the loot of a won battle: what dead players lost there stays for whoever searches the site first
+  def leave_dungeon_inventory!
+    @leave_dungeon_inventory = true
+  end
+
   # Returns a loot container, with a small chance of extra contents from a second generated container
   def generate_loot
     raise 'must set player before generating loot' unless @player.instance_of? User
@@ -52,10 +57,14 @@ class LootGenerator
 
     loot = generate_loot_single_set
 
-    return loot if @reduced_mode
-
     # Apply the chance of an additional loot roll based on player loot bonus
-    loot += generate_loot_single_set if rand <= @player.loot_bonus
+    loot.merge(generate_loot_single_set) if !@reduced_mode && rand <= @player.loot_bonus
+
+    # Dungeon bonus: Add whatever is in the dungeon's inventory, once
+    if @dungeon.inventory && !@leave_dungeon_inventory
+      loot.merge(@dungeon.inventory.as_loot_container)
+      @dungeon.inventory.destroy!
+    end
 
     loot
   end
@@ -87,12 +96,6 @@ class LootGenerator
       loot_container.add_item(random_valuable_or_none)
     end
 
-    # Dungeon bonus: Add whatever is in the dungeon's inventory
-    if @dungeon.inventory
-      loot_container.merge(@dungeon.inventory.as_loot_container)
-      @dungeon.inventory.destroy!
-    end
-
     loot_container
   end
 
@@ -103,7 +106,7 @@ class LootGenerator
     tier = nil
     @loot_table_rarity_tiers.each do |loot_tier|
       probability = LOOT_TIERS[loot_tier]
-      probability /= 10 if @reduced_mode # Reduced probability if just searching an area, as opposed to battling
+      probability /= 10.0 if @reduced_mode # Reduced probability if just searching an area, as opposed to battling
       if rand < probability && @loot_table.exists?(rarity: loot_tier, type: item_types)
         tier = loot_tier
         break

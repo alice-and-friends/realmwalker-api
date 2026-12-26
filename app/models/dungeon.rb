@@ -11,6 +11,8 @@ class Dungeon < RealmLocation
   EXPIRED_DURATION = 1.day # How long expired dungeons are kept in the database
   EXPIRATION_TIMER_LENGTH = 10.minutes # How much notice players get before dungeons are expired
 
+  class AlreadySearched < StandardError; end
+
   # Enrolled in the open transaction like a saved record (as HpSettlement does). An after_commit callback isn't enough:
   # Rails runs it on only one of the objects that saved the same row, which may not be the one that cancelled the job.
   class ExpiryJobDeletion
@@ -197,6 +199,14 @@ class Dungeon < RealmLocation
     end
   end
 
+  # When a battle site leaves the map: DungeonExpirationScheduler plans that DEFEATED_DURATION after the defeat, and
+  # DungeonExpirationWorker does it once the timer has run out. The scheduler can be 2 minutes later than this.
+  def gone_at
+    return unless defeated?
+
+    expires_at || (defeated_at + DEFEATED_DURATION + EXPIRATION_TIMER_LENGTH)
+  end
+
   # For the expiry job. False, and nothing happens, if this job isn't the planned one (any more). A defeat cancels it, but
   # can't delete a job that has already started. The status doesn't tell: a defeated dungeon expires too, later.
   def self.expire_as_scheduled!(id, job_id)
@@ -215,16 +225,20 @@ class Dungeon < RealmLocation
     remove_spooks!
   end
 
-  # Handle the search process for a given user
+  # Handle the search process for a given user. Locked, so requests at the same time can't search it twice or both get
+  # what is in its inventory.
   def handle_search_by(user)
-    raise StandardError, 'Dungeon is active' if active?
-    raise StandardError, 'Dungeon already searched by user' if DungeonSearch.exists?(user: user, dungeon: self)
+    with_lock do
+      self.class.connection.clear_query_cache # What was read before waiting for the lock can be outdated
+      raise StandardError, 'Dungeon is active' if active?
+      raise AlreadySearched, 'Dungeon already searched by user' if DungeonSearch.exists?(user: user, dungeon: self)
 
-    loot_container = search_defeated_dungeon(user)
-    loot_container.grant_to(user, "User #{user.id} searched battlefield #{id}") unless loot_container.empty?
-    DungeonSearch.create!(user: user, dungeon: self)
+      loot_container = search_defeated_dungeon(user)
+      loot_container.grant_to(user, "User #{user.id} searched battlefield #{id}") unless loot_container.empty?
+      DungeonSearch.create!(user: user, dungeon: self)
 
-    loot_container
+      loot_container
+    end
   end
 
   private

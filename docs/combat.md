@@ -216,7 +216,6 @@ Claude inferred this from both repos on 2026-12-13: `wip/turnbased-combat`, the 
 
 ## Not built yet
 
-- **Loot for winning a battle.** A win gives XP only. The one-roll fight gave loot from `LootGenerator`, which searching a battlefield still uses. See the decision about loot boxes above.
 - **Moves from gear and level.** Everyone has the same placeholder moves, and damage doesn't depend on gear, abilities or monster level.
 - **Monster move lists.** Every dungeon answers with `basic_attack`.
 - **PvP and group fights.** The API refuses battles against players.
