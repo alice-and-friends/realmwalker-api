@@ -249,16 +249,6 @@ class User < ApplicationRecord
     }
   end
 
-  def gains_loot(loot_container)
-    Rails.logger.warn '⚠️ User.gains_loot is deprecated! Use InventoryTransaction instead.'
-    throw('not a loot container') unless loot_container.is_a? LootContainer
-
-    gains_or_loses_gold(loot_container.gold) if loot_container.gold.positive?
-    loot_container.items.each do |item|
-      gain_item item
-    end
-  end
-
   def death_xp_penalty
     -(
       (0.02 * self.xp) + (100 * (level - 1))
@@ -348,43 +338,6 @@ class User < ApplicationRecord
     throw("'#{runestone_id}' is not a valid runestone id") unless RunestonesHelper.valid_runestone_id? runestone_id
 
     discovered_runestones.include? runestone_id
-  end
-
-  # Only for testing purposes, f.ex. inventory layout changes
-  def give_assorted_loot
-    return unless Rails.env.development?
-
-    [
-      'Spear',
-      'Gearwheel Chain',
-      'Wedding Ring',
-      'Golden Armor',
-      'Amulet of Life',
-      'Broken Amulet',
-      'Sunfire Cloak',
-      'Opal',
-      'Nose Ring',
-      'Giant Sword',
-      'Giant Sword',
-      'Ghost in a Jar',
-      'Giant Topaz',
-      'Small Emerald',
-      'Small Emerald',
-      'Small Emerald',
-      'Moonlight Crystal',
-      'Moonlight Crystal',
-      'Piece of Cloth',
-      'Vial of Ink',
-      'Opal',
-      'Crusader Helmet',
-      'Small Diamond',
-      'Modified Crossbow',
-      'Small Diamond',
-      'Great Shield',
-    ].each do |query|
-      item = Item.find_by(name: query)
-      gain_item item unless item.nil?
-    end
   end
 
   # Check if the user has searched a specific dungeon
