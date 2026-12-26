@@ -54,6 +54,11 @@ class Condition < ApplicationRecord
     known_type? ? definition.effects_for(trigger) : []
   end
 
+  # What one tick takes from whoever has it, before the limit at 0 HP
+  def damage_per_tick
+    effects_for('on_tick').sum { |effect| effect['type'] == 'damage' && effect.fetch('on', 'self') == 'self' ? effect['amount'] * stacks : 0 }
+  end
+
   # True if basic HP regeneration (Regenerates) stops while this is active, e.g. bleeding
   def blocks_regeneration?
     effects_for('while_active').any? { |effect| effect['type'] == 'prevent_regeneration' }

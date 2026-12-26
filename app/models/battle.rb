@@ -123,6 +123,7 @@ class Battle < ApplicationRecord
       locked_participants.grep(User).each { |user| user.resume_conditions_without_lock!(now) }
 
       battle.assign_attributes(
+        rewards: battle.grant_rewards!(reason, winner, locked_participants),
         status: reason == 'abandoned' ? 'abandoned' : 'completed',
         end_reason: reason,
         ended_at: now,
@@ -139,6 +140,15 @@ class Battle < ApplicationRecord
       callers_participants.zip(locked_participants) { |participant, copy| participant.sync_from_locked!(copy) }
     end
     reload
+  end
+
+  # Pays for a win against a dungeon and returns what to store in `rewards`, nil if there is nothing to pay for.
+  # For end!, which holds the locks and runs once per battle.
+  def grant_rewards!(reason, winner, locked_participants)
+    dungeon = locked_participants.grep(Dungeon).first
+    return unless reason == 'won' && dungeon && winner == player
+
+    BattleRewards.new(self, player: locked_participants.grep(User).first, dungeon: dungeon).grant!
   end
 
   # What the player's death in this battle cost, nil if they survived it

@@ -35,7 +35,7 @@ class HpReportTest < ActiveSupport::TestCase
 
   test 'healthy and regenerating' do
     assert_operator @rate, :>, 0
-    assert_equal({ current: 50, max: 100, regen_per_hour: @rate, progress: 0.0, next_change_in_seconds: nil }, report_at(@t0))
+    assert_equal({ current: 50, max: 100, regen_per_hour: @rate, progress: 0.0, next_change_in_seconds: nil, dies_in_seconds: nil }, report_at(@t0))
   end
 
   test 'partial progress towards the next point' do

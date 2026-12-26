@@ -38,7 +38,7 @@ class Api::V1::HpSettlementControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     hp = response.parsed_body['hp']
     assert_in_delta 0.5, hp['progress'], 1e-6
-    assert_equal({ 'current' => 62, 'max' => 100, 'regenPerHour' => rate, 'nextChangeInSeconds' => nil }, hp.except('progress'))
+    assert_equal({ 'current' => 62, 'max' => 100, 'regenPerHour' => rate, 'nextChangeInSeconds' => nil, 'diesInSeconds' => nil }, hp.except('progress'))
   end
 
   test 'my user shows when a condition changes next' do
@@ -51,6 +51,7 @@ class Api::V1::HpSettlementControllerTest < ActionDispatch::IntegrationTest
     assert_equal @user.reload.hp, response.parsed_body['hp']['current']
     assert_equal 0.0, response.parsed_body['hp']['regenPerHour']
     assert_equal 50, response.parsed_body['hp']['nextChangeInSeconds']
+    assert response.parsed_body['hp'].key?('diesInSeconds')
   end
 
   test 'my user includes my conditions' do
@@ -64,7 +65,7 @@ class Api::V1::HpSettlementControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     expected = { 'key' => 'bleeding', 'name' => 'Bleeding', 'harmful' => true, 'stacks' => 2, 'expiresInSeconds' => 230,
-                 'blocksRegeneration' => true, }
+                 'nextTickInSeconds' => 50, 'damagePerTick' => 4, 'blocksRegeneration' => true, }
     assert_equal [expected], response.parsed_body['conditions']
   end
 

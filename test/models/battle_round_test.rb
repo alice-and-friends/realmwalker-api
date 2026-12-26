@@ -89,7 +89,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     assert_equal 'You strike the cave troll for 4 with Venom Strike. The cave troll is affected by poison.', texts(round).first
     assert_equal 'Your poison hurts the cave troll for 3.', texts(round).last
     assert_equal [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'stacks' => 1, 'expires_in_seconds' => nil,
-                    'blocks_regeneration' => false, 'turns_left' => 10 }], round.events.first['opponent']['conditions']
+                    'next_tick_in_seconds' => nil, 'damage_per_tick' => 3, 'blocks_regeneration' => false, 'turns_left' => 10 }], round.events.first['opponent']['conditions']
     assert_equal 9, round.events.last['opponent']['conditions'].first['turns_left']
     assert_equal 93, @dungeon.reload.hp
 
@@ -251,16 +251,16 @@ class BattleRoundTest < ActiveSupport::TestCase
 
   # --- Endings
 
-  test 'the dungeon at 0 HP ends the battle as won, without a reply or rewards' do
+  test 'the dungeon at 0 HP ends the battle as won, without a reply or loot' do
     @dungeon.update_columns(hp: 5)
-    before = @player.reload.attributes.slice('xp', 'level')
+    items = @player.inventory.inventory_items.count
     round = play('basic_attack', 'hit')
 
     assert_equal ['You strike the cave troll for 5.', 'You defeat the cave troll.'], texts(round)
     @battle.reload
     assert_equal ['completed', 'won', @player], [@battle.status, @battle.end_reason, @battle.winner]
     assert_not @player.reload.conditions_paused?
-    assert_equal before, @player.attributes.slice('xp', 'level')
+    assert_equal items, @player.inventory.inventory_items.count
     assert_equal ['defeated', @t0], [@dungeon.reload.status, @dungeon.defeated_at]
     assert_equal [@player], @dungeon.defeated_by.to_a
   end

@@ -184,6 +184,7 @@ Saving `hp` does **not** move the regeneration clock (`hp_regen_settled_at`): on
   | `regenPerHour` | The rate in effect **right now**. 0 in battle, at 0 HP, at max HP and while a condition blocks regeneration, otherwise `regeneration_per_hour` |
   | `progress` | Fraction (0 to 1) towards the next point |
   | `nextChangeInSeconds` | Seconds until a running condition next ticks (with an effect) or expires, rounded up. `null` if none will |
+  | `diesInSeconds` | Seconds until the running conditions take HP to 0 if nothing else happens, regeneration included, rounded up. `null` if they won't within an hour (`DEATH_FORECAST_LIMIT`), in battle and at 0 HP. A forecast: ask again after anything that changes HP or conditions. `ConditionEvaluator.preview` works it out without writing |
 
   The client predicts basic regeneration from `regenPerHour` and `progress`, never condition ticks, and asks again after `nextChangeInSeconds`. Seconds are relative so that client clock skew doesn't matter. Building the object writes nothing; the request has already settled the user.
 - **Built (Alice, 2026-12-24, `wip/condition-display`):** the same responses include `conditions`, the user's active conditions (`HasConditions#conditions_report`), one entry per type, oldest first:
@@ -193,6 +194,8 @@ Saving `hp` does **not** move the regeneration clock (`hp_regen_settled_at`): on
   | `key`, `name`, `harmful` | From the condition type |
   | `stacks` | Added up over all sources, so it can be more than the type's `max_stacks` |
   | `expiresInSeconds` | The longest time left of any source, rounded up. `null` if it never expires or its clock is paused (in battle) |
+  | `nextTickInSeconds` | The soonest tick of any source, rounded up. `null` if none is left or in battle |
+  | `damagePerTick` | HP that tick takes, only from the sources that tick then. In battle: from all sources together in one turn. 0 if it does no damage. If a dungeon has the same type from this battle and from outside it, this and `nextTickInSeconds` leave out the one from outside |
   | `blocksRegeneration` | Whether it stops basic regeneration |
 
   A stored condition whose type no longer exists is left out. Sources and tick details aren't included; add them when a screen needs them.

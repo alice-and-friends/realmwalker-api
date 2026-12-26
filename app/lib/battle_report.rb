@@ -23,9 +23,11 @@ class BattleReport
       id: @battle.id,
       status: @battle.status,
       end_reason: @battle.end_reason,
+      ended_at: @battle.ended_at,
       turn: @battle.next_turn,
       winner: winner,
       death: @battle.death,
+      rewards: @battle.rewards, # BattleRewards, nil unless won
       player: participant(@battle.player),
       opponent: @battle.opponent && participant(@battle.opponent), # A dungeon is deleted some time after it expires
       available_actions: ActionHelper.actor(@battle.player).available_battle_actions(@battle),
