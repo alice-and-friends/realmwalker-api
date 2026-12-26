@@ -5,6 +5,8 @@
 # `result` is the effect result hash, the same shape actions produce. hp_* describe the effect's recipient and
 # are nil for effects that don't change HP. Kept after the condition itself is gone, so condition_id may dangle.
 class ConditionTick < ApplicationRecord
+  include ReadableSource
+
   belongs_to :subject, polymorphic: true
   belongs_to :source, polymorphic: true, optional: true
   belongs_to :condition, optional: true

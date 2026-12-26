@@ -187,6 +187,10 @@ class Battle < ApplicationRecord
 
     condition.resume!(now) unless participant.conditions_paused? # A dungeon: real time from now on
     existing = same_condition_outside_battle(participant, condition)
+    # One that does nothing (Condition#usable?) must not swallow one that does
+    return condition.destroy! if existing && !condition.usable?
+    existing = nil if existing && !existing.usable? && existing.destroy!
+
     existing ? existing.absorb!(condition, now) : condition.update!(battle: nil)
   end
 

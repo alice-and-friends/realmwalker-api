@@ -31,7 +31,7 @@ The battle ends as soon as someone is at 0 HP, see the outcome rule below.
 
 1. The normal `flee`, with the rules above: HP as it is, no XP or loot, the dungeon stays, conditions are carried over. At 0 HP it is `lost`, and if someone else has defeated the dungeon it is `won`, as with any move. Unlike the move, a `prevent_action` condition doesn't stop it (no game condition does that at the moment).
 2. If that raises, `Battle#end!` without a round (`abandoned`). Also when the dungeon is gone.
-3. If that raises too, the battle is only marked as ended (`abandoned`), and the rest is repaired piece by piece: conditions, clocks, a death at 0 HP. A condition that can't be saved stays paused: it does nothing on the map, but still breaks the turns of a next battle.
+3. If that raises too, the battle is only marked as ended (`abandoned`), and the rest is repaired piece by piece: conditions, clocks, a death at 0 HP. A condition that can't be saved stays paused, so it does nothing on the map. (Broken values don't get this far, see [conditions.md](conditions.md).)
 
 Each failed step is undone (savepoint) and logged as an error with the battle, the user and the exception. A temporary database error (deadlock, timeout) rolls everything back instead.
 

@@ -76,6 +76,21 @@ class BattleEscapeTest < ActiveSupport::TestCase
     BattleRoundResolver.stub(:new, broken, &block)
   end
 
+  # Neither a round nor Battle#end! can run without these locks
+  def with_broken_locks(&block)
+    ConditionLocks.stub(:lock!, ->(*) { raise 'broken locks' }, &block)
+  end
+
+  def with_unsaveable(*conditions)
+    ids = conditions.map(&:id)
+    Condition.define_method(:refuse_in_test) { raise 'cannot be saved' if ids.include?(id) }
+    Condition.before_save(:refuse_in_test)
+    yield
+  ensure
+    Condition.skip_callback(:save, :before, :refuse_in_test)
+    Condition.remove_method(:refuse_in_test)
+  end
+
   test 'leaving is the same as fleeing' do
     battle = poisoned_battle
     fled = rolled_back do
@@ -106,47 +121,36 @@ class BattleEscapeTest < ActiveSupport::TestCase
     assert_match(/##{battle.id} \(user #{@player.id}\).*RuntimeError: broken combat code/, errors.first)
   end
 
-  # The locks are taken after reading the conditions' sources, so neither a round nor Battle#end! can run
-  test 'a condition whose source cannot be loaded does not stop it, and nothing else is lost' do
+  test 'when neither a round nor Battle#end! works, nothing is lost either' do
     battle = poisoned_battle
     fled = rolled_back do
       battle.take_turn!(action_type_key: 'flee', turn: 1)
       state_after(battle)
     end
-    @player.conditions.last.update_columns(source_type: 'Nonsense')
 
-    errors = logged_errors { assert_equal 'abandoned', BattleEscape.flee!(battle).end_reason }
+    errors = logged_errors { with_broken_locks { assert_equal 'abandoned', BattleEscape.flee!(battle).end_reason } }
     assert_equal ['flee', 'Battle#end!'], failed_steps(errors)
     assert_equal fled, state_after(battle)
   end
 
-  # Such a condition would make settling fail, or never end, once its clock runs
-  test 'a condition with impossible values stays paused, the others run on, and the player can be settled' do
-    { stacks: 9, tick_interval_seconds: -5 }.each do |attribute, impossible|
-      rolled_back do
-        Timecop.freeze(@t0)
-        battle = poisoned_battle
-        healthy, broken = @player.conditions.order(:id).to_a
-        [broken, @dungeon.conditions.reload.last].each { |condition| condition.update_columns(attribute => impossible) }
-
-        errors = logged_errors { assert_equal 'abandoned', BattleEscape.flee!(battle).end_reason }
-        assert_includes failed_steps(errors), "resuming condition #{broken.id}"
-        assert_equal [false, true], [healthy, broken].map { |condition| condition.reload.paused? }
-        assert_equal @t0 + 2.minutes, healthy.next_tick_at, '40 seconds after the battle, as when it began'
-        assert_empty @dungeon.conditions.reload
-        Timecop.freeze(@t0 + 2.minutes)
-        assert_equal 77, @player.reload.settle!.value
-      end
-    end
+  test 'a condition that cannot be saved stays paused, and the others run on' do
+    battle = poisoned_battle
+    healthy, broken = @player.conditions.order(:id).to_a
+    errors = logged_errors { with_unsaveable(broken) { assert_equal 'abandoned', BattleEscape.flee!(battle).end_reason } }
+    assert_includes failed_steps(errors), "resuming condition #{broken.id}"
+    assert_equal [false, true], [healthy, broken].map { |condition| condition.reload.paused? }
+    assert_equal @t0 + 2.minutes, healthy.next_tick_at, '40 seconds after the battle, as when it began'
+    assert_empty @dungeon.conditions.reload
+    Timecop.freeze(@t0 + 2.minutes)
+    assert_equal 77, @player.reload.settle!.value
   end
 
-  test 'a healthy condition that cannot be merged into a broken one from before the battle still runs' do
+  test 'a condition that cannot be merged into the one from before the battle still runs' do
     old = @player.apply_condition!('poison', source: @dungeon)
     battle = Battle.start!(@player, @dungeon)
     copy = old.dup.tap { |condition| condition.update!(battle: battle, stacks: 2, paused_at: @t0) }
-    old.update_columns(tick_interval_seconds: -5)
 
-    logged_errors { BattleEscape.flee!(battle) }
+    logged_errors { with_unsaveable(old) { BattleEscape.flee!(battle) } }
     assert_equal [true, false], [old, copy].map { |condition| condition.reload.paused? }
     Timecop.freeze(@t0 + 1.minute)
     assert_equal 74, @player.reload.settle!.value
@@ -156,9 +160,8 @@ class BattleEscapeTest < ActiveSupport::TestCase
   test 'nobody escapes death through a broken battle' do
     battle = poisoned_battle
     @player.gain_item(Item.find_by!(name: 'Opal'))
-    @player.conditions.last.update_columns(source_type: 'Nonsense')
     @player.update_columns(hp: 0)
-    logged_errors { BattleEscape.flee!(battle) }
+    logged_errors { with_broken_locks { BattleEscape.flee!(battle) } }
 
     assert @player.reload.dead?
     assert_equal [battle.id], Action.deaths_of(@player).pluck(:battle_id)
@@ -167,9 +170,8 @@ class BattleEscapeTest < ActiveSupport::TestCase
 
   test 'a death that cannot be applied does not keep the battle going' do
     battle = poisoned_battle
-    @player.conditions.last.update_columns(source_type: 'Nonsense')
     @player.update_columns(hp: 0)
-    errors = Action.stub(:create!, ->(*) { raise 'no deaths today' }) { logged_errors { BattleEscape.flee!(battle) } }
+    errors = Action.stub(:create!, ->(*) { raise 'no deaths today' }) { logged_errors { with_broken_locks { BattleEscape.flee!(battle) } } }
     assert_equal "the death of user #{@player.id}", failed_steps(errors).last
     assert_equal 'abandoned', battle.reload.end_reason
     assert @player.reload.dead?
