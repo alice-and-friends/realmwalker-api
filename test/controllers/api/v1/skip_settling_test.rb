@@ -27,7 +27,6 @@ class Api::V1::SkipSettlingTest < ActionDispatch::IntegrationTest
   SETTLES = {
     'users#me' => 'shows HP, conditions and death',
     'inventory#show' => 'a death takes items',
-    'dungeons#analyze' => 'uses level and equipment, which a death can take',
   }.freeze
 
   NO_USER = %w[compendium#items compendium#monsters compendium#portraits].freeze
@@ -50,7 +49,6 @@ class Api::V1::SkipSettlingTest < ActionDispatch::IntegrationTest
       'base#show' => 'base',
       'battles#show' => "battles/#{battle.id}",
       'daily_rewards#show' => 'daily_rewards',
-      'dungeons#analyze' => "dungeons/#{@dungeon.id}/analyze",
       'dungeons#show' => "dungeons/#{@dungeon.id}",
       'home#home' => 'home',
       'inventory#show' => 'inventory',

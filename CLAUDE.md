@@ -56,7 +56,7 @@ Learned while debugging the client connection on 2026-12-13.
 - **No abbreviations** in names (`latitude`, not `lat`).
 - **Custom validator names start with `must`**, e.g. `validate :must_be_awesome`.
 - "Geography" means a raw OSM dataset before import. "Region" means the category of imported location data.
-- Use `InventoryTransaction` for item and gold changes. `User#gains_loot` and `User#gains_or_loses_gold` are deprecated.
+- Use `InventoryTransaction` for item and gold changes. `User#gains_or_loses_gold` is deprecated.
 
 ## Gotchas
 
