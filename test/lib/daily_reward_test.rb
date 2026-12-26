@@ -14,7 +14,7 @@ class DailyRewardTest < ActiveSupport::TestCase
     user = users(:jane_doe)
     reward = DailyReward.new(user)
 
-    reward_time = Time.zone.now
+    reward_time = Time.utc(2026, 1, 1, 20, 0, 1)
     Timecop.freeze(reward_time) do
       reward.claim!
       assert_equal 1, user.reward_streak
@@ -66,7 +66,7 @@ class DailyRewardTest < ActiveSupport::TestCase
     user = users(:jane_doe)
     reward = DailyReward.new(user)
 
-    reward_time = Time.zone.now
+    reward_time = Time.utc(2026, 1, 1, 20, 0, 1)
     Timecop.freeze(reward_time) do
       reward.claim!
       assert_equal 1, user.reward_streak
