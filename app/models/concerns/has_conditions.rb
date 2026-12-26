@@ -80,11 +80,22 @@ module HasConditions
         condition.battle = battle if battle && definition.battle_end_rule(locked) == 'remove'
       end
       condition.save!
+      warn_about_capped_stacks(definition, stacks, added, condition.stacks)
 
       evaluator.run_event_without_lock!(condition, 'on_apply', event: 'apply', stacks: added) if added.positive?
       condition
     end
   end
+
+  # One call that asks for more stacks than the type can ever have is probably a mistake (Alice, 2026-12-26). Reaching
+  # the maximum with stacks that were already there is normal play. warn, because SentryLogger reports only errors.
+  def warn_about_capped_stacks(definition, requested, added, total)
+    return if requested <= definition.max_stacks
+
+    Rails.logger.warn "⚠️ apply_condition!: #{requested} stacks of #{definition.key} requested, but the maximum is " \
+                      "#{definition.max_stacks}. Added #{added}, it now has #{total}."
+  end
+  private :warn_about_capped_stacks
 
   # Removes conditions of a type (from any source, or from one source). Due ticks are settled first,
   # and each removed instance runs its on_expire effects. Returns the number of removed instances.
