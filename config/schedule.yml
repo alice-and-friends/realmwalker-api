@@ -26,7 +26,7 @@ Schedule events:
   timezone: "UTC"
 
 Time out battles:
-  cron: "30 * * * *"
+  cron: "*/5 * * * *"
   class: "BattleTimeoutWorker"
   queue: slow
   timezone: "UTC"

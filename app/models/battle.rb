@@ -5,7 +5,7 @@
 # the battle. Setting the status directly skips that and leaves the player paused. See docs/conditions.md.
 class Battle < ApplicationRecord
   END_REASONS = %w[won lost died fled timed_out abandoned].freeze # 'died' is unused for now
-  TIMEOUT = 24.hours # Alice, 2026-12-26. See BattleEscape
+  TIMEOUT = 60.minutes # Alice, 2026-12-26. See BattleEscape
 
   class NotOngoing < StandardError; end
   class StaleTurn < StandardError; end # Not the next turn
@@ -41,7 +41,8 @@ class Battle < ApplicationRecord
   scope :ongoing_for, lambda { |user|
     ongoing.where(player_id: user.id).or(ongoing.where(opponent_type: User.polymorphic_name, opponent_id: user.id))
   }
-  # Nobody has played a turn for TIMEOUT: each round touches the battle
+  # Nobody has played a turn for TIMEOUT, counted from the start or the last round: each round touches the battle, and
+  # nothing else does (not reading it, nor a condition)
   scope :stale, -> { ongoing.where('battles.updated_at < ?', TIMEOUT.ago) }
 
   def self.with_preloads

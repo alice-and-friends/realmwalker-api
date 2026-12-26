@@ -295,7 +295,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'a forgotten battle is not in the way of a new one' do
     battle = started_battle
-    Timecop.freeze(24.hours.from_now + 1.second)
+    Timecop.freeze((Battle::TIMEOUT + 1.second).from_now)
     start(Dungeon.create!)
     assert_response :created
     assert_equal 'timed_out', battle.reload.end_reason
