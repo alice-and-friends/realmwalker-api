@@ -8,7 +8,7 @@
 #
 # The battle is decided the moment an effect takes someone to 0 HP: Effects.run lets nothing after it happen, and
 # finish_if_down! ends the battle after the step (a move, the reply or one condition's tick) it was in.
-# PLACEHOLDER ending: a win gives no rewards. A player at 0 HP dies in Battle#end! (Mortal). 'flee' ends the battle at once, without a reply or a tick. See docs/battles.md.
+# PLACEHOLDER ending: a win gives no rewards, but the dungeon is defeated (HpLedger). A player at 0 HP dies in Battle#end! (Mortal). 'flee' ends the battle at once, without a reply or a tick. See docs/battles.md.
 class BattleRoundResolver
   DUNGEON_ACTION = 'basic_attack' # Named "Unarmed Strike"
 
