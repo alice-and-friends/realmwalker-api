@@ -35,7 +35,7 @@ The battle ends as soon as someone is at 0 HP, see the outcome rule below.
 
 Each failed step is undone (savepoint) and logged as an error with the battle, the user and the exception. A temporary database error (deadlock, timeout) rolls everything back instead.
 
-**Timeout:** a battle without a played turn for 24 hours (`Battle::TIMEOUT`, `Battle.stale`) ends the same way, with `timed_out` as the reason. `BattleTimeoutWorker` checks every hour, and `POST /battles` checks the battle that is in the way. As after fleeing, the player's conditions then run by the clock again, also if they aren't playing.
+**Timeout:** a battle without a played turn for 60 minutes (`Battle::TIMEOUT`, `Battle.stale`) ends the same way, with `timed_out` as the reason. The time counts from the start or the last played turn; looking at the battle doesn't extend it. `BattleTimeoutWorker` checks every 5 minutes, so it ends after 60 to 65 minutes. Until then a late move still counts, after that it gets a 409 `battle_ended`. Also, `POST /battles` checks the battle that is in the way. As after fleeing, the player's conditions then run by the clock again, also if they aren't playing.
 
 **API** (JSON keys are camelCase; only the current user's own battles, otherwise 404):
 

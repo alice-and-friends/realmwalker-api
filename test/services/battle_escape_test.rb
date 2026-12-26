@@ -203,32 +203,48 @@ class BattleEscapeTest < ActiveSupport::TestCase
 
   # --- Timing out
 
-  test 'a battle without a move for a day times out, as if the player had fled' do
+  test 'a battle without a move for an hour times out, as if the player had fled' do
     battle = poisoned_battle
     fled = rolled_back do
-      Timecop.freeze(@t0 + 80.seconds + 24.hours) { battle.take_turn!(action_type_key: 'flee', turn: 1) && state_after(battle) }
+      Timecop.freeze(@t0 + 80.seconds + 60.minutes) { battle.take_turn!(action_type_key: 'flee', turn: 1) && state_after(battle) }
     end
     fresh = Battle.start!(@other_player, Dungeon.create!)
-    fresh.update_columns(updated_at: @t0 + 1.hour)
+    fresh.update_columns(updated_at: @t0 + 10.minutes)
 
-    Timecop.freeze(@t0 + 80.seconds + 24.hours)
+    Timecop.freeze(@t0 + 80.seconds + 60.minutes)
     capture_io { BattleTimeoutWorker.new.perform }
     assert_equal %w[completed timed_out], battle.reload.values_at(:status, :end_reason)
     assert_equal fled, state_after(battle)
     assert fresh.reload.battle_ongoing?
   end
 
-  test 'each turn restarts the day, also one played just before the timeout' do
+  test 'each turn restarts the hour, also one played just before the timeout' do
     battle = Battle.start!(@player, @dungeon)
-    Timecop.freeze(@t0 + 25.hours)
+    Timecop.freeze(@t0 + 61.minutes)
     assert Battle.stale.exists?(battle.id)
     battle.take_turn!(action_type_key: 'basic_attack', turn: 1, rng: FixedRolls.new('miss', 'miss'))
     assert BattleEscape.time_out!(battle).battle_ongoing?
   end
 
+  test 'the time counts from the last turn or the start, whatever conditions do and however often it is looked at' do
+    @player.apply_condition!('poison', source: @dungeon)
+    Timecop.freeze(@t0 + 5.minutes)
+    battle = Battle.start!(@player.reload, @dungeon)
+    Timecop.freeze(@t0 + 64.minutes)
+    assert_not Battle.stale.exists?(battle.id), 'the poison is older than an hour, the battle is not'
+
+    battle.take_turn!(action_type_key: 'basic_attack', turn: 1, rng: FixedRolls.new('miss', 'miss'))
+    Timecop.freeze(@t0 + 123.minutes)
+    @player.reload.apply_condition!('poison', source: @dungeon, battle: battle)
+    BattleReport.new(battle.reload).as_json
+    assert_not Battle.stale.exists?(battle.id)
+    Timecop.freeze(@t0 + 125.minutes)
+    assert Battle.stale.exists?(battle.id), 'neither looking nor a new condition restarts it'
+  end
+
   test 'one battle that cannot be timed out does not stop the others' do
     battles = [Battle.start!(@player, @dungeon), Battle.start!(@other_player, Dungeon.create!)]
-    Timecop.freeze(@t0 + 25.hours)
+    Timecop.freeze(@t0 + 61.minutes)
     original = BattleEscape.method(:time_out!)
     failing = ->(battle) { battle.id == battles.first.id ? raise('broken') : original.call(battle) }
     errors = BattleEscape.stub(:time_out!, failing) { logged_errors { capture_io { BattleTimeoutWorker.new.perform } } }
@@ -238,6 +254,6 @@ class BattleEscapeTest < ActiveSupport::TestCase
 
   test 'the timeout job is scheduled' do
     schedule = YAML.load_file(Rails.root.join('config/schedule.yml'))
-    assert_includes schedule.values.pluck('class'), 'BattleTimeoutWorker'
+    assert_equal '*/5 * * * *', schedule.values.find { |job| job['class'] == 'BattleTimeoutWorker' }['cron']
   end
 end
