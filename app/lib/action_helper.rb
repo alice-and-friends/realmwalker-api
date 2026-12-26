@@ -1,5 +1,10 @@
 # frozen_string_literal: true
 
+# Lists the moves to offer a player. It only reads, and a listed move can still be refused: moves are checked when they
+# are played, by ActionResolver and, in a battle, also by BattleRoundResolver.
+#
+#   ActionHelper.actor(user).available_actions                # outside battle (ActionsController)
+#   ActionHelper.actor(user).available_battle_actions(battle) # this turn in a battle (BattleReport)
 class ActionHelper
   def self.actor(actor)
     new(actor)
