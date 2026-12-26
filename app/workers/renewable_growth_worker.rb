@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Grows every renewable, and schedules the next run. Only one may be scheduled: a second one would never go away, and
+# everything would grow twice as fast.
 class RenewableGrowthWorker
   include Sidekiq::Job
   sidekiq_options queue: 'environment-fast'
@@ -7,6 +9,20 @@ class RenewableGrowthWorker
   def perform
     Renewable.find_each(&:grow!)
     puts '♻️ Renewables increased'
-    self.class.perform_at(Renewable.next_growth_at)
+    self.class.schedule_next
   end
+
+  # Also called by every process that starts (config/initializers/sidekiq.rb), possibly while the job is running
+  def self.schedule_next
+    return if scheduled.any?
+
+    perform_at(Renewable.next_growth_at)
+    # Another process may have done the same since the check. Both then keep the same one.
+    scheduled.sort_by { |job| [job.score, job.jid] }.drop(1).each(&:delete)
+  end
+
+  def self.scheduled
+    Sidekiq::ScheduledSet.new.select { |job| job.klass == name }
+  end
+  private_class_method :scheduled
 end

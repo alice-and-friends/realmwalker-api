@@ -30,7 +30,5 @@ end
 Rails.application.config.after_initialize do
   next if Rails.env.test? # Nothing runs jobs in test
 
-  unless Sidekiq::ScheduledSet.new.any? { |job| job['class'] == RenewableGrowthWorker.name }
-    RenewableGrowthWorker.perform_at(Renewable.next_growth_at)
-  end
+  RenewableGrowthWorker.schedule_next
 end
