@@ -7,7 +7,7 @@ class BattleNarratorTest < ActiveSupport::TestCase
   setup do
     @player = generate_test_user
     @dungeon = Dungeon.create!
-    @dungeon.update_columns(name: 'Ladybug')
+    @dungeon.update_columns(name: 'Ladybug', hp: 100, max_hp: 100) # Its monster is random, and may have less HP than the damage
     @narrator = BattleNarrator.new(@player, @dungeon)
   end
 
