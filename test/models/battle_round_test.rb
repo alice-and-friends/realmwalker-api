@@ -261,6 +261,37 @@ class BattleRoundTest < ActiveSupport::TestCase
     assert_equal ['completed', 'won', @player], [@battle.status, @battle.end_reason, @battle.winner]
     assert_not @player.reload.conditions_paused?
     assert_equal before, @player.attributes.slice('xp', 'level')
+    assert_equal ['defeated', @t0], [@dungeon.reload.status, @dungeon.defeated_at]
+    assert_equal [@player], @dungeon.defeated_by.to_a
+  end
+
+  test 'another player still in battle with a defeated dungeon wins on the next move, and it is not defeated twice' do
+    other_battle = Battle.start!(@other_player, @dungeon)
+    @dungeon.update_columns(hp: 5)
+    play('basic_attack', 'hit')
+
+    Timecop.freeze(@t0 + 1.minute)
+    round = play('basic_attack', battle: other_battle, turn: 1)
+    assert_equal ['The cave troll has already been defeated.'], texts(round)
+    assert_equal ['won', @other_player], [other_battle.reload.end_reason, other_battle.winner]
+    assert_equal ['defeated', @t0], [@dungeon.reload.status, @dungeon.defeated_at]
+  end
+
+  test 'a dungeon that expired during the battle stays expired when it goes down' do
+    @dungeon.update_columns(hp: 5, status: 'expired')
+    play('basic_attack', 'hit')
+    assert_equal 'won', @battle.reload.end_reason
+    assert @dungeon.reload.expired?
+  end
+
+  test 'losing and fleeing leave the dungeon active' do
+    play('flee')
+    assert @dungeon.reload.active?
+
+    @battle = Battle.start!(@player, @dungeon)
+    @player.update_columns(hp: 5)
+    play('basic_attack', 'miss', 'hit')
+    assert_equal 'lost', @battle.reload.end_reason
     assert @dungeon.reload.active?
   end
 
@@ -365,8 +396,9 @@ class BattleRoundTest < ActiveSupport::TestCase
     @dungeon.update_columns(hp: 7)
     round = play('venom_strike', 'hit', 'miss')
     assert_equal ['Your poison hurts the cave troll for 3.', 'You defeat the cave troll.'], texts(round).last(2)
+    assert @dungeon.reload.defeated?
 
-    @dungeon.update_columns(hp: 100)
+    @dungeon.update_columns(hp: 100, status: 'active', defeated_at: nil)
     @battle = Battle.start!(@player, @dungeon)
     @player.apply_condition!('poison', source: @dungeon, battle: @battle)
     @player.update_columns(hp: 3)
@@ -379,6 +411,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     round = play('basic_attack')
     assert_equal ['The cave troll has already been defeated.'], texts(round)
     assert_equal 'won', @battle.reload.end_reason
+    assert @dungeon.reload.defeated?, 'also if its HP was set to 0 by hand'
   end
 
   # --- Flee

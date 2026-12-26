@@ -37,10 +37,25 @@ class DungeonTest < ActiveSupport::TestCase
   end
   test 'validates presence of hp' do
     d = Dungeon.active.last
-    d.hp = 0
-    assert d.valid?
     d.hp = nil
     assert_not d.valid?
+  end
+  test 'an active dungeon must have hp left' do
+    d = Dungeon.active.last
+    d.hp = 0
+    assert_not d.valid?
+    assert_equal ["can't be active at 0 HP"], d.errors[:status]
+
+    d.reload.defeated!
+    assert d.update(hp: 0)
+    assert_not d.update(status: 'active')
+
+    # A row from before this rule can still be scheduled for expiry and expired
+    old = Dungeon.active.last
+    old.update_columns(hp: 0)
+    old.schedule_expiration!
+    old.expired!
+    assert old.reload.expired?
   end
   # test 'fresh player has 100% chance of defeating level 1 dungeon' do
   #   u = generate_test_user

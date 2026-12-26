@@ -11,6 +11,26 @@ class Dungeon < RealmLocation
   EXPIRED_DURATION = 1.day # How long expired dungeons are kept in the database
   EXPIRATION_TIMER_LENGTH = 10.minutes # How much notice players get before dungeons are expired
 
+  # Enrolled in the open transaction like a saved record (as HpSettlement does). An after_commit callback isn't enough:
+  # Rails runs it on only one of the objects that saved the same row, which may not be the one that cancelled the job.
+  class ExpiryJobDeletion
+    def initialize(job_id)
+      @job_id = job_id
+    end
+
+    def committed!(**)
+      Sidekiq::ScheduledSet.new.find_job(@job_id)&.delete
+    end
+
+    def trigger_transactional_callbacks?
+      true
+    end
+
+    def before_committed!(*); end
+
+    def rolledback!(**); end
+  end
+
   belongs_to :monster
   has_many :spooks, dependent: :delete_all
   has_many :spooked_npcs, class_name: 'Npc', through: :spooks
@@ -24,6 +44,8 @@ class Dungeon < RealmLocation
     statuses[:expired],
   ]
   validate :must_have_defeated_at
+  # Only when it changes, so other updates to rows from before this rule still work
+  validate :must_not_be_active_without_hp, if: -> { will_save_change_to_hp? || will_save_change_to_status? }
 
   before_validation :randomize_real_world_location!, on: :create
   before_validation :set_region_and_coordinates!, on: :create
@@ -121,6 +143,23 @@ class Dungeon < RealmLocation
     end
   end
 
+  # An active dungeon at 0 HP is defeated (HpLedger, Battle#end!). An expired one is off the map already and stays
+  # expired. The caller holds this dungeon's lock.
+  def defeated_if_down!
+    defeated! if active? && self[:hp].to_i.zero?
+  end
+
+  CHANGED_BY_DEFEAT = %i[status defeated_at expiry_job_id expires_at].freeze
+
+  # Settling can defeat a dungeon, so the caller's object must not keep showing it as active. Its own unsaved changes
+  # are kept.
+  def sync_from_locked!(locked)
+    super
+    outdated = CHANGED_BY_DEFEAT.reject { |attribute| will_save_change_to_attribute?(attribute) }
+    outdated.each { |attribute| self[attribute] = locked[attribute] }
+    clear_attribute_changes(outdated)
+  end
+
   def spook_nearby_shopkeepers!
     return unless active? # No one should be spooked by an inactive dungeon
 
@@ -148,8 +187,11 @@ class Dungeon < RealmLocation
   def cancel_expiration!
     return unless expiry_job_id
 
-    Sidekiq::ScheduledSet.new.find_job(expiry_job_id)&.delete
-    update!(expiry_job_id: nil, expires_at: nil)
+    Dungeon.transaction do
+      # Redis can't be rolled back, so the job is only deleted once this has been committed
+      self.class.connection.add_transaction_record(ExpiryJobDeletion.new(expiry_job_id))
+      update!(expiry_job_id: nil, expires_at: nil)
+    end
   end
 
   def expired!
@@ -193,6 +235,10 @@ class Dungeon < RealmLocation
 
   def must_have_defeated_at
     errors.add(:defeated_at, 'can\'t be blank') if defeated? && defeated_at.nil?
+  end
+
+  def must_not_be_active_without_hp
+    errors.add(:status, "can't be active at 0 HP") if active? && self[:hp]&.zero?
   end
 
   def remove_spooks!
