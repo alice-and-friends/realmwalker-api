@@ -70,6 +70,13 @@ module GameContent
       end
     end
 
+    # What is in '<column>_override', also 0, or else what is in the column itself. Both are checked.
+    def integer_with_override(column)
+      calculated = integer(column)
+      override = integer("#{column}_override")
+      override.nil? ? calculated : override
+    end
+
     def decimal(column)
       parse(column, 'a number', /\A-?\d+(\.\d+)?\z/, &:to_f)
     end

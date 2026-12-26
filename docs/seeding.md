@@ -26,6 +26,25 @@ The tests load the seeds through the same import, so a broken CSV file fails the
 - **Names used in code**, such as the starting equipment and what grows in mines, can't be renamed (`GameContent::NamesInCode`). Add a name there when new code looks something up by name.
 - **Infinite money:** no shop may buy an item for more than another sells it for.
 
+## The monsters' fight numbers
+
+Alice, 2026-12-26. Each number has a column that the sheet calculates from the level, and an override next to it:
+
+| Columns | In the game | Calculated as |
+|---|---|---|
+| `health`, `health_override` | `monsters.hp` | 10 × level |
+| `defense`, `defense_override` | `monsters.defense` | (level + 1) / 5, rounded down |
+| `damage_min`, `damage_min_override` | `monsters.min_damage` | half the average, rounded |
+| `damage_max`, `damage_max_override` | `monsters.max_damage` | 1.5 × the average, rounded |
+
+The average is 8 × (level / 5)^1.23, rounded, and at least 2. Halves are rounded up.
+
+- **The override wins** when it is filled in, also with 0. The database only has the result.
+- All eight columns must be there, and the calculated ones can't be empty, even next to an override. HP and damage are at least 1, and the minimum damage can't be higher than the maximum.
+- The import doesn't check the calculation, so a formula can be changed in the sheet alone.
+- **Dungeons that already exist** use the new defense and damage at once. They keep the HP they were created with.
+- The columns were added to `monsters.csv` in the repo first. They must be in the Google Sheet too before it is exported again.
+
 ## Notes in the preview
 
 Notes don't stop an import. Besides outdated names, they point out items that players have no way to get: no spawning monster drops them, no shop sells them, and the code doesn't hand them out. An item that this import makes unobtainable gets its own note. Those that already were are listed together. Monsters only ever drop equipment, valuables and creature products (`LootGenerator::DROPPED_TYPES`), so other types need a shop or code. The Acorn is in the list on purpose, although the Squirrel is set to drop it (Alice, 2026-12-26).

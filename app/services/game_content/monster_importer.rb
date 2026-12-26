@@ -2,7 +2,12 @@
 
 module GameContent
   class MonsterImporter < RecordImporter
-    COLUMNS = %w[level classification description drops_gold auto_spawn spawn_time].freeze
+    # The sheet calculates these from the level. What is filled in under '<column>_override' wins (Alice, 2026-12-26).
+    FIGHT_COLUMNS = { hp: 'health', defense: 'defense', min_damage: 'damage_min', max_damage: 'damage_max' }.freeze
+    COLUMNS = (
+      %w[level classification description drops_gold auto_spawn spawn_time] +
+      FIGHT_COLUMNS.values.flat_map { |column| [column, "#{column}_override"] }
+    ).freeze
 
     private
 
@@ -11,7 +16,7 @@ module GameContent
     end
 
     def required_cells
-      %w[level classification description]
+      %w[level classification description] + FIGHT_COLUMNS.values
     end
 
     def existing_records
@@ -28,6 +33,7 @@ module GameContent
         drops_gold: row.boolean('drops_gold'),
         auto_spawn: row.boolean('auto_spawn') && !row.retired?,
         spawn_time: row.one_of('spawn_time', Monster.spawn_times.keys),
+        **FIGHT_COLUMNS.transform_values { |column| row.integer_with_override(column) },
       }
     end
   end

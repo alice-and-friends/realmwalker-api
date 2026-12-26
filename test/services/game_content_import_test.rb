@@ -192,6 +192,56 @@ class GameContentImportTest < ActiveSupport::TestCase
     )
   end
 
+  # --- The numbers monsters fight with: '<column>_override' wins over what the sheet calculates
+
+  def numbers(id)
+    Monster.find(id).attributes.values_at('hp', 'defense', 'min_damage', 'max_damage')
+  end
+
+  test 'monsters fight with the calculated numbers, or with the overrides that are filled in' do
+    calculated = { 'health' => '50', 'defense' => '1', 'damage_min' => '4', 'damage_max' => '12' }
+    edit('monsters.csv', RAT, calculated)
+    edit('monsters.csv', BAT, **calculated, 'health_override' => '70', 'defense_override' => '0', 'damage_max_override' => ' ')
+    apply!
+    assert_equal [50, 1, 4, 12], numbers(RAT)
+    assert_equal [70, 0, 4, 12], numbers(BAT)
+
+    edit('monsters.csv', RAT, 'damage_min_override' => '20', 'damage_max_override' => '30')
+    assert_equal [['min_damage 4 → 20', 'max_damage 12 → 30']], import.preview.changes.map(&:details)
+    apply!
+    assert_equal [50, 1, 20, 30], numbers(RAT)
+  end
+
+  test 'a changed monster reaches its living dungeons, except for their HP' do
+    dungeon = Dungeon.create!(monster: Monster.find(RAT))
+    edit('monsters.csv', RAT, 'health_override' => '99', 'defense_override' => '7')
+    edit('monsters.csv', RAT, 'damage_min_override' => '8', 'damage_max_override' => '9')
+    apply!
+    dungeon = Dungeon.find(dungeon.id)
+    assert_equal [10, 7, 8..9], [dungeon.max_hp, dungeon.defense_against(nil), dungeon.damage_range_against(nil)]
+  end
+
+  test 'refuses monster numbers that are missing, broken or impossible' do
+    edit('monsters.csv', RAT, 'health' => '', 'health_override' => '40')
+    edit('monsters.csv', RAT, 'defense' => '#REF!', 'damage_min' => '4.5',
+                              'damage_max_override' => 'lots',)
+    edit('monsters.csv', BAT, 'damage_min_override' => '20')
+    edit('monsters.csv', 3, 'health_override' => '0', 'defense_override' => '-1', 'damage_min_override' => '0')
+    assert_refused(
+      'row 2 (Rat): health is empty', 'row 2 (Rat): defense has a formula error, #REF!',
+      "row 2 (Rat): damage_min is '4.5', but must be a whole number",
+      "row 2 (Rat): damage_max_override is 'lots', but must be a whole number",
+      "row 3 (Bat): Min damage (20) can't be higher than max damage (3)",
+      'row 4 (Werewolf): Hp must be greater than 0', 'row 4 (Werewolf): Defense must be greater than or equal to 0',
+      'row 4 (Werewolf): Min damage must be greater than 0',
+    )
+  end
+
+  test 'refuses a sheet without the columns for the numbers, also without those for the overrides' do
+    rewrite('monsters.csv') { |rows| rows.map { |row| row.except('health', 'damage_max_override') } }
+    assert_refused('monsters.csv: missing columns health, damage_max_override')
+  end
+
   test 'refuses an id that is used twice, and a name that is used twice' do
     edit('items.csv', TWIG, 'name' => 'Pebble')
     assert_refused('Name has already been taken')
@@ -309,7 +359,8 @@ class GameContentImportTest < ActiveSupport::TestCase
   def monster(id, name, cells = {})
     blank(GameContent::MonsterImporter::COLUMNS).merge(
       'id' => id.to_s, 'name' => name, 'level' => '1', 'classification' => 'beast', 'description' => 'For tests',
-      'drops_gold' => 'TRUE', 'auto_spawn' => 'TRUE', **cells,
+      'drops_gold' => 'TRUE', 'auto_spawn' => 'TRUE',
+      'health' => '10', 'defense' => '0', 'damage_min' => '1', 'damage_max' => '3', **cells,
     )
   end
 
