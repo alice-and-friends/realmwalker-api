@@ -75,11 +75,14 @@ module GameContent
 
     # The 'monsters' column is only for reading, but it shows when ids no longer mean what they did
     def note_outdated_names(row, ids)
+      return unless row.column?('monsters')
+
       names = row.names('monsters')
       expected = ids.map { |id| @monster_sheet.find(id).name }
-      return if names.empty? || names.sort == expected.sort
+      return if names.sort == expected.sort
 
-      row.note("dropped_by_monsters means #{expected.join(', ')}, but 'monsters' says #{names.join(', ')}")
+      row.note("dropped_by_monsters means #{expected.join(', ').presence || 'no monsters'}, " \
+               "but 'monsters' #{names.any? ? "says #{names.join(', ')}" : 'is empty'}. The ids count.")
     end
 
     def changed_drops(before, after)

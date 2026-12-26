@@ -48,10 +48,13 @@ module GameContent
     end
 
     def import
+      sources = ItemSources.new(items: @items, report: @report)
+      sources.remember
       NamesInCode.new(monsters: @monsters, items: @items, report: @report).call
       MonsterImporter.new(@monsters, report: @report).call
       ItemImporter.new(@items, monsters: @monsters, report: @report).call
       TradeOfferImporter.new(@trade_offers, items: @items, report: @report).call
+      sources.call unless @report.problems?
     end
 
     def wait_for_other_imports

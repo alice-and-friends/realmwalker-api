@@ -38,6 +38,10 @@ module GameContent
       !draft? && !retired?
     end
 
+    def column?(column)
+      @cells.header?(column)
+    end
+
     def text(column)
       value = @cells[column]&.strip.presence
       return value unless value&.match?(FORMULA_ERROR)

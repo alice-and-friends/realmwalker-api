@@ -6,6 +6,7 @@ require 'csv'
 # The test database already matches lib/seeds. Each test changes a copy of the CSV files and imports that.
 class GameContentImportTest < ActiveSupport::TestCase
   RUBY_NECKLACE = 7
+  SCARAB_AMULET = 11 # Only the Sphinx drops it
   LADYBUG = 174
   SHORTSWORD = 'Shortsword'
 
@@ -237,7 +238,57 @@ class GameContentImportTest < ActiveSupport::TestCase
     assert_equal 3, report.notes.grep(/Ruby Necklace/).size
   end
 
+  test 'notes that the names of the monsters are gone, but keeps the drops' do
+    edit('items.csv', SCARAB_AMULET, 'monsters' => '')
+    report = apply!
+
+    assert(report.notes.any? { |note| note.include?("(Scarab Amulet): dropped_by_monsters means Sphinx, but 'monsters' is empty") })
+    assert_empty report.changes
+  end
+
+  test 'notes an item that players can no longer get' do
+    edit('items.csv', SCARAB_AMULET, 'dropped_by_monsters' => '', 'monsters' => '')
+
+    assert_lost 'Scarab Amulet'
+  end
+
+  test 'an item is also lost when the only monster that drops it is retired' do
+    edit('monsters.csv', Monster.find_by!(name: 'Sphinx').id, 'retired' => 'TRUE')
+
+    assert_lost 'Scarab Amulet'
+  end
+
+  test 'an item of a type that monsters never drop is lost without a shop' do
+    edit('items.csv', SCARAB_AMULET, 'type' => 'Miscellaneous', 'rarity' => 'Common')
+
+    assert_lost 'Scarab Amulet'
+  end
+
+  test 'an item that a shop sells is not lost' do
+    edit('items.csv', SCARAB_AMULET, 'dropped_by_monsters' => '', 'monsters' => '')
+    edit('trade offers.csv', SCARAB_AMULET, 'jeweller_sell' => '$90,000')
+
+    assert_empty apply!.notes.grep(/Scarab Amulet.*no longer get/)
+  end
+
+  test 'a retired item is not noted as lost' do
+    edit('items.csv', SCARAB_AMULET, 'retired' => 'TRUE')
+
+    assert_empty apply!.notes.grep(/Scarab Amulet/)
+  end
+
+  test 'items that players could never get are together in one note' do
+    notes = import.preview.notes.grep(/nothing drops, sells or hands out/)
+
+    assert_equal 1, notes.size
+    assert_includes notes.first, 'Golden Key'
+  end
+
   private
+
+  def assert_lost(name)
+    assert(import.preview.notes.any? { |note| note.include?("(#{name}): players can no longer get this") })
+  end
 
   def import
     GameContent::Import.new(directory: @directory)

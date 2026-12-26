@@ -26,6 +26,10 @@ The tests load the seeds through the same import, so a broken CSV file fails the
 - **Names used in code**, such as the starting equipment and what grows in mines, can't be renamed (`GameContent::NamesInCode`). Add a name there when new code looks something up by name.
 - **Infinite money:** no shop may buy an item for more than another sells it for.
 
+## Notes in the preview
+
+Notes don't stop an import. Besides outdated names, they point out items that players have no way to get: no spawning monster drops them, no shop sells them, and the code doesn't hand them out. An item that this import makes unobtainable gets its own note. Those that already were are listed together. Monsters only ever drop equipment, valuables and creature products (`LootGenerator::DROPPED_TYPES`), so other types need a shop or code.
+
 ## Not imported
 
 - `drop_max_amount`: every item drops one at a time, because the client can't show stacks yet (Alice, 2026-12-26). 13 items have a higher number in the sheet.

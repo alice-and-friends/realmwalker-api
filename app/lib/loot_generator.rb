@@ -11,6 +11,8 @@ class LootGenerator
     'epic' => 0.02,       # 1 in 50
     'legendary' => 0.01,  # 1 in 100
   }.freeze
+  # What a monster can drop: the other types are never picked, whatever its loot table says
+  DROPPED_TYPES = (Item::EQUIPMENT_TYPES + %w[valuable creature_product]).freeze
   GOLD_RANGES = {
     1 => 3..20,      # Range: 17   Average: 11.5
     2 => 5..40,      # Range: 35   Average: 22.5
