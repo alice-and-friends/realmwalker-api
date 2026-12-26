@@ -212,6 +212,41 @@ class UserTest < ActiveSupport::TestCase
     # Dungeon has item
     assert_includes dungeon.inventory_items, particular_item
   end
+  test 'a dungeon without an inventory gets one for the items and the piece of equipment a dead user loses' do
+    user = generate_test_user
+    user.gain_item(Item.find_by!(name: 'Opal'))
+    user = User.find(user.id) # Equipped items are memoized
+    user.define_singleton_method(:rand) { |*| 1 } # 1 in 10: loses equipment too
+    dungeon = Dungeon.create!
+    dungeon.inventory # Loaded, then removed by someone else, e.g. a search
+    Inventory.find_by!(realm_location: dungeon).destroy!
+
+    _, changes = user.handle_death(dungeon)
+    taken = Dungeon.find(dungeon.id).inventory.inventory_items
+    assert changes[:equipment_lost]
+    assert_equal changes[:items_lost].sort, taken.map(&:name).sort
+    assert_equal 2, taken.size
+    assert taken.none?(&:equipped?)
+  end
+  test 'a death where the items cannot be moved changes nothing' do
+    user = generate_test_user
+    user.gains_or_loses_xp(700)
+    2.times { user.gain_item(Item.find_by!(name: 'Opal')) }
+    dungeon = Dungeon.create!
+    dungeon.inventory # Loaded, then removed by someone else
+    Inventory.find_by!(realm_location: dungeon).destroy!
+    moved = 0
+    InventoryItem.define_method(:refuse_second) { throw :abort if (moved += 1) == 2 }
+    InventoryItem.before_save(:refuse_second)
+    assert_raises(ActiveRecord::RecordNotSaved) { user.handle_death(dungeon) }
+
+    assert_equal 700, user.reload.xp
+    assert_equal 2, user.inventory.inventory_items.where(is_equipped: false).count
+    assert_nil Dungeon.find(dungeon.id).inventory
+  ensure
+    InventoryItem.skip_callback(:save, :before, :refuse_second)
+    InventoryItem.remove_method(:refuse_second)
+  end
   test "user can't have dirty name" do
     user = generate_test_user
 
