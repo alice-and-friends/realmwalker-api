@@ -150,9 +150,16 @@ class Dungeon < RealmLocation
   end
 
   # An active dungeon at 0 HP is defeated (HpLedger, Battle#end!). An expired one is off the map already and stays
-  # expired. The caller holds this dungeon's lock.
+  # expired, unless a battle is won (defeated_by_win!). The caller holds this dungeon's lock.
   def defeated_if_down!
     defeated! if active? && self[:hp].to_i.zero?
+  end
+
+  # For a won battle (Battle#end!). A dungeon that expired during it comes back as a battle site (Alice, 2026-12-26), but
+  # not one that was a site before. The caller holds this dungeon's lock.
+  def defeated_by_win!
+    defeated_if_down!
+    defeated! if expired? && defeated_at.nil?
   end
 
   CHANGED_BY_DEFEAT = %i[status defeated_at expiry_job_id expires_at].freeze
@@ -191,11 +198,11 @@ class Dungeon < RealmLocation
   end
 
   def cancel_expiration!
-    return unless expiry_job_id
+    return unless expiry_job_id || expires_at # A boss expires dungeons without a job
 
     Dungeon.transaction do
       # Redis can't be rolled back, so the job is only deleted once this has been committed
-      self.class.connection.add_transaction_record(ExpiryJobDeletion.new(expiry_job_id))
+      self.class.connection.add_transaction_record(ExpiryJobDeletion.new(expiry_job_id)) if expiry_job_id
       update!(expiry_job_id: nil, expires_at: nil)
     end
   end
