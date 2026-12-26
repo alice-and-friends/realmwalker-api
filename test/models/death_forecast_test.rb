@@ -2,6 +2,7 @@
 
 require 'test_helper'
 require 'support/fixed_condition_numbers'
+require 'minitest/mock'
 
 # dies_in_seconds in Regenerates#hp_report. Each forecast is compared with what settling every second really does.
 # Pinned numbers (FixedConditionNumbers): poison 3 and bleeding 2 damage per stack every 60 seconds, 12.5 HP per hour.
@@ -94,5 +95,18 @@ class DeathForecastTest < ActiveSupport::TestCase
     assert_equal 60, @player.hp_report[:dies_in_seconds]
     assert_equal before, [@player.reload.attributes.except('auth0_user_data'), @player.conditions.reload.map(&:attributes), ConditionTick.count]
     assert_equal 0, Action.deaths_of(@player).count
+  end
+
+  # What the database gives them in depends on where the rows are, and the error only came when the broken one was last
+  test 'a condition with impossible numbers is left out, in whatever order they are loaded' do
+    broken = @player.apply_condition!('poison', source: Dungeon.create!)
+    healthy = @player.apply_condition!('poison')
+    set_hp(6)
+    Condition.where(id: broken.id).update_all(expires_at: 'infinity')
+    [broken, healthy].each(&:reload)
+
+    [[broken, healthy], [healthy, broken]].each do |conditions|
+      @player.stub(:conditions_active_at, conditions) { assert_equal 120, @player.hp_report[:dies_in_seconds] }
+    end
   end
 end
