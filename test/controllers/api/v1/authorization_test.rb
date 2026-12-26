@@ -15,9 +15,9 @@ class Api::V1::AuthorizationTest < ActionDispatch::IntegrationTest
     @user.update!(email: 'jane@example.com')
   end
 
-  def token(key: KEY, **claims)
+  def token(key: KEY, kid: KID, **claims)
     payload = { iss: Auth0Helper.domain_url, aud: ENV.fetch('AUTH0_AUDIENCE'), sub: 'auth0|test', exp: 1.hour.from_now.to_i }
-    JWT.encode(payload.merge(claims), key, 'RS256', kid: KID)
+    JWT.encode(payload.merge(claims), key, 'RS256', kid: kid)
   end
 
   def key_set
@@ -28,10 +28,12 @@ class Api::V1::AuthorizationTest < ActionDispatch::IntegrationTest
     type.new('1.1', code.to_s, '').tap { |answer| answer.define_singleton_method(:body) { body } }
   end
 
-  def get_me(authorization, jwks: key_set, auth0_user: -> { flunk 'asked Auth0 who a rejected token belongs to' })
+  # jwks and userinfo: what Auth0 answers, or the error that connecting to it raises
+  def get_me(authorization, jwks: key_set, userinfo: -> { flunk 'asked Auth0 who a rejected token belongs to' })
+    answer = ->(result) { ->(*_args, **_options) { result.respond_to?(:call) ? result.call : result } }
     Rails.stub(:env, ActiveSupport::StringInquirer.new('development')) do
-      Auth0Helper.stub(:jwks, jwks) do
-        Auth0Helper.stub(:get_user, ->(_token) { auth0_user.call }) do
+      Net::HTTP.stub(:get_response, answer.call(jwks)) do
+        Net::HTTP.stub(:start, answer.call(userinfo)) do
           capture_io { get '/api/v1/users/me', headers: generate_headers.merge('Authorization' => authorization).compact }
         end
       end
@@ -44,7 +46,8 @@ class Api::V1::AuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test 'a valid token is accepted' do
-    get_me "Bearer #{token}", auth0_user: -> { [Auth0UserData.new({ email: @user.email, sub: 'auth0|test', given_name: 'Jane', family_name: 'Doe' }), nil] }
+    profile = { email: @user.email, sub: 'auth0|test', given_name: 'Jane', family_name: 'Doe' }
+    get_me "Bearer #{token}", userinfo: auth0_answer(Net::HTTPOK, 200, profile.to_json)
     assert_response :ok
     assert_equal @user.id, response.parsed_body['id']
   end
@@ -71,6 +74,11 @@ class Api::V1::AuthorizationTest < ActionDispatch::IntegrationTest
     assert_unauthorized 'Bad credentials'
   end
 
+  test 'a token that names an unknown key gives 401' do
+    get_me "Bearer #{token(kid: 'unknown')}"
+    assert_unauthorized 'Bad credentials'
+  end
+
   test 'a token signed with the wrong key gives 401' do
     get_me "Bearer #{token(key: OTHER_KEY)}"
     assert_unauthorized 'Bad credentials'
@@ -83,10 +91,38 @@ class Api::V1::AuthorizationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'a token that Auth0 no longer accepts, e.g. after a revoked login, gives 401' do
+    [[Net::HTTPUnauthorized, 401], [Net::HTTPForbidden, 403]].each do |type, code|
+      get_me "Bearer #{token}", userinfo: auth0_answer(type, code, 'Unauthorized') # Not JSON
+      assert_unauthorized 'Bad credentials'
+    end
+  end
+
+  test 'too many requests to Auth0 gives 429' do
+    get_me "Bearer #{token}", userinfo: auth0_answer(Net::HTTPTooManyRequests, 429, 'Too Many Requests')
+    assert_response :too_many_requests
+    assert_equal({ 'message' => 'Too many requests' }, response.parsed_body)
+  end
+
   # Not 401: the token may be fine, so the client shouldn't log the player out
-  test 'when the keys of Auth0 cannot be fetched, the token is not accepted' do
-    get_me "Bearer #{token}", jwks: auth0_answer(Net::HTTPServiceUnavailable, 503, '')
-    assert_response :internal_server_error
-    assert_equal({ 'message' => 'Unable to verify credentials' }, response.parsed_body)
+  test 'when Auth0 fails or cannot be reached, the token is not accepted and the answer is 500' do
+    failures = [
+      auth0_answer(Net::HTTPServiceUnavailable, 503, '<html>'),
+      auth0_answer(Net::HTTPOK, 200, '<html>'),
+      -> { raise SocketError },
+      -> { raise Errno::ECONNREFUSED },
+      -> { raise Net::OpenTimeout },
+      -> { raise Net::ReadTimeout },
+      -> { raise OpenSSL::SSL::SSLError },
+      -> { raise EOFError },
+      -> { raise Net::HTTPHeaderSyntaxError },
+    ]
+    broken_key = auth0_answer(Net::HTTPOK, 200, { keys: [{ kty: 'RSA', kid: KID }] }.to_json)
+    failures.flat_map { |failure| [{ jwks: failure }, { userinfo: failure }] }.push({ jwks: broken_key }).each do |failing|
+      get_me "Bearer #{token}", **failing
+      assert_response :internal_server_error
+      assert_equal({ 'message' => 'Unable to verify credentials' }, response.parsed_body)
+    end
+    assert_nil @user.reload.access_token
   end
 end
