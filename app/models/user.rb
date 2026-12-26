@@ -267,51 +267,9 @@ class User < ApplicationRecord
     )
   end
 
+  # All or nothing: what it returns as lost is really gone from the player.
   def handle_death(dungeon = nil)
-    inventory_changes = {
-      inventory_lost: false,
-      equipment_lost: false,
-      amulet_of_loss_consumed: false,
-      amulet_of_life_consumed: false,
-      items_lost: [], # Names, one per item
-    }
-
-    if amulet_of_life.present?
-      xp_level_change = gains_or_loses_xp(0)
-      amulet_of_life.destroy!
-      inventory_changes[:amulet_of_life_consumed] = true
-    else
-      xp_level_change = gains_or_loses_xp(death_xp_penalty)
-
-      if amulet_of_loss.present?
-        amulet_of_loss.destroy!
-        inventory_changes[:amulet_of_loss_consumed] = true
-      else
-        inventory_changes[:items_lost] += inventory_items.where(is_equipped: false).includes(:item).map(&:name)
-        if dungeon
-          # Move inventory contents to the dungeon's inventory
-          inventory_items.where(is_equipped: false).update(inventory: dungeon.inventory)
-        else
-          inventory_items.where(is_equipped: false).destroy_all
-        end
-        inventory_changes[:inventory_lost] = true
-
-        # 10% chance of equipment loss
-        if equipped_items.empty? == false && rand(1..10) == 1
-          lost_equipment = equipped_items.sample
-          inventory_changes[:items_lost] << lost_equipment.name
-          if dungeon
-            # Move a random equipment piece to the dungeon's inventory
-            lost_equipment.update(inventory: dungeon.inventory, is_equipped: false)
-          else
-            lost_equipment.destroy! # TODO: Should use InventoryTransaction
-          end
-          inventory_changes[:equipment_lost] = true
-        end
-      end
-    end
-
-    [xp_level_change, inventory_changes]
+    transaction { apply_death(dungeon && Dungeon.lock.find_by(id: dungeon.id)) }
   end
 
   def give_starting_equipment
@@ -452,6 +410,57 @@ class User < ApplicationRecord
   end
 
   private
+
+  # dungeon: freshly loaded and locked, before anything is written to the player (the order of ConditionLocks), so two
+  # players who die there at once don't both create an inventory for it
+  def apply_death(dungeon)
+    inventory_changes = {
+      inventory_lost: false,
+      equipment_lost: false,
+      amulet_of_loss_consumed: false,
+      amulet_of_life_consumed: false,
+      items_lost: [], # Names, one per item
+    }
+
+    if amulet_of_life.present?
+      xp_level_change = gains_or_loses_xp(0)
+      amulet_of_life.destroy!
+      inventory_changes[:amulet_of_life_consumed] = true
+    else
+      xp_level_change = gains_or_loses_xp(death_xp_penalty)
+
+      if amulet_of_loss.present?
+        amulet_of_loss.destroy!
+        inventory_changes[:amulet_of_loss_consumed] = true
+      else
+        inventory_changes[:items_lost] += inventory_items.where(is_equipped: false).includes(:item).map(&:name)
+        if dungeon
+          # Move inventory contents to the dungeon's inventory. It gets one when it is created, but searching it or a
+          # win in the old battle removes that. update! because the items are reported as lost: never keep them silently.
+          dungeon_inventory = dungeon.inventory || dungeon.create_inventory!
+          inventory_items.where(is_equipped: false).each { |item| item.update!(inventory: dungeon_inventory) }
+        else
+          inventory_items.where(is_equipped: false).destroy_all
+        end
+        inventory_changes[:inventory_lost] = true
+
+        # 10% chance of equipment loss
+        if equipped_items.empty? == false && rand(1..10) == 1
+          lost_equipment = equipped_items.sample
+          inventory_changes[:items_lost] << lost_equipment.name
+          if dungeon
+            # Move a random equipment piece to the dungeon's inventory
+            lost_equipment.update!(inventory: dungeon_inventory, is_equipped: false)
+          else
+            lost_equipment.destroy! # TODO: Should use InventoryTransaction
+          end
+          inventory_changes[:equipment_lost] = true
+        end
+      end
+    end
+
+    [xp_level_change, inventory_changes]
+  end
 
   def set_default_preferences
     self.preferences ||= {}

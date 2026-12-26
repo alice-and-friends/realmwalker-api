@@ -7,7 +7,7 @@ Inspired by Tibia (Alice): you die, you pay for it, you acknowledge it in a dial
 ## Rules
 
 - **Dead means 0 HP outside battle.** Nothing regenerates or heals at 0 HP, so a dead player stays dead until they respawn. During a battle, a player at 0 HP is dead once the battle ends, which happens in the same round.
-- **Dying in battle** applies `User#handle_death(dungeon)`: xp loss, lost items go to the dungeon, the amulets of life and loss work as before. This happens in `Battle#end!`, whatever the reason the battle ended. Whoever reaches 0 HP first loses, so you never die in a battle you win ([battles.md](battles.md)).
+- **Dying in battle** applies `User#handle_death(dungeon)`: xp loss, lost items go to the dungeon (which gets an inventory if it has none; if they can't be moved, the death is rolled back, so what is listed as lost is really gone), the amulets of life and loss work as before. This happens in `Battle#end!`, whatever the reason the battle ended. Whoever reaches 0 HP first loses, so you never die in a battle you win ([battles.md](battles.md)).
 - **Dying outside battle** (e.g. poison on the map) costs the same (Alice, 2026-12-25). There is no dungeon to hold the lost items, so they are **deleted**. To change that: `Mortal::PENALTIES_OUTSIDE_BATTLE`.
 - **Respawning** gives full HP, restarts regeneration and clears harmful conditions (Alice, 2026-12-25). To change that: `Mortal::RESPAWN_CLEARS_HARMFUL_CONDITIONS`.
 - **Respawn first** (Alice, 2026-12-25): a dead player can look around, but can't change anything in the game until they respawn. See below.
