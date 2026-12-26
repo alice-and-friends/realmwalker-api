@@ -16,6 +16,7 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
     @items_before = @user.inventory_items.ids
     @user_before = @user.attributes.slice('hp', 'max_hp', 'hp_regen_settled_at', 'hp_regen_progress', 'xp', 'level')
     @dungeon = Dungeon.create!
+    @drops_before = @dungeon.monster.lootable_items.to_a
     [@user, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
     @battle = Battle.start!(@user, @dungeon)
   end
@@ -23,6 +24,7 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
   teardown do
     Condition.where(subject: [@user, @dungeon]).delete_all
     @battle.reload.destroy!
+    @dungeon.monster.lootable_items = @drops_before # Or later tests find other drops than in the sheets
     Dungeon.find_by(id: @dungeon.id)&.destroy!
     @user.inventory.reload.update_columns(gold: @gold_before)
     gained_items.delete_all
