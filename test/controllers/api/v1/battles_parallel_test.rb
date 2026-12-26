@@ -114,4 +114,20 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
     answer = at_once(method(:show), change: -> { Dungeon.find(@dungeon.id).destroy! }).first
     assert_equal ['abandoned', nil], answer['battle'].values_at('status', 'opponent')
   end
+
+  # Here because it needs a real transaction to roll back
+  test 'leaving a battle tries again after a deadlock' do
+    calls = 0
+    original = BattleRoundResolver.method(:new)
+    deadlock_first = ->(*args, **options) { (calls += 1) == 1 ? raise(ActiveRecord::Deadlocked, 'deadlock') : original.call(*args, **options) }
+    battle = Battle.find_by!(opponent_id: @dungeon.id)
+    BattleRoundResolver.stub(:new, deadlock_first) { assert_equal 'fled', BattleEscape.flee!(battle).end_reason }
+    assert_equal 2, calls
+
+    always = ->(*, **) { raise ActiveRecord::Deadlocked, 'deadlock' }
+    battle = Battle.start!(User.find(battle.player_id), Dungeon.find(@dungeon.id))
+    BattleRoundResolver.stub(:new, always) { assert_raises(ActiveRecord::Deadlocked) { BattleEscape.flee!(battle) } }
+    assert battle.reload.battle_ongoing?
+    battle.destroy!
+  end
 end

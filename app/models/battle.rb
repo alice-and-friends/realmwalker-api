@@ -4,7 +4,8 @@
 # end! or abandon!: they pause and resume the players' condition clocks and decide which conditions are carried out of
 # the battle. Setting the status directly skips that and leaves the player paused. See docs/conditions.md.
 class Battle < ApplicationRecord
-  END_REASONS = %w[won lost died fled timed_out abandoned].freeze # 'died' and 'timed_out' are unused for now
+  END_REASONS = %w[won lost died fled timed_out abandoned].freeze # 'died' is unused for now
+  TIMEOUT = 24.hours # Alice, 2026-12-26. See BattleEscape
 
   class NotOngoing < StandardError; end
   class StaleTurn < StandardError; end # Not the next turn
@@ -40,7 +41,8 @@ class Battle < ApplicationRecord
   scope :ongoing_for, lambda { |user|
     ongoing.where(player_id: user.id).or(ongoing.where(opponent_type: User.polymorphic_name, opponent_id: user.id))
   }
-  scope :stale, -> { ongoing.where('updated_at < ?', 1.hour.ago) }
+  # Nobody has played a turn for TIMEOUT: each round touches the battle
+  scope :stale, -> { ongoing.where('battles.updated_at < ?', TIMEOUT.ago) }
 
   def self.with_preloads
     includes(
@@ -98,20 +100,17 @@ class Battle < ApplicationRecord
     ).play!
   end
 
-  # What this participant needs to find the battle again: which one, and against whom. The name is nil if
-  # the dungeon's row is gone without its callbacks, which would have ended the battle; it still has to be ended.
+  # What this participant needs to find the battle again, or to leave it without opening it. The client shows this
+  # before anything else, on every start, so it must not fail on a broken battle: then only the id is there.
   def summary_for(user)
-    other_type, other_id, other = if player_id == user.id
-                                    [opponent_type, opponent_id, opponent]
-                                  else
-                                    [User.polymorphic_name, player_id, player]
-                                  end
-    {
-      id: id,
-      opponent_type: other_type == User.polymorphic_name ? 'user' : 'dungeon', # The column says RealmLocation
-      opponent_id: other_id,
-      opponent_name: other&.name,
-    }
+    other = player_id == user.id ? opponent : player
+    raise ActiveRecord::RecordNotFound, 'the opponent is gone' if other.nil?
+
+    dungeon = other.is_a?(Dungeon)
+    { id: id, opponent_type: dungeon ? 'dungeon' : 'user', opponent_id: other.id, opponent_name: other.name, opponent_icon: (other.icon if dungeon) }
+  rescue StandardError => e
+    Rails.logger.error "Battle ##{id} (user #{user.id}): can't read the opponent. #{e.class}: #{e.message.truncate(500)}"
+    { id: id, opponent_type: nil, opponent_id: nil, opponent_name: nil, opponent_icon: nil }
   end
 
   def next_turn
@@ -172,7 +171,7 @@ class Battle < ApplicationRecord
     Action.deaths_of(player).find_by(battle_id: id)&.death_summary
   end
 
-  # Cleans up a battle that nobody will finish. Players use 'flee' instead.
+  # Cleans up a battle that nobody will finish. Players use 'flee' instead, or BattleEscape from outside the battle.
   def abandon!
     end!(reason: 'abandoned')
   end
@@ -180,13 +179,15 @@ class Battle < ApplicationRecord
   # Applies the battle_end rule to the conditions this participant got in this battle. The caller holds its lock.
   # Removed ones are just deleted (no on_expire); their ticks stay in the log.
   def release_conditions_of!(participant, now)
-    participant.conditions.where(battle_id: id).order(:id).each do |condition|
-      next condition.destroy! if condition.battle_end_rule == 'remove'
+    participant.conditions.where(battle_id: id).order(:id).each { |condition| release_condition!(participant, condition, now) }
+  end
 
-      condition.resume!(now) unless participant.conditions_paused? # A dungeon: real time from now on
-      existing = same_condition_outside_battle(participant, condition)
-      existing ? existing.absorb!(condition, now) : condition.update!(battle: nil)
-    end
+  def release_condition!(participant, condition, now)
+    return condition.destroy! if condition.battle_end_rule == 'remove'
+
+    condition.resume!(now) unless participant.conditions_paused? # A dungeon: real time from now on
+    existing = same_condition_outside_battle(participant, condition)
+    existing ? existing.absorb!(condition, now) : condition.update!(battle: nil)
   end
 
   # The participants with a condition clock that stands still during the battle

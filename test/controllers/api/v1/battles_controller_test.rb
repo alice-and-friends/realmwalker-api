@@ -250,19 +250,54 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_not @user.reload.conditions_paused?
   end
 
-  test "abandoning doesn't dodge death or a condition that prevents acting" do
+  test "abandoning doesn't dodge death" do
     battle = started_battle
-    @user.apply_condition!('test_stun', source: @dungeon, battle: battle)
-    post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
-    assert_response :unprocessable_entity
-    assert battle.reload.battle_ongoing?
-
-    @user.remove_condition!('test_stun')
     @user.update_columns(hp: 0)
-    post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
-    assert_response :ok
+    abandon(battle)
     assert_equal 'lost', json['battle']['endReason']
     assert_not_nil json['battle']['death']
+  end
+
+  test 'abandoning works while a condition prevents acting' do
+    battle = started_battle
+    @user.apply_condition!('test_stun', source: @dungeon, battle: battle)
+    act(battle, 'flee')
+    assert_response :unprocessable_entity
+    abandon(battle)
+    assert_equal 'fled', json['battle']['endReason']
+  end
+
+  def abandon(battle)
+    post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
+    assert_response :ok
+  end
+
+  def logged_errors(&block)
+    errors = []
+    Rails.logger.stub(:error, ->(message = nil, &_block) { errors << message }, &block)
+    errors
+  end
+
+  test 'abandoning works when settling, the round and the report all fail' do
+    battle = started_battle
+    @user.apply_condition!('poison', source: @dungeon, battle: battle).update_columns(source_type: 'Nonsense')
+    assert_raises(NameError) { @user.settle! }
+
+    errors = logged_errors { 2.times { abandon(battle) } }
+    assert_equal({ 'ended' => true, 'battleId' => battle.id }, json)
+    assert_equal 'abandoned', battle.reload.end_reason
+    assert_not @user.reload.conditions_paused?
+    assert_equal ['flee', 'Battle#end!', 'the report', 'the report'], (errors.map { |error| error[/: (.*?) failed\./, 1] })
+    assert(errors.all? { |error| error.include?("##{battle.id} (user #{@user.id})") && error.include?('NameError') })
+  end
+
+  test 'a forgotten battle is not in the way of a new one' do
+    battle = started_battle
+    Timecop.freeze(24.hours.from_now + 1.second)
+    start(Dungeon.create!)
+    assert_response :created
+    assert_equal 'timed_out', battle.reload.end_reason
+    assert_not_equal battle.id, json['battleId']
   end
 
   test 'a battle whose dungeon is gone can still be abandoned' do

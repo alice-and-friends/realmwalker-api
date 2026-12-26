@@ -100,7 +100,8 @@ class Api::V1::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_nil my_battle
 
     battle = Battle.start!(me, dungeon)
-    expected = { 'id' => battle.id, 'opponentType' => 'dungeon', 'opponentId' => dungeon.id, 'opponentName' => dungeon.name }
+    expected = { 'id' => battle.id, 'opponentType' => 'dungeon', 'opponentId' => dungeon.id, 'opponentName' => dungeon.name,
+                 'opponentIcon' => dungeon.monster.name.gsub(/[\s_]+/, '-').downcase }
     assert_equal expected, my_battle
     patch '/api/v1/users/me', headers: generate_headers, params: { user: { display_name: 'Bubblegum' } }
     assert_equal expected, response.parsed_body['battle']
@@ -109,14 +110,21 @@ class Api::V1::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_nil my_battle
   end
 
-  test 'a battle whose dungeon is gone is still mine to end' do
-    dungeon = Dungeon.create!
-    battle = Battle.start!(User.first, dungeon)
-    dungeon.inventory.destroy!
-    dungeon.delete # Without the callbacks: destroying it ends the battle
-    assert_equal({ 'id' => battle.id, 'opponentType' => 'dungeon', 'opponentId' => dungeon.id, 'opponentName' => nil }, my_battle)
+  test 'a battle whose opponent cannot be read still has its id, so it can be left' do
+    battle = Battle.start!(User.first, Dungeon.create!)
+    gone = { opponent_id: SecureRandom.uuid }
+    nonsense = { opponent_type: 'Nonsense' }
+    [gone, nonsense].each do |broken|
+      battle.update_columns(opponent_type: 'RealmLocation', **broken)
+      errors = []
+      Rails.logger.stub(:error, ->(message = nil, &_block) { errors << message }) do
+        assert_equal({ 'id' => battle.id, 'opponentType' => nil, 'opponentId' => nil, 'opponentName' => nil, 'opponentIcon' => nil }, my_battle)
+      end
+      assert_equal 1, errors.size
+      assert_match(/Battle ##{battle.id} /, errors.first)
+    end
 
-    post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
+    Rails.logger.stub(:error, nil) { post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers }
     assert_response :ok
     assert_nil my_battle
   end
@@ -124,7 +132,7 @@ class Api::V1::UsersControllerTest < ActionDispatch::IntegrationTest
   test 'in a battle between players, each sees the other' do
     me, other = me_and_another
     battle = Battle.start!(me, other)
-    expected = { 'id' => battle.id, 'opponentType' => 'user', 'opponentId' => other.id, 'opponentName' => other.name }
+    expected = { 'id' => battle.id, 'opponentType' => 'user', 'opponentId' => other.id, 'opponentName' => other.name, 'opponentIcon' => nil }
     assert_equal expected, my_battle
     battle.end!(reason: 'fled')
 

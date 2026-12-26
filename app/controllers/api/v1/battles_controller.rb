@@ -43,25 +43,27 @@ class Api::V1::BattlesController < Api::V1::ApiController
     render json: { error: 'stale_turn', battle: current_report }, status: :conflict
   end
 
-  # Leaving a battle is fleeing, so it can't be used to dodge death or a condition that prevents acting.
-  # Without an opponent (its dungeon was deleted) there is nothing to flee from, and no other way out.
+  # Leaves the battle from outside it, by fleeing. Works even if the battle is broken (BattleEscape), so it doesn't depend
+  # on anything that reads the battle's or the player's state either: not on settling, nor on the report.
   # Safe to repeat: a battle that has already ended is returned as it is.
   def abandon
-    if @battle.opponent
-      @battle.take_turn!(action_type_key: 'flee', turn: @battle.next_turn)
-    else
-      @battle.abandon!
-    end
+    BattleEscape.flee!(@battle)
     render_battle
-  rescue Battle::NotOngoing
-    render_battle
-  rescue Battle::InvalidMove => e
-    render json: { error: 'invalid_move', message: e.message }, status: :unprocessable_entity
-  rescue Battle::StaleTurn
-    render json: { error: 'stale_turn', battle: current_report }, status: :conflict
+  rescue *BattleEscape::TEMPORARY_ERRORS
+    raise
+  rescue StandardError => e
+    raise if Battle.ongoing.exists?(id: @battle.id)
+
+    BattleEscape.log_failure('the report', @battle.id, [@current_user.id], e)
+    render json: { ended: true, battle_id: @battle.id }
   end
 
   private
+
+  # abandon must work even if settling fails. BattleEscape and current_report settle what they use.
+  def skip_settling?
+    super || action_name == 'abandon'
+  end
 
   def render_battle
     render json: { battle: current_report }
@@ -90,6 +92,8 @@ class Api::V1::BattlesController < Api::V1::ApiController
 
   def render_ongoing_battle
     battle = Battle.ongoing_for(@current_user).first
+    # BattleTimeoutWorker normally does this, but a forgotten battle must not be in the way until it runs
+    battle = nil if battle && Battle.stale.exists?(battle.id) && !BattleEscape.time_out!(battle).battle_ongoing?
     return false if battle.nil?
 
     if battle.player_id == @current_user.id && battle.opponent_id == @opponent.id

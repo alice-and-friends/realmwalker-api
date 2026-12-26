@@ -52,13 +52,7 @@ class BattleReport
       max_hp: entity[:max_hp],
       conditions: self.class.conditions_of(entity, @battle),
     }
-    report[:icon] = icon_of(entity) if entity.is_a?(Dungeon)
+    report[:icon] = entity.icon if entity.is_a?(Dungeon)
     report
-  end
-
-  # The client's icon file name for a monster, /assets/icon/monster/<icon>.svg: its slug() of the monster's name.
-  # (The dungeon and monster JSON have no icon; the client derives it.)
-  def icon_of(dungeon)
-    dungeon.monster.name.gsub(/([a-z])([A-Z])/, '\1-\2').gsub(/[\s_]+/, '-').downcase
   end
 end
