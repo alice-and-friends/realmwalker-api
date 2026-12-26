@@ -280,15 +280,17 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'abandoning works when settling, the round and the report all fail' do
     battle = started_battle
-    @user.apply_condition!('poison', source: @dungeon, battle: battle).update_columns(source_type: 'Nonsense')
-    assert_raises(NameError) { @user.settle! }
+    @user.apply_condition!('poison', source: @dungeon, battle: battle)
 
-    errors = logged_errors { 2.times { abandon(battle) } }
+    errors = ConditionLocks.stub(:lock!, ->(*) { raise 'broken locks' }) do
+      assert_raises(RuntimeError) { @user.settle! }
+      logged_errors { 2.times { abandon(battle) } }
+    end
     assert_equal({ 'ended' => true, 'battleId' => battle.id }, json)
     assert_equal 'abandoned', battle.reload.end_reason
     assert_not @user.reload.conditions_paused?
     assert_equal ['flee', 'Battle#end!', 'the report', 'the report'], (errors.map { |error| error[/: (.*?) failed\./, 1] })
-    assert(errors.all? { |error| error.include?("##{battle.id} (user #{@user.id})") && error.include?('NameError') })
+    assert(errors.all? { |error| error.include?("##{battle.id} (user #{@user.id})") && error.include?('RuntimeError: broken locks') })
   end
 
   test 'a forgotten battle is not in the way of a new one' do

@@ -15,7 +15,8 @@
 # ConditionTick. Whole points go through the HpLedger; the fraction carries over in hp_regen_progress.
 # See #accrue_regeneration_to.
 #
-# Conditions whose type no longer exists in ConditionTypes are skipped and left in the table (Condition#known_type?).
+# Conditions whose type no longer exists in ConditionTypes, or whose numbers are impossible, are skipped and left in the
+# table (Condition#usable?).
 #
 # Reaching 0 HP is reported (Result#reached_zero). Outside battle a player dies of it, when HpLedger#apply! writes
 # the HP (Mortal, docs/death.md).
@@ -100,7 +101,7 @@ class ConditionEvaluator
   def turn_conditions(battle = nil)
     paused = @subject.conditions.paused
     paused = paused.where(battle_id: battle&.id) unless @subject.conditions_paused?
-    paused.where(timing: 'time').to_a.select(&:known_type?).sort_by { |condition| self.class.turn_order(condition) }
+    paused.where(timing: 'time').to_a.select(&:usable?).sort_by { |condition| self.class.turn_order(condition) }
   end
 
   # In a battle turn, what was applied first ticks first (Alice, 2026-12-25). Reapplying keeps the original place.
@@ -152,7 +153,7 @@ class ConditionEvaluator
   def advance_to_now
     start!
     start_regeneration!
-    conditions = @subject.conditions.due(@now).order(:id).to_a.select(&:known_type?)
+    conditions = @subject.conditions.due(@now).order(:id).to_a.select(&:usable?)
     expired = []
     tick_count = 0
     loop do

@@ -146,6 +146,10 @@ HP stays a stored column. It is only up to date after the subject is **settled**
 - **Battle turns:** a turn tick only counts as settling while the clock is paused; outside battle it does nothing.
 - **Changing `max_hp`** changes the regeneration rate, so saving a new `max_hp` settles the time until then at the old rate first (`HasConditions#settle_before_max_hp_change`). HP set in the same save is kept. `update_columns` and `update_all` skip this.
 - **Unknown condition types:** if a type is renamed or removed in code while a row still uses it, the row is skipped, kept in the table and reported once per process with `Rails.logger.error`, which reaches Sentry through `SentryLogger`. It never ticks or expires. Migrate such rows, or remove them with `remove_condition!('old_key')`. If the key comes back, ticks missed in between are applied, up to the expiry.
+- **Broken rows** (2026-12-26): values that validations refuse can still be in the table, e.g. after a maximum was lowered or an edit in SQL. Settling runs on almost every request, so it works around them and reports each once per process (`StoredProblems`). No damage is dropped if it can be worked out:
+  - More stacks than the maximum all count until the condition wears off. Reapplying neither adds nor removes any.
+  - A source of an unknown class (`source_type`) counts as gone (`ReadableSource`): the condition ticks, but nothing happens to the source.
+  - Impossible numbers (a tick interval or stacks below 1, an infinite time) can't be worked out, and could go on forever: skipped and kept like an unknown type (`Condition#usable?`). Applying the same condition again replaces such a row.
 - Known limits:
   - `settle!` and the other methods that lock a subject refresh the object they are called on: its HP, and its `conditions` and `condition_ticks`, which are queried again on the next read. Other objects of the same row are not refreshed.
   - The registry is per row, so an object loaded *before* its row was settled elsewhere in the same request still holds its older value (reload it).

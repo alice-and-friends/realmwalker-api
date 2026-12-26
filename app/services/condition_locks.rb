@@ -26,7 +26,8 @@ module ConditionLocks
   def writable_sources(subject)
     return [] unless subject.respond_to?(:conditions)
 
-    subject.conditions.where.not(source_id: nil).includes(:source).select { |condition| writes_source?(condition) }
+    # Not includes(:source): that raises for all of them if one has a source of an unknown class (ReadableSource)
+    subject.conditions.where.not(source_id: nil).select { |condition| writes_source?(condition) }
            .filter_map(&:source).select { |source| source.respond_to?(:max_hp) }
   end
 

@@ -56,6 +56,9 @@ module HasConditions
           scope.find_by(source_type: source&.class&.polymorphic_name, source_id: source&.id)
         end
 
+      # The new one would do nothing if it only added to one that is skipped, so it replaces it
+      condition = nil if condition && !condition.usable? && condition.destroy!
+
       if condition.nil?
         added = definition.stacking == 'stack' ? [stacks, definition.max_stacks].min : 1
         condition = scope.new(
@@ -71,7 +74,7 @@ module HasConditions
         )
       else
         before = condition.stacks
-        condition.stacks = [before + stacks, definition.max_stacks].min if definition.stacking == 'stack'
+        condition.stacks = condition.stacks_after_adding(stacks) if definition.stacking == 'stack'
         added = condition.stacks - before
         frame = condition.paused_at || now
         condition.expires_at = duration && frame + duration.seconds
@@ -163,7 +166,7 @@ module HasConditions
 
   # The active conditions for a client to show (GET /users/me), one entry per type, oldest first. Several sources of
   # the same type are added up: all their stacks, and the longest time left. Settle first: it describes the moment the
-  # subject was last settled, and writes nothing. Types that no longer exist do nothing, so they are left out.
+  # subject was last settled, and writes nothing. Those that do nothing (Condition#usable?) are left out.
   # - expires_in_seconds: rounded up, nil if it never expires or its clock is paused (in battle)
   # - next_tick_in_seconds: the soonest tick of any source, rounded up. nil if none is left or the clock is paused
   # - damage_per_tick: what that tick takes from the subject, only the sources that tick then. In battle, where every
@@ -171,7 +174,7 @@ module HasConditions
   #   A dungeon can have the same type from this battle and from outside it. Then both describe only this battle's.
   # - active: the conditions to report, by default all that are active (a battle passes those that count in it)
   def conditions_report(active = conditions_active_at(hp_regen_settled_at || Time.current))
-    known = active.select(&:known_type?).sort_by(&:id)
+    known = active.select(&:usable?).sort_by(&:id)
     now = Time.current
     known.group_by(&:key).map do |key, instances|
       {

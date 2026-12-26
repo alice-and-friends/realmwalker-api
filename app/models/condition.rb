@@ -5,6 +5,8 @@
 # What a tick does comes from the condition type's effects (ConditionTypes, docs/effects.md), scaled by stacks.
 # Ticks are applied lazily by ConditionEvaluator and every effect result is logged as a ConditionTick.
 class Condition < ApplicationRecord
+  include ReadableSource
+
   TIMINGS = %w[time turn].freeze # 'turn' is reserved for stun-style effects and not evaluated yet
 
   belongs_to :subject, polymorphic: true
@@ -16,9 +18,11 @@ class Condition < ApplicationRecord
   # Only when it's set: a row whose type was removed later must still be saveable (e.g. when a battle ends)
   validates :key, inclusion: { in: ->(_condition) { ConditionTypes.keys } }, if: -> { new_record? || will_save_change_to_key? }
   validates :timing, inclusion: { in: TIMINGS }
-  validates :tick_interval_seconds, numericality: { only_integer: true, greater_than: 0 }
-  validates :stacks, numericality: { only_integer: true, greater_than_or_equal_to: 1 }
-  validate :stacks_within_max
+  # Like the key, only when set: a row that is already wrong (see usable?), or has more stacks than a maximum that was
+  # lowered later, must still be saveable
+  validates :tick_interval_seconds, numericality: { only_integer: true, greater_than: 0 }, if: :will_save_change_to_tick_interval_seconds?
+  validates :stacks, numericality: { only_integer: true, greater_than_or_equal_to: 1 }, if: :will_save_change_to_stacks?
+  validate :stacks_within_max, if: :will_save_change_to_stacks?
   validates :applied_at, :next_tick_at, presence: true
   validate :must_expire_after_being_applied
 
@@ -42,6 +46,24 @@ class Condition < ApplicationRecord
     false
   end
 
+  # False if it can't be worked out what this does: its type is unknown, or its numbers are impossible (only possible if
+  # they were written past the validations). Such a condition does nothing, never expires and is reported. Its ticks could
+  # otherwise raise or go on forever, on every request.
+  # More stacks than the maximum are reported too, but they count: damage is never dropped if it can be worked out.
+  def usable?
+    return false unless known_type?
+
+    unless possible_numbers?
+      StoredProblems.report("condition #{id} numbers", "(#{key}) has impossible numbers, skipped: #{attributes.slice('stacks', 'tick_interval_seconds', 'next_tick_at', 'expires_at')}", self)
+      return false
+    end
+
+    if stacks > definition.max_stacks
+      StoredProblems.report("condition #{id} stacks", "(#{key}) has #{stacks} stacks, more than the maximum of #{definition.max_stacks}. They all count", self)
+    end
+    true
+  end
+
   def name
     known_type? ? definition.name : key.to_s.humanize
   end
@@ -51,7 +73,7 @@ class Condition < ApplicationRecord
   end
 
   def effects_for(trigger)
-    known_type? ? definition.effects_for(trigger) : []
+    usable? ? definition.effects_for(trigger) : []
   end
 
   # What one tick takes from whoever has it, before the limit at 0 HP
@@ -89,7 +111,7 @@ class Condition < ApplicationRecord
   # How many ticks it still has: the battle turns it lasts, in battle. nil = permanent.
   def ticks_left
     return if permanent?
-    return 0 unless ticks_remaining?
+    return 0 unless usable? && ticks_remaining?
 
     ((expires_at - next_tick_at) / tick_interval_seconds).floor + 1
   end
@@ -101,13 +123,13 @@ class Condition < ApplicationRecord
 
   # Paused conditions don't expire by the clock; in battle they run out by turns (ticks_remaining?)
   def expired?(now)
-    !paused? && expires_at.present? && expires_at <= now
+    !paused? && expires_at.acts_like?(:time) && expires_at <= now
   end
 
   # When settling next does something with this condition by time: its next tick that has effects, or its expiry.
   # nil if never: paused, permanent without tick effects, or a type that no longer exists (settling skips those).
   def next_change_at
-    return if paused? || !known_type?
+    return if paused? || !usable?
 
     ticks = timing == 'time' && ticks_remaining? && effects_for('on_tick').any?
     [(next_tick_at if ticks), expires_at].compact.min
@@ -143,9 +165,14 @@ class Condition < ApplicationRecord
     expires_at && (expires_at - (paused_at || now))
   end
 
+  # Up to the maximum, but never fewer than it has (see usable?)
+  def stacks_after_adding(added)
+    [stacks, [stacks + added, definition.max_stacks].min].max
+  end
+
   # Takes over another instance of the same condition: adds its stacks and keeps the longest time left
   def absorb!(other, now)
-    self.stacks = [stacks + other.stacks, definition.max_stacks].min if known_type? && definition.stacking == 'stack'
+    self.stacks = stacks_after_adding(other.stacks) if known_type? && definition.stacking == 'stack'
     left = [time_left(now), other.time_left(now)]
     self.expires_at = left.include?(nil) ? nil : (paused_at || now) + left.max
     other.destroy!
@@ -165,6 +192,11 @@ class Condition < ApplicationRecord
 
   private
 
+  def possible_numbers?
+    tick_interval_seconds.to_i.positive? && stacks.to_i.positive? &&
+      next_tick_at.acts_like?(:time) && (expires_at.nil? || expires_at.acts_like?(:time)) # Not 'infinity'
+  end
+
   def stacks_within_max
     return unless ConditionTypes.valid?(key) && stacks.is_a?(Integer)
 
@@ -172,7 +204,7 @@ class Condition < ApplicationRecord
   end
 
   def must_expire_after_being_applied
-    return if expires_at.nil? || applied_at.nil?
+    return unless expires_at.acts_like?(:time) && applied_at.acts_like?(:time)
 
     errors.add(:expires_at, 'must be after applied_at') if expires_at <= applied_at
   end
