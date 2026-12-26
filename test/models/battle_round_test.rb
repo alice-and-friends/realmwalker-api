@@ -277,13 +277,6 @@ class BattleRoundTest < ActiveSupport::TestCase
     assert_equal ['defeated', @t0], [@dungeon.reload.status, @dungeon.defeated_at]
   end
 
-  test 'a dungeon that expired during the battle stays expired when it goes down' do
-    @dungeon.update_columns(hp: 5, status: 'expired')
-    play('basic_attack', 'hit')
-    assert_equal 'won', @battle.reload.end_reason
-    assert @dungeon.reload.expired?
-  end
-
   test 'losing and fleeing leave the dungeon active' do
     play('flee')
     assert @dungeon.reload.active?

@@ -150,7 +150,7 @@ class Battle < ApplicationRecord
       # Whatever the reason the battle ended, a player at 0 HP is dead now (Mortal)
       down.each { |user| user.die_without_lock!(battle: battle, dungeon: locked_participants.grep(Dungeon).first) }
       # Normally HpLedger has done this already, but not if the HP was set to 0 some other way
-      locked_participants.grep(Dungeon).each(&:defeated_if_down!)
+      locked_participants.grep(Dungeon).each { |dungeon| reason == 'won' && winner == player ? dungeon.defeated_by_win! : dungeon.defeated_if_down! }
 
       locked_participants.each { |participant| HpLedger.refresh_hp!(participant) }
       callers_participants.zip(locked_participants) { |participant, copy| participant.sync_from_locked!(copy) }
