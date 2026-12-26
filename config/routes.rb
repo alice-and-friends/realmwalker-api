@@ -56,8 +56,6 @@ Rails.application.routes.draw do
         end
       end
       resources :dungeons, only: [:show] do
-        get 'analyze', to: 'dungeons#analyze', as: :analyze
-        post 'battle', to: 'dungeons#battle', as: :battle
         post 'search', to: 'dungeons#search', as: :search
       end
       resources :battles, only: %i[show create] do

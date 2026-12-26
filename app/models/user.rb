@@ -9,8 +9,6 @@ class User < ApplicationRecord
 
   LEVEL_XP_INCREMENT = 100
   MAX_XP = 1_000_000
-  BASE_ATTACK = 10
-  BASE_DEFENSE = 10
   ACHIEVEMENTS = %w[].freeze
 
   has_one :inventory, dependent: :destroy

@@ -11,7 +11,6 @@ class Api::V1::DeadPlayerLockdownTest < ActionDispatch::IntegrationTest
     base#create
     battles#create
     daily_rewards#claim
-    dungeons#battle
     dungeons#search
     inventory#set_equipped
     inventory_items#update

@@ -189,12 +189,6 @@ class DungeonDefeatTest < ActionDispatch::IntegrationTest
     post '/api/v1/battles', params: { battle: { opponentType: 'Dungeon', opponentId: @dungeon.id } }, headers: generate_headers, as: :json
     assert_response :unprocessable_entity
     assert_equal({ 'error' => 'cannot_start', 'reason' => 'opponent_defeated' }, json)
-
-    before = @user.reload.xp
-    post "/api/v1/dungeons/#{@dungeon.id}/battle", headers: generate_headers
-    assert_response :method_not_allowed
-    assert_equal ['message'], json.keys
-    assert_equal before, @user.reload.xp
   end
 
   test 'the map lists it as defeated' do
