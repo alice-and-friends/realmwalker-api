@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'minitest/mock'
 require 'support/fixed_condition_numbers'
 
 class ConditionTest < ActiveSupport::TestCase
@@ -15,6 +16,12 @@ class ConditionTest < ActiveSupport::TestCase
 
   teardown do
     Timecop.return
+  end
+
+  def logged_warnings(&block)
+    warnings = []
+    Rails.logger.stub(:warn, ->(message = nil, &_block) { warnings << message }, &block)
+    warnings
   end
 
   test 'condition types are defined and their effects are valid' do
@@ -137,6 +144,27 @@ class ConditionTest < ActiveSupport::TestCase
     poison = @player.apply_condition!('poison', source: @dragon, stacks: 4)
 
     assert_equal ConditionTypes.find('poison').max_stacks, poison.stacks
+  end
+
+  test 'asking for more stacks than the maximum in one call logs a warning' do
+    poison = nil
+    warnings = logged_warnings { poison = @player.apply_condition!('poison', source: @dragon, stacks: 10) }
+    assert_equal 5, poison.stacks
+    assert_equal ['⚠️ apply_condition!: 10 stacks of poison requested, but the maximum is 5. Added 5, it now has 5.'], warnings
+
+    @player.remove_condition!('poison')
+    @player.apply_condition!('poison', source: @dragon, stacks: 3)
+    warnings = logged_warnings { @player.apply_condition!('poison', source: @dragon, stacks: 6) }
+    assert_equal ['⚠️ apply_condition!: 6 stacks of poison requested, but the maximum is 5. Added 2, it now has 5.'], warnings
+  end
+
+  test 'reaching the maximum in normal play logs nothing' do
+    warnings = logged_warnings do
+      @player.apply_condition!('poison', source: @dragon, stacks: 5)
+      @player.apply_condition!('poison', source: @dragon, stacks: 5)
+      @player.apply_condition!('poison', source: @dragon)
+    end
+    assert_empty warnings
   end
 
   test 'unknown options are rejected, including a time' do

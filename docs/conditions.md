@@ -101,7 +101,7 @@ This replaces the earlier leaning that conditions tick by real time during battl
 | `source_type`, `source_id` (uuid, nullable) | Who caused it. Null for innate conditions such as regeneration |
 | `source_action_id` (nullable) | The action that applied it, when there is one |
 | `tick_interval_seconds` | Time between ticks |
-| `stacks` | Defaults to 1. Every effect amount is multiplied by it. Capped by the type's `max_stacks` |
+| `stacks` | Defaults to 1. Every effect amount is multiplied by it. Capped by the type's `max_stacks`; a single `apply_condition!` that asks for more than that logs a warning |
 | `applied_at`, `last_ticked_at`, `expires_at` (nullable) | A null `expires_at` means permanent |
 | `battle_id` (nullable) | The battle it was applied in, while that battle is ongoing |
 | `next_tick_at` | Indexed. Lets a single query find whatever is due |
