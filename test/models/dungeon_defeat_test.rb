@@ -208,12 +208,9 @@ class DungeonDefeatTest < ActionDispatch::IntegrationTest
     assert_equal 'defeated', json['locations'].find { |entry| entry['id'] == @dungeon.id }['status']
   end
 
-  test 'POST /actions still accepts a defeated target, but its damage is skipped at 0 HP' do
+  test 'an attack still accepts a defeated target, but its damage is skipped at 0 HP' do
     @dungeon.update_columns(hp: 0, status: 'defeated', defeated_at: @t0)
-    post '/api/v1/actions', params: { actionIntent: { actionTypeKey: 'basic_attack', targetType: 'Dungeon', targetId: @dungeon.id } },
-                            headers: generate_headers, as: :json
-    assert_response :ok
-    assert json['success']
+    assert ActionResolver.new(actor: @user, action_type: 'basic_attack', target: @dungeon, roll: 'hit').execute!.persisted?
     assert_defeated(at: @t0)
   end
 end

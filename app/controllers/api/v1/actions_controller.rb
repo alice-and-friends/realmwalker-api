@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
-# Actions outside battle. In a battle, the player acts through BattlesController (this one refuses).
+# Actions outside battle, only on yourself: attacks are refused (Alice, 2026-12-26), because nothing would hit back.
+# In a battle, the player acts through BattlesController (this one refuses).
 class Api::V1::ActionsController < Api::V1::ApiController
   skip_settling_for :index # The same list for everyone, for now
   before_action :find_action_type, only: [:create]
+  before_action :refuse_attacks, only: [:create]
   before_action :find_target, only: [:create]
   before_action :find_inventory_item, only: [:create]
 
@@ -43,6 +45,14 @@ class Api::V1::ActionsController < Api::V1::ApiController
     @action_type = ActionTypes.find(action_type_key)
   rescue ActionTypes::UnknownActionType
     render json: { error: "Invalid action_type_key '#{action_type_key}', valid keys are: #{ActionTypes.keys.join(', ')}" }, status: :not_found
+  end
+
+  # In battle too, whatever ActionResolver finds later: the battle can end in the meantime
+  def refuse_attacks
+    return unless @action_type.hostile?
+    return render json: { success: false, error: 'You are in a battle.' }, status: :unprocessable_entity if Battle.ongoing_for(@current_user).exists?
+
+    render json: { success: false, error: 'not_in_battle', message: "#{@action_type.name} is only possible in battle." }, status: :unprocessable_entity
   end
 
   def find_target
