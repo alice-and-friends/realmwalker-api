@@ -251,16 +251,19 @@ class BattleRoundTest < ActiveSupport::TestCase
 
   # --- Endings
 
-  test 'the dungeon at 0 HP ends the battle as won, without a reply or loot' do
+  # What a win gives is tested in BattleRewardsTest. The monster always drops this one item, so nothing depends on luck.
+  test 'the dungeon at 0 HP ends the battle as won, without a reply, and gives its loot' do
     @dungeon.update_columns(hp: 5)
-    items = @player.inventory.inventory_items.count
+    crystal = Item.always.first!
+    @dungeon.monster.lootable_items = [crystal]
+    items = @player.inventory.inventory_items.pluck(:item_id)
     round = play('basic_attack', 'hit')
 
     assert_equal ['You strike the cave troll for 5.', 'You defeat the cave troll.'], texts(round)
     @battle.reload
     assert_equal ['completed', 'won', @player], [@battle.status, @battle.end_reason, @battle.winner]
     assert_not @player.reload.conditions_paused?
-    assert_equal items, @player.inventory.inventory_items.count
+    assert_equal (items + [crystal.id]).sort, @player.inventory.inventory_items.reload.pluck(:item_id).sort
     assert_equal ['defeated', @t0], [@dungeon.reload.status, @dungeon.defeated_at]
     assert_equal [@player], @dungeon.defeated_by.to_a
   end
