@@ -44,7 +44,7 @@ The combat baseline (Alice, 2026-12-26), migration 711. The player's numbers are
 
 - `half` = level / 2, rounded up
 - `bonus` = ability score × attack × 2 / 10, rounded down
-- the damage is any whole number from `bonus` to `half + bonus + half`, at least 1
+- the damage is any whole number from `bonus` to `bonus + 2 × half`, at least 1
 
 `attack` and the ability come from the equipped weapon, unless the move has its own: `attack: 3, ability: 'STR'` in the effect's definition. Attack on other gear, and its bonus against this kind of monster, is always added. **Attack** (`basic_attack`) uses the weapon: 12-14 for a new player with a Shortsword. **Unarmed Strike** counts as a weak weapon with attack 3: 4-6 for a new player.
 
