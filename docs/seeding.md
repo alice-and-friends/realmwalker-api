@@ -28,7 +28,7 @@ The tests load the seeds through the same import, so a broken CSV file fails the
 
 ## Notes in the preview
 
-Notes don't stop an import. Besides outdated names, they point out items that players have no way to get: no spawning monster drops them, no shop sells them, and the code doesn't hand them out. An item that this import makes unobtainable gets its own note. Those that already were are listed together. Monsters only ever drop equipment, valuables and creature products (`LootGenerator::DROPPED_TYPES`), so other types need a shop or code.
+Notes don't stop an import. Besides outdated names, they point out items that players have no way to get: no spawning monster drops them, no shop sells them, and the code doesn't hand them out. An item that this import makes unobtainable gets its own note. Those that already were are listed together. Monsters only ever drop equipment, valuables and creature products (`LootGenerator::DROPPED_TYPES`), so other types need a shop or code. The Acorn is in the list on purpose, although the Squirrel is set to drop it (Alice, 2026-12-26).
 
 ## Not imported
 
