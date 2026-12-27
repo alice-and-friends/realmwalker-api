@@ -96,7 +96,8 @@ class User < ApplicationRecord
   def lose_item(item)
     Rails.logger.warn '⚠️ User.lose_item is deprecated! Use InventoryTransaction instead.'
 
-    inventory_items.find_by(item: item).destroy
+    # A spare goes before a copy the player is wearing
+    inventory_items.where(item: item).order(:is_equipped).first.destroy
   end
 
   # Equips an item, or advises the player that some items will be unequipped if the requested item is equipped
