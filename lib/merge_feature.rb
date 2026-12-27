@@ -199,10 +199,16 @@ class MergeFeature
       case line[0]
       when 'p' then pid = line[1..]
       when 'c' then command = line[1..]
-      when 'n' then users << "#{command} (#{pid})" if line[1..] == folder || line[1..].start_with?("#{folder}/")
+      when 'n' then users << [command, pid] if line[1..] == folder || line[1..].start_with?("#{folder}/")
       end
     end
-    "in use by #{users.to_a.join(', ')}" if users.any?
+    users = users.reject { |name, id| name == 'git' && file_watcher?(id) }
+    "in use by #{users.map { |name, id| "#{name} (#{id})" }.join(', ')}" if users.any?
+  end
+
+  # Git's own watcher only reads, and stops by itself when the folder is gone.
+  def file_watcher?(pid)
+    Open3.capture2('ps', '-o', 'command=', '-p', pid).first.include?('fsmonitor--daemon')
   end
 
   def left_to_do(repos)

@@ -230,6 +230,18 @@ class MergeFeatureTest < Minitest::Test
     Process.wait(pid)
   end
 
+  # The Claude app starts one in every worktree it shows. It stops by itself when the folder is gone.
+  def test_a_git_file_watcher_does_not_count_as_use
+    worktree = feature(api)
+    git worktree, 'fsmonitor--daemon', 'start'
+
+    assert merge, @output
+    refute_path_exists worktree
+    refute branch?(api)
+  ensure
+    Open3.capture2e('git', '-C', worktree, 'fsmonitor--daemon', 'stop') if File.exist?(worktree)
+  end
+
   def test_running_again_after_the_merge_finishes_the_clean_up
     worktree = feature(api)
     pid = Process.spawn('sleep', '30', chdir: worktree)
