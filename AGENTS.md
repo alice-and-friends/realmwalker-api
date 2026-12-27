@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Orientation for AI assistants (and humans) working in `realmwalker-api`, the backend of RealmWalker, a location-based fantasy game. Real-world movement controls where the player is. The game world uses real latitude and longitude, but its content has no relation to real geography.
 
@@ -64,7 +64,7 @@ Learned while debugging the client connection on 2026-12-13.
 - In development, Puma listens on two ports: **http://localhost:3000** (`port ENV.fetch('PORT', 3000)`) and **https://localhost:3001** (`ssl_bind` in `config/puma.rb`, only when `Rails.env.development?`). The client (`realmwalker`, served at https://localhost:8100) calls `https://localhost:3001/api`.
 - The 3001 certificate is a local mkcert pair in this repo's root: `localhost+4.pem` and `localhost+4-key.pem` (gitignored). To regenerate, run this in `~/code/realmwalker-api`: `mkcert localhost 127.0.0.1 ::1 <your-LAN-IP> <another-LAN-IP>`, then restart `rails s`. Five names make mkcert write exactly the `+4` file names. Replace the placeholders with your LAN IPs, but keep the count at five or update `config/puma.rb`.
 - mkcert certificates expire after about 2 years and 3 months. When this one expired (2026-06-26), Chrome rejected :3001 with "Privacy error" and the client silently got no data. Check it with `openssl x509 -in localhost+4.pem -noout -dates`. The current cert is valid until 2029-03-13.
-- The client has its own cert pair (`localhost+3*.pem` in its repo). Run each mkcert command in the right repo. See `realmwalker/CLAUDE.md`.
+- The client has its own cert pair (`localhost+3*.pem` in its repo). Run each mkcert command in the right repo. See `realmwalker/AGENTS.md`.
 - Quick health check: `GET http://localhost:3000/api/v1/users/me` without a token returns 401. That means the server is up.
 
 ## Conventions (from README and rubocop config)
@@ -89,4 +89,4 @@ Learned while debugging the client connection on 2026-12-13.
   - If Auth0 token validation fails, it renders `status: :err.status`, which calls `.status` on the symbol `:err`. That raises, so an invalid token probably gives a 500 instead of a 401.
   - Each new access token triggers a call to Auth0's userinfo endpoint (rate limited, and handled with a 429). The user is then found or created **by email** and the token cached on `User.access_token`.
   - In tests, `authorize` returns `User.first` and skips auth entirely, so the auth path has no test coverage.
-  - Client-side notes are in `realmwalker/CLAUDE.md` under Future work.
+  - Client-side notes are in `realmwalker/AGENTS.md` under Future work.
