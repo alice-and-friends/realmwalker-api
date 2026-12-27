@@ -13,7 +13,7 @@ class MergeFeatureTest < Minitest::Test
 
   # Real git repositories, but no real test suites, battles or servers.
   class Script < MergeFeature
-    attr_accessor :failing, :battle_age, :during_tests
+    attr_accessor :failing, :battle_age, :during_tests, :broken_server
     attr_reader :tested, :restarted
 
     def run_suite(repo, _commit)
@@ -29,6 +29,8 @@ class MergeFeatureTest < Minitest::Test
     def pause; end
 
     def restart_server(name, _folders)
+      raise MergeFeature::Stop, "#{name} answers 500" if broken_server
+
       (@restarted ||= []) << name
       "#{name} restarted"
     end
@@ -247,6 +249,15 @@ class MergeFeatureTest < Minitest::Test
     commit worktree, 'db/migrate/1_new.rb', 'new'
 
     assert merge, @output
+    assert_match(/Left to do: .*db:migrate/, @output)
+  end
+
+  def test_says_what_is_left_to_do_when_that_keeps_the_server_from_starting
+    worktree = feature(api)
+    FileUtils.mkdir_p(File.join(worktree, 'db/migrate'))
+    commit worktree, 'db/migrate/1_new.rb', 'new'
+
+    refute(merge { |script| script.broken_server = true })
     assert_match(/Left to do: .*db:migrate/, @output)
   end
 

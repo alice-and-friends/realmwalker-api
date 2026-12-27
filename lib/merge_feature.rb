@@ -28,7 +28,7 @@ class MergeFeature
     @output = output
     @check_only = check_only
     @logs = File.join(state, 'logs')
-    @stamp = "#{Time.now.strftime('%Y%m%d-%H%M%S')}-#{branch.tr('/', '-')}"
+    @stamp = "#{Time.now.strftime('%Y%m%d-%H%M%S')}-#{branch.tr('/', '-')}" # rubocop:disable Rails/TimeZone
   end
 
   # True when everything went well. Safe to run again after a stop: it carries on from there.
@@ -47,7 +47,7 @@ class MergeFeature
   def merge_feature
     raise Stop, "#{@branch} is a long-lived branch" if LONG_LIVED.include?(@branch)
 
-    repos = FOLDERS.map { |name, folder| find_branch(name, File.join(@root, folder)) }.compact
+    repos = FOLDERS.filter_map { |name, folder| find_branch(name, File.join(@root, folder)) }
     raise Stop, "No branch #{@branch} in either repo" if repos.empty?
 
     waiting = repos.reject { |repo| merged?(repo) }
@@ -56,10 +56,10 @@ class MergeFeature
     return say("Ready to merge: #{describe(waiting)}") if @check_only
 
     merge(waiting)
+    left_to_do(waiting) # Before the restart, which can fail because of it
     servers = repos.map { |repo| restart_server(repo.name, repo.worktrees) }
     say "Servers: #{servers.join('; ')}"
     repos.each { |repo| clean_up(repo) }
-    left_to_do(waiting)
   end
 
   def find_branch(name, folder)
