@@ -38,11 +38,24 @@ More detail:
 | Background jobs | `redis-server`, then `sidekiq`. The web UI is at `/sidekiq` when `SIDEKIQ_WEB_USER` and `SIDEKIQ_WEB_PASSWORD` are set |
 | Battle simulator | `rake battlesim`: pick a player and a monster and watch the fight. Saves nothing |
 | Tests | `rails test`. Single file: `rails test test/lib/action_resolver_test.rb` |
+| Merge a finished branch | `bin/merge-feature <branch>`, for both repos. See Merging |
 | Lint | `rubocop`. Custom cops are in `lib/rubocop/cops` |
 | Geography utilities | `rake geography:list`, `rake geography:stats`, `rake geography:chart` |
 | Reset dev environment | `rake dev:reset` |
 
 Tests load the seeds and fixtures, but shouldn't depend on content that Alice may change. Use the starting items every new player gets, Shortsword and Leather Armor (Alice, 2026-12-26), or items that the code itself looks up by name. Tests about the rules of battle rather than its numbers include `FixedCombatNumbers` (every basic attack does 5, no defense). `DatabaseCleaner` uses deletion and keeps `spatial_ref_sys`. In tests, `ApiController#authorize` uses `User.first` as the current user.
+
+## Merging
+
+Use `bin/merge-feature <branch>` in the main checkout for every merge into `main`, for both repos at once. Don't do the steps by hand: the script exists to save tokens (Alice, 2026-12-27). It prints a few lines, so there is no need to read its logs unless it says "Stopped". Give the command a timeout of 10 minutes.
+
+- It doesn't replace the Codex review, or Alice's approval of a feature after trying it. Get those first.
+- `bin/merge-feature --check <branch>` only checks and tests. Run it when handing a feature to Alice, and the merge after the approval takes seconds, because commits that passed are remembered.
+- The branch must have the same name in both repos, contain the latest `main` and have everything committed.
+- The script tests the exact commits, pushes and merges them (fast-forward only), restarts the servers on `main`, and removes the branch and its worktree. It keeps a worktree that a program is using, and a server that shows another branch.
+- After "Stopped", fix the cause and run the same command again. It carries on where it was.
+- It doesn't run migrations, install packages or import content. It prints those under "Left to do".
+- Logs, server output and the commits that passed are in `~/code/review/merge-feature/`.
 
 ## Local development
 
