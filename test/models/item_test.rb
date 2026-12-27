@@ -29,7 +29,6 @@ class ItemTest < ActiveSupport::TestCase
       'Compass' => '3 Compasses',
       'Bone Knife' => '3 Bone Knives',
       'Aetherial Talisman' => '3 Aetherial Talismans',
-      'Leather Boots' => '3 Leather Boots',
     }.each { |name, text| assert_equal text, Item.quantity_text(name, 3) }
   end
 
@@ -39,6 +38,17 @@ class ItemTest < ActiveSupport::TestCase
       'Ghost in a Jar' => '2 Ghosts in a Jar',
       'Crown of Thorns' => '2 Crowns of Thorns',
       'Robe of the Abyss' => '2 Robes of the Abyss',
+    }.each { |name, text| assert_equal text, Item.quantity_text(name, 2) }
+  end
+
+  test 'what comes in pairs is counted in pairs' do
+    {
+      'Leather Boots' => '2 pairs of Leather Boots',
+      "Alchemist's Boots" => "2 pairs of Alchemist's Boots",
+      'Greaves' => '2 pairs of Greaves',
+      'Plate Legs' => '2 pairs of Plate Legs',
+      'Compass' => '2 Compasses', # Ends in s, but is one thing
+      'Ooze' => '2 Ooze', # The same in the plural, but not a pair
     }.each { |name, text| assert_equal text, Item.quantity_text(name, 2) }
   end
 
