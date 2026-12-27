@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Monster < ApplicationRecord
+  include Protects
+
   CACHE_PREFIX = 'monster.pool'
   # TAGS = %w[].freeze
 

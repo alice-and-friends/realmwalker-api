@@ -11,8 +11,12 @@ class BattleNarrator
 
   # outcome: ActionResolver#outcome
   def action(actor, action_type, outcome)
-    sentences = outcome['effects'].reject { |result| result['skipped'] }
-                                  .filter_map { |result| effect_sentence(actor, action_type, result) }
+    sentences = outcome['effects'].filter_map do |result|
+      next immune(result) if result['skipped'] == 'immune'
+
+      effect_sentence(actor, action_type, result) unless result['skipped']
+    end
+    sentences.uniq!(&:text) # Immune to both the damage and the condition
     sentences << miss(actor) if outcome['effects'].any? { |result| result['skipped'] == 'miss' }
     sentences << line("#{capitalized(actor)} #{player?(actor) ? 'use' : 'uses'} #{action_type.name}.") if sentences.empty?
     TypedText.join(sentences)
@@ -84,6 +88,11 @@ class BattleNarrator
     with = " with #{action_type.name}" unless action_type.basic?
     critical = 'Critical hit! ' if result['critical']
     line("#{critical}#{capitalized(actor)} #{player?(actor) ? 'strike' : 'strikes'} #{object(recipient)} for ", amount(result), "#{with}.")
+  end
+
+  def immune(result)
+    recipient = result['recipient_id'] == @player.id ? @player : @opponent
+    line("#{capitalized(recipient)} #{player?(recipient) ? 'are' : 'is'} immune to ", [result['damage_type'], result['damage_type']], '.')
   end
 
   def miss(actor)

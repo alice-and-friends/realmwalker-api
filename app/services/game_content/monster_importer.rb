@@ -34,13 +34,8 @@ module GameContent
         auto_spawn: row.boolean('auto_spawn') && !row.retired?,
         spawn_time: row.one_of('spawn_time', Monster.spawn_times.keys),
         **FIGHT_COLUMNS.transform_values { |column| row.integer_or_on_curve(column) },
-        **abilities(row),
+        **optional_lists(row, 'abilities', 'immunities', 'resistances'),
       }
-    end
-
-    # Without the column, the monsters keep the abilities they have
-    def abilities(row)
-      row.column?('abilities') ? { abilities: row.names('abilities') } : {}
     end
 
     # With the sheet's names for the numbers, so it's clear which cell to change

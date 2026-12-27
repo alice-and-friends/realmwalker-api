@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Item < ApplicationRecord
+  include Protects
+
   self.inheritance_column = nil
   self.primary_key = 'id'
 
@@ -23,6 +25,7 @@ class Item < ApplicationRecord
   validate :must_have_stats_for_equipment
   validate :must_have_appropriate_rarity
   validate :must_be_stackable
+  validate :must_be_equipment_to_protect
 
   scope :always, -> { where(rarity: 'always') }
   scope :very_common, -> { where(rarity: 'very_common') }
@@ -101,7 +104,7 @@ class Item < ApplicationRecord
     bonuses << "+#{classification_defense_bonus} defense against #{classification_bonus.pluralize}" if classification_defense_bonus&.positive?
     bonuses << "+#{(100 * xp_bonus).to_i}% xp" if xp_bonus&.positive?
     bonuses << "+#{(100 * loot_bonus).to_i}% loot" if loot_bonus&.positive?
-    bonuses
+    bonuses + immunities.map { |type| "immune to #{type}" } + resistances.map { |type| "resistant to #{type}" }
   end
 
   private
@@ -138,6 +141,12 @@ class Item < ApplicationRecord
     if rarity.in? %w[rare epic legendary]
       errors.add(:rarity, "#{name}: Rarity level '#{rarity}' is only suitable for equipment.")
     end
+  end
+
+  def must_be_equipment_to_protect
+    return if equipable?
+
+    %i[immunities resistances].each { |attribute| errors.add(attribute, 'are only for equipment') if self[attribute].any? }
   end
 
   def must_be_stackable

@@ -24,6 +24,7 @@ module DamageTypes
 
   ALL = PHYSICAL + OTHER
   HEALING = 'healing'
+  RESISTIBLE = (ALL - [HEALING, 'life-drain']).freeze # What immunities and resistances can be about
 
   def self.valid?(type)
     ALL.include?(type.to_s)

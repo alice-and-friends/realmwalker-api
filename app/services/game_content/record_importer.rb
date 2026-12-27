@@ -63,6 +63,11 @@ module GameContent
       record.errors.full_messages
     end
 
+    # Lists of damage types and the like. Without the column, the records keep what they have.
+    def optional_lists(row, *columns)
+      columns.select { |column| row.column?(column) }.to_h { |column| [column.to_sym, row.names(column).map(&:downcase)] }
+    end
+
     def changed_attributes(record)
       record.changes.map { |attribute, (before, after)| "#{attribute} #{before.inspect} → #{after.inspect}" }
     end

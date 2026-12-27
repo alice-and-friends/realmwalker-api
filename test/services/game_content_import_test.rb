@@ -291,6 +291,27 @@ class GameContentImportTest < ActiveSupport::TestCase
     )
   end
 
+  test 'monsters and items get their immunities and resistances' do
+    edit('monsters.csv', RAT, 'immunities' => 'Poison', 'resistances' => 'fire, cold')
+    edit('items.csv', armor_id, 'resistances' => 'poison')
+    apply!
+    assert_equal [%w[poison], %w[fire cold]], Monster.find(RAT).attributes.values_at('immunities', 'resistances')
+    assert_equal [[], %w[poison]], Item.find(armor_id).attributes.values_at('immunities', 'resistances')
+
+    %w[monsters.csv items.csv].each { |file| rewrite(file) { |rows| rows.map { |row| row.except('immunities', 'resistances') } } }
+    assert_empty apply!.changes, 'sheets without the columns leave them as they are'
+  end
+
+  test 'refuses immunities and resistances that are not damage types' do
+    edit('monsters.csv', RAT, 'immunities' => 'posion')
+    edit('items.csv', PEBBLE, 'resistances' => 'fire')
+    assert_refused("row 2 (Rat): Immunities has 'posion', but must be one of bludgeoning", 'Resistances are only for equipment')
+  end
+
+  def armor_id
+    Item.find_by!(name: 'Leather Armor').id
+  end
+
   test 'refuses an id that is used twice, and a name that is used twice' do
     edit('items.csv', TWIG, 'name' => 'Pebble')
     assert_refused('Name has already been taken')
@@ -406,7 +427,7 @@ class GameContentImportTest < ActiveSupport::TestCase
   private
 
   def monster(id, name, cells = {})
-    blank(GameContent::MonsterImporter::COLUMNS + %w[abilities]).merge(
+    blank(GameContent::MonsterImporter::COLUMNS + %w[abilities immunities resistances]).merge(
       'id' => id.to_s, 'name' => name, 'level' => '1', 'classification' => 'beast', 'description' => 'For tests',
       'drops_gold' => 'TRUE', 'auto_spawn' => 'TRUE',
       'health_on_curve' => '10', 'defense_on_curve' => '0', 'damage_min_on_curve' => '1', 'damage_max_on_curve' => '3', **cells,
@@ -414,7 +435,7 @@ class GameContentImportTest < ActiveSupport::TestCase
   end
 
   def item(id, name, cells = {})
-    blank(GameContent::ItemImporter::COLUMNS + %w[monsters actions]).merge(
+    blank(GameContent::ItemImporter::COLUMNS + %w[monsters actions immunities resistances]).merge(
       'id' => id.to_s, 'draft' => 'FALSE', 'name' => name, 'type' => 'Valuable', 'icon' => 'test', 'stackable' => 'FALSE',
       'two_handed' => 'FALSE', 'rarity' => 'Common', **cells,
     )

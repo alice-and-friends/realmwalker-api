@@ -4,6 +4,7 @@
 # numbers of its monster. See docs/battles.md.
 module PlayerCombat
   extend ActiveSupport::Concern
+  include ResistsDamage
 
   # The damage of a move that uses the formula, before the opponent's defense. Every whole number in it is as likely.
   # Alice's formula from BattleHelper2#player_damage_formula, in whole numbers, but without the penalty for having no
@@ -22,6 +23,15 @@ module PlayerCombat
 
   def defense_against(opponent)
     defense(monster_classification(opponent))
+  end
+
+  # Damage types, from what the player wears
+  def immunities
+    equipped_items.pluck('items.immunities').flatten.uniq
+  end
+
+  def resistances
+    equipped_items.pluck('items.resistances').flatten.uniq
   end
 
   private

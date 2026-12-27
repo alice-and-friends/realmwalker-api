@@ -65,6 +65,15 @@ The combat baseline (Alice, 2026-12-26), migration 711. The player's numbers are
 - The button shows the player's range against this opponent, before its defense.
 - Everything random comes from the action's `rng_seed`: first the hit roll, then the damage.
 
+**Immunity and resistance** (Alice, 2026-12-27; migration 713), as in 5e: monsters have them from the sheet ([seeding.md](seeding.md)), players from the items they wear. They are about a damage type, such as poison (`DamageTypes::RESISTIBLE`).
+
+- **Immune:** no damage of that type, and no condition that does it. The log says "The snake is immune to poison." The rest of the move still works: a Bite does its piercing damage, and one that you are only immune to the piercing of still poisons.
+- **Resistant:** half the damage, rounded down, after a critical hit and defense. Conditions do half damage per tick. Two items with the same resistance count once, and immunity beats resistance.
+- What a move costs its user (Blood Maledict) is never reduced.
+- A condition that was there before the gear that makes a player immune stays, but does no damage while they wear it.
+- Basic attacks are all bludgeoning, whatever the weapon.
+- An item's `bonuses` say what it protects against, so the client shows it wherever it shows those.
+
 **Levels and HP:** a new level raises HP by as much as the maximum. After losing a level, HP is capped at the new maximum. 0 HP stays 0. The events of a win show the HP from before a new level, because the client only gets the new maximum with `battle`, after the events.
 
 **Try it:** `rake battlesim` plays a whole fight with this code: pick a player, or make one up, and a monster. Its log also says which move, weapon and ability is behind each strike, and when defense absorbed a hit, which the game's own log doesn't. It saves nothing (`BattleSimulator`): it fights with copies in a transaction that is always rolled back, and doesn't enqueue jobs.

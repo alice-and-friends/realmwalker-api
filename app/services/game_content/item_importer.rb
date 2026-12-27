@@ -48,6 +48,7 @@ module GameContent
         xp_bonus: row.decimal('xp_bonus'),
         loot_bonus: row.decimal('loot_bonus'),
         rarity: row.key('rarity'),
+        **optional_lists(row, 'immunities', 'resistances'),
       }
     end
 

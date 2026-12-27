@@ -3,6 +3,7 @@
 class Dungeon < RealmLocation
   include Hitpoints
   include HasConditions
+  include ResistsDamage
   include Regenerates # Dungeons don't regenerate for now (open decision, docs/conditions.md)
   include LocationStatus
 
@@ -105,6 +106,8 @@ class Dungeon < RealmLocation
   def damage_range_against(_opponent, **)
     monster.min_damage..monster.max_damage
   end
+
+  delegate :immunities, :resistances, to: :monster
 
   def defense_against(_opponent)
     monster.defense

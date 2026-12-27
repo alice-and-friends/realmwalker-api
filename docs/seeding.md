@@ -51,6 +51,10 @@ The average is 8 × (level / 5)^1.23, rounded, and at least 2. Halves are rounde
 
 The column is optional: without it, the monsters keep the abilities they have in the database.
 
+## Immunities and resistances
+
+`immunities` and `resistances`, in both the monsters and the items sheet, are lists of damage types separated by commas, such as `poison, fire`. Possible are all of `DamageTypes::RESISTIBLE`: bludgeoning, piercing, slashing, acid, bleeding, cold, electric, fire, necrotic, poison, psychic and radiant. Only equipment can have them. What they do is in [battles.md](battles.md). The columns are optional: without them, everything keeps what it has in the database.
+
 ## Notes in the preview
 
 Notes don't stop an import. Besides outdated names, they point out items that players have no way to get: no spawning monster drops them, no shop sells them, and the code doesn't hand them out. An item that this import makes unobtainable gets its own note. Those that already were are listed together. Monsters only ever drop equipment, valuables and creature products (`LootGenerator::DROPPED_TYPES`), so other types need a shop or code. The Acorn is in the list on purpose, although the Squirrel is set to drop it (Alice, 2026-12-26).
