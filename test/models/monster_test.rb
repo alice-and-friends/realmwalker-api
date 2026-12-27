@@ -34,6 +34,11 @@ class MonsterTest < ActiveSupport::TestCase
     assert_equal({ 'basic_attack' => 1000 }, moves(monster('gone')))
   end
 
+  test 'its attacks are the basic attack and its abilities, without those that are no longer in the code' do
+    assert_equal %w[basic_attack], monster.attacks.map(&:key)
+    assert_equal %w[basic_attack bite_poison], monster('gone', 'bite_poison').attacks.map(&:key)
+  end
+
   test 'refuses abilities that are not for monsters, or are there twice' do
     assert_predicate monster, :valid?
     assert_predicate monster('bite_poison'), :valid?

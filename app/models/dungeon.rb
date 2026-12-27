@@ -103,7 +103,7 @@ class Dungeon < RealmLocation
   # Its damage and defense in a fight are always its monster's current ones, unlike its HP, which it got when it was created.
   # The opponent and the move's own attack make no difference; they do for a player (PlayerCombat).
   def damage_range_against(_opponent, **)
-    monster.min_damage..monster.max_damage
+    monster.damage_range
   end
 
   def damage_protection

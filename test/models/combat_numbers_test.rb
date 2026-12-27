@@ -132,6 +132,14 @@ class CombatNumbersTest < ActiveSupport::TestCase
     assert_equal '4 damage and poison', venom_strike.description_against(@dungeon, player: @player).text
   end
 
+  test 'a description with a range keeps the rest of the text and its colors' do
+    bite = ActionTypes.find('bite_poison').description_with(4..12)
+    assert_equal 'Deals 4-12 damage and poison', bite.text
+    assert_equal [%w[4-12 piercing], %w[poison poison]], (bite.parts.filter_map { |part| part.values if part[:damage_type] })
+    assert_equal 'Deals 7 damage', ActionTypes.find('basic_attack').description_with(7..7).text
+    assert_equal '4 damage and poison', ActionTypes.find('venom_strike').description_with(4..12).text, 'its numbers are fixed'
+  end
+
   # --- Defense
 
   test 'defense comes off after a critical hit has doubled the damage' do

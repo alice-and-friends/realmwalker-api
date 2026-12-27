@@ -82,6 +82,15 @@ class Monster < ApplicationRecord
     raise 'Not a valid Monster scope, try one of [:all, :day_time, :night_time, :any_time]'
   end
 
+  def damage_range
+    min_damage..max_damage
+  end
+
+  # Everything it can do in a turn: the basic attack and its abilities, without those that have left the code
+  def attacks
+    [ActionTypes.basic_attack_of(self), *abilities.select { |key| ActionTypes.valid?(key) }.map { |key| ActionTypes.find(key) }]
+  end
+
   def desc
     "level #{level} #{classification}"
   end

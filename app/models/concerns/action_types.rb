@@ -28,9 +28,16 @@ module ActionTypes
     # With the player's own numbers against this opponent, before its defense. Moves with fixed numbers don't need them.
     def description_against(opponent, player:)
       range = damage_range(actor: player, target: opponent)
-      return description if range.nil?
+      range ? description_with(range) : description
+    end
 
-      TypedText.new('Deals ', [range.minmax.uniq.join('-'), formula_effect['damage_type']], ' damage')
+    # "Deals damage and poison" becomes "Deals 4-12 damage and poison". Moves with fixed numbers have them already.
+    def description_with(range)
+      return description if formula_effect.nil?
+
+      first, *rest = description.parts
+      TypedText.new('Deals ', [range.minmax.uniq.join('-'), formula_effect['damage_type']],
+                    first[:text].delete_prefix('Deals'), *rest.map { |part| part.values_at(:text, :damage_type) },)
     end
 
     # What it can do to this target before its defense, nil for a move with fixed numbers
@@ -105,7 +112,8 @@ module ActionTypes
   end
 
   # Descriptions go on the battle screen's buttons: 25 characters at most. They repeat the effects' numbers,
-  # with their damage types (TypedText).
+  # with their damage types (TypedText). One with FORMULA damage starts with "Deals damage", where the numbers go
+  # (#description_with).
   RAW_DEFINITIONS = {
     # With the equipped weapon's attack and ability. Also what every dungeon does, with its monster's damage.
     'basic_attack' => {
