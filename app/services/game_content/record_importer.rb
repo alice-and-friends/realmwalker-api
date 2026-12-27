@@ -53,10 +53,14 @@ module GameContent
 
       details = changed_attributes(record) + details unless record.new_record?
       action = record.new_record? ? :create : :update
-      return record.errors.full_messages.each { |message| row.problem(message) } unless record.valid?
+      return error_messages(record, row).each { |message| row.problem(message) } unless record.valid?
 
       record.save! if record.changed?
       @report.change(action, kind, "#{row.id} (#{row.name})", details) if action == :create || details.any?
+    end
+
+    def error_messages(record, _row)
+      record.errors.full_messages
     end
 
     def changed_attributes(record)

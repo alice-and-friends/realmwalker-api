@@ -15,10 +15,13 @@
 #
 # One hit roll per action (miss / hit / crit), and only if some effect needs a hit. Effects on the target of a
 # hostile action need a hit by default; effects on yourself always happen. Crits double direct damage only.
+#
+# The seed decides everything random, in this order: the hit roll (drawn even if the roll is forced or not needed, so the
+# rest doesn't depend on that), then the damage of each effect that has a range.
 class ActionResolver
   attr_reader :action_type, :actor, :target, :action, :ctx, :outcome
 
-  # roll: force 'miss', 'hit' or 'crit' (tests, simulations). rng_seed: makes the roll reproducible.
+  # roll: force 'miss', 'hit' or 'crit' (tests, simulations). rng_seed: makes the action reproducible.
   def initialize(actor:, action_type:, target: nil, inventory_item: nil, battle: nil, roll: nil, rng_seed: nil)
     @actor = actor
     @action_type = action_type.is_a?(ActionTypes::Definition) ? action_type : ActionTypes.find(action_type)
@@ -62,11 +65,15 @@ class ActionResolver
   def run_effects(live:, source_action: nil)
     validate! unless live # execute! validates after locking and settling
 
+    rng = Random.new(@rng_seed)
+    drawn = draw_hit_roll(rng)
+    roll = @forced_roll || drawn if @action_type.rolls?
     @ctx = EffectContext.new(
       roles: { 'self' => @actor, 'target' => @target },
       trigger: 'on_use',
       now: @now,
-      roll: @action_type.rolls? ? (@forced_roll || roll_for_hit) : nil,
+      roll: roll,
+      rng: rng,
       hostile: @action_type.hostile?,
       inventory_item: @inventory_item,
       live: live,
@@ -78,7 +85,7 @@ class ActionResolver
 
     @outcome = {
       'action_type' => @action_type.key,
-      'roll' => @ctx.roll,
+      'roll' => roll, # As rolled. Defense can still make it a miss: then an effect says 'absorbed'
       'rng_seed' => @rng_seed,
       'effects' => @ctx.results,
     }
@@ -109,9 +116,9 @@ class ActionResolver
     @target = same ? @actor : (@target && locked.fetch(ConditionLocks.sort_key(participants.last)))
   end
 
-  def roll_for_hit
+  def draw_hit_roll(rng)
     chances = @action_type.hit_chances
-    r = Random.new(@rng_seed).rand
+    r = rng.rand
     return 'miss' if r < chances['miss']
     return 'crit' if r >= 1 - chances['crit']
 
@@ -129,6 +136,7 @@ class ActionResolver
 
     validate_target!
     validate_item!
+    validate_gear!
     validate_battle_turn!
   end
 
@@ -155,6 +163,11 @@ class ActionResolver
     return if @inventory_item.item&.name == @action_type.item_name
 
     raise ActionResolverError, "Wrong item: #{@action_type.name} needs a #{@action_type.item_name}."
+  end
+
+  def validate_gear!
+    problem = @action_type.gear_problem(@actor) if @actor.is_a?(User)
+    raise ActionResolverError, problem if problem
   end
 
   # In battle, a player acts through Battle#take_turn!, which also plays the opponent's reply and the turn tick

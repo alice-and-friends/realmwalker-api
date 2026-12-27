@@ -1,18 +1,21 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 require 'support/fixed_condition_numbers'
 require 'support/fixed_rolls'
 
 # A dungeon that expires while someone fights it becomes a battle site if they win (docs/battles.md).
 # Pinned numbers (FixedConditionNumbers): poison 3 damage per stack, every 60 seconds. An unarmed strike does 5.
 class ExpiredDuringBattleTest < ActionDispatch::IntegrationTest
+  include FixedCombatNumbers
   include FixedConditionNumbers
 
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     Timecop.freeze(@t0)
     @player = User.first # The API user in tests
+    equip_shortsword(@player)
     @other_player = generate_test_user
     @dungeon = Dungeon.create!(level: 1)
     [@player, @other_player, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }

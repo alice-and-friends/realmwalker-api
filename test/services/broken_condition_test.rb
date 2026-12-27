@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 require 'support/fixed_condition_numbers'
 require 'support/fixed_rolls'
 require 'minitest/mock'
@@ -9,6 +10,7 @@ require 'minitest/mock'
 # every request, and must not take the damage of the others with them. Unknown types: unknown_condition_test.rb.
 # Pinned numbers (FixedConditionNumbers): poison 3 damage per stack each 60 s, 10 ticks, at most 5 stacks.
 class BrokenConditionTest < ActionDispatch::IntegrationTest
+  include FixedCombatNumbers
   include FixedConditionNumbers
 
   IMPOSSIBLE = [
@@ -20,6 +22,7 @@ class BrokenConditionTest < ActionDispatch::IntegrationTest
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     Timecop.freeze(@t0)
     @player = User.first # The API user in tests
+    equip_shortsword(@player)
     @dungeon = Dungeon.create!
     [@player, @dungeon].each { |entity| entity.update_columns(hp: 50, max_hp: 100, hp_regen_settled_at: @t0, hp_regen_progress: 0) }
     StoredProblems.reported.clear

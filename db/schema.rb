@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 710) do
+ActiveRecord::Schema[7.0].define(version: 711) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pgcrypto"
   enable_extension "plpgsql"
@@ -215,6 +215,10 @@ ActiveRecord::Schema[7.0].define(version: 710) do
     t.text "tags", default: [], array: true
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "hp", null: false
+    t.integer "defense", null: false
+    t.integer "min_damage", null: false
+    t.integer "max_damage", null: false
     t.index ["name"], name: "index_monsters_on_name", unique: true
   end
 

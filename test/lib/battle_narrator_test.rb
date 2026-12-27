@@ -1,9 +1,12 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 
 # The damage types in the lines of a battle (TypedText). What the lines say is in battle_round_test.rb.
 class BattleNarratorTest < ActiveSupport::TestCase
+  include FixedCombatNumbers
+
   setup do
     @player = generate_test_user
     @dungeon = Dungeon.create!

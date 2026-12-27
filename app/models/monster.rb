@@ -30,6 +30,11 @@ class Monster < ApplicationRecord
   }
   validates :name, presence: true, uniqueness: true
   validates :classification, presence: true
+  # The numbers it fights with, already with the sheet's overrides (GameContent::MonsterImporter)
+  validates :hp, numericality: { only_integer: true, greater_than: 0 }
+  validates :defense, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+  validates :min_damage, :max_damage, numericality: { only_integer: true, greater_than: 0 }
+  validate :must_have_damage_in_order
   validate :must_be_valid_spawn_time
   # validate :tags_are_valid
   after_commit -> { Rails.cache.delete_matched CACHE_PREFIX }
@@ -78,18 +83,6 @@ class Monster < ApplicationRecord
     "level #{level} #{classification}"
   end
 
-  def hp
-    (
-      (level * 1.5)**1.367
-    ).floor + 7
-  end
-
-  def defense
-    (
-      (level + 1) / 5
-    ).floor
-  end
-
   def xp
     standard_rate = ((10 * level)**2) + (level * 100)
     level_10_bonus = 4000
@@ -99,6 +92,12 @@ class Monster < ApplicationRecord
   end
 
   private
+
+  def must_have_damage_in_order
+    return if min_damage.nil? || max_damage.nil? || min_damage <= max_damage
+
+    errors.add(:min_damage, :above_max_damage, message: "(#{min_damage}) can't be higher than max damage (#{max_damage})")
+  end
 
   def must_be_valid_spawn_time
     return if spawn_time.nil? || Monster.spawn_times.value?(spawn_time)

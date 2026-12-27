@@ -8,8 +8,39 @@ module ActionTypes
 
   class UnknownActionType < ArgumentError; end
 
+  # weapon: for a player's basic attacks. 'required' or 'forbidden': exactly one of them is possible, with or without a
+  # weapon equipped. A dungeon has no gear, so it doesn't matter for its moves.
   Definition = Struct.new(:key, :name, :description, :targets, :item_name, :effects, :hit_chances,
-                          :battle_only, keyword_init: true) do
+                          :battle_only, :weapon, keyword_init: true,) do
+    # Why this player can't use it with the gear they have equipped, nil if they can
+    def gear_problem(player)
+      return if weapon.nil? || (weapon == 'required') == player.weapon.present?
+
+      weapon == 'required' ? "#{name} needs a weapon. Equip one first." : "#{name} is only possible without a weapon."
+    end
+
+    # The battle log doesn't name it
+    def basic?
+      weapon.present?
+    end
+
+    # With the player's own numbers against this opponent, before its defense. Moves with fixed numbers don't need them.
+    def description_against(opponent, player:)
+      range = damage_range(actor: player, target: opponent)
+      return description if range.nil?
+
+      TypedText.new('Deals ', [range.minmax.uniq.join('-'), formula_effect['damage_type']], ' damage')
+    end
+
+    # What it can do to this target before its defense, nil for a move with fixed numbers
+    def damage_range(actor:, target:)
+      formula_effect && Effects::DamageEffect.range(formula_effect, actor: actor, target: target)
+    end
+
+    def formula_effect
+      effects.find { |effect| effect['amount'] == Effects::DamageEffect::FORMULA }
+    end
+
     def hostile?
       targets == 'enemy'
     end
@@ -52,6 +83,9 @@ module ActionTypes
     def validate!
       raise Effects::DefinitionError, "#{key}: targets must be one of #{TARGETS.join(', ')}" unless TARGETS.include?(targets)
       raise Effects::DefinitionError, "#{key}: needs at least one effect" if effects.empty? && !battle_only?
+      unless weapon.in?([nil, 'required', 'forbidden'])
+        raise Effects::DefinitionError, "#{key}: weapon must be 'required' or 'forbidden', not #{weapon.inspect}"
+      end
 
       effects.each_with_index do |effect, index|
         Effects.validate_definition!(effect, trigger: 'on_use')
@@ -68,12 +102,25 @@ module ActionTypes
   # Descriptions go on the battle screen's buttons: 25 characters at most. They repeat the effects' numbers,
   # with their damage types (TypedText).
   RAW_DEFINITIONS = {
+    # With the equipped weapon's attack and ability. Also what every dungeon does, with its monster's damage.
     'basic_attack' => {
-      name: 'Unarmed Strike',
-      description: TypedText.new('Deals ', %w[5 bludgeoning], ' damage'),
+      name: 'Attack',
+      description: TypedText.new('Deals damage'), # In battle with the numbers: #description_against
       targets: 'enemy',
+      weapon: 'required',
       effects: [
-        { type: 'damage', on: 'target', amount: 5, damage_type: 'bludgeoning' },
+        # Bludgeoning whatever the weapon: weapons have no damage type yet
+        { type: 'damage', on: 'target', amount: Effects::DamageEffect::FORMULA, damage_type: 'bludgeoning' },
+      ],
+    },
+    # Fists count as a weak weapon (Alice, 2026-12-26)
+    'unarmed_strike' => {
+      name: 'Unarmed Strike',
+      description: TypedText.new('Deals damage'),
+      targets: 'enemy',
+      weapon: 'forbidden',
+      effects: [
+        { type: 'damage', on: 'target', amount: Effects::DamageEffect::FORMULA, attack: 3, ability: 'STR', damage_type: 'bludgeoning' },
       ],
     },
     'venom_strike' => {
@@ -140,6 +187,7 @@ module ActionTypes
       effects: raw[:effects].map { |effect| effect.deep_stringify_keys.freeze }.freeze,
       hit_chances: DEFAULT_HIT_CHANCES.merge((raw[:hit_chances] || {}).stringify_keys).freeze,
       battle_only: raw.fetch(:battle_only, false),
+      weapon: raw[:weapon],
     )
     [key, definition.freeze]
   end.freeze
@@ -158,6 +206,11 @@ module ActionTypes
 
   def self.find(key)
     DEFINITIONS.fetch(key.to_s) { raise UnknownActionType, "Unknown action type: #{key.inspect}" }
+  end
+
+  # The one of the two basic attacks that is possible now
+  def self.basic_attack_of(actor)
+    find(actor.is_a?(User) && actor.weapon.nil? ? 'unarmed_strike' : 'basic_attack')
   end
 
   def self.validate_all!

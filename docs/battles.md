@@ -7,7 +7,7 @@ The first playable version (Alice, 2026-12-25). Background and design decisions 
 **A round** is `battle.take_turn!(action_type_key:, turn:, inventory_item_id: nil)` (`BattleRoundResolver`), all under one lock (`ConditionLocks` order, then the battle row):
 
 1. The player's move, through `ActionResolver#execute!`.
-2. The dungeon's reply. Every dungeon uses the unarmed strike for now (Alice): the existing `basic_attack`, whose name is "Unarmed Strike".
+2. The dungeon's reply: always `basic_attack` for now (Alice), with its monster's damage. See Damage and defense below.
 3. One turn tick: every condition the player has, and the conditions **this battle** put on the dungeon (approach C in [conditions.md](conditions.md)). They tick one at a time, both sides in one queue: **first applied, first to tick** (`applied_at`, then id; Alice, 2026-12-25). Reapplying a condition adds stacks but keeps its place, and all its stacks tick as one. A condition wears off right after its last tick. When the battle is decided, what is left in the queue doesn't tick or use up a turn.
 
 The battle ends as soon as someone is at 0 HP, see the outcome rule below.
@@ -24,11 +24,40 @@ The battle ends as soon as someone is at 0 HP, see the outcome rule below.
 - **Unable to act** (a `prevent_action` condition): the player's only move is `skip`. The dungeon still replies and the turn ticks. `skip` is refused otherwise. **Working assumption, not Alice's decision:** this prevents fleeing too. No game condition does this at the moment. When one comes back: a condition the dungeon's reply applies already ticks at the end of that same round, so it needs two ticks to cost the player a turn.
 - **Playing a turn is idempotent.** Each round is a `battle_rounds` row, unique per battle and turn number, with the events that were sent. Sending a played turn again returns those events, also for the move that ended the battle.
 - **Every answer shows one moment.** `BattlesController#current_report` reads the battle and both sides under the lock a round takes, so requests that arrive at the same time never mix the state before and after a round. `ConditionLocks` also clears the request's query cache once it has its locks: what was read before waiting can be outdated.
-- **Moves are placeholders:** no gear grants any yet, so everyone has every move in `ActionTypes` that needs no item, and `health_potion` while they carry one.
+- **Moves are placeholders:** no gear grants any yet, so everyone has every move in `ActionTypes` that needs no item, and `health_potion` while they carry one. Of the two basic attacks, only the one that goes with their gear is offered and allowed (`Definition#gear_problem`): Attack with a weapon equipped, Unarmed Strike without.
 - **`POST /actions` is only for what players do to themselves outside battle**, like Health Potion and Cleanse. It refuses every action with an enemy as its target (`ActionTypes::Definition#hostile?`), against dungeons and players alike (Alice, 2026-12-26): nothing would hit back, and a condition put on a dungeon that way would tick by the clock and outlast every battle. The answer is 422 `{ success: false, error: "not_in_battle", message }`, and `GET /actions` leaves those actions out. It also refuses a player who is in battle, because it would skip the reply and the tick. `ActionResolver` itself still allows attacks without a battle, for tests and the console.
 - Text comes from `BattleNarrator`, from the player's perspective.
 - **Text in parts, for the colors** (Alice, 2026-12-26). The narrator and the move descriptions build a `TypedText`: pieces of text, of which some belong to a damage type. `text` is always the parts joined, so there is one source for both. The parts are stored in the round's events next to `text`. Rounds played before this have no `parts`, and are shown without colors. The API only says which type a piece has. The colors are the client's.
 - Only battles against dungeons. PvP has no rounds, and the API refuses it.
+
+## Damage and defense
+
+The combat baseline (Alice, 2026-12-26), migration 711. The player's numbers are calculated in code, the monsters' come from the sheet ([seeding.md](seeding.md)).
+
+| | Player | Monster |
+|---|---|---|
+| Max HP | 100 + 20 × level, in `users.max_hp` (`LevelHealth`) | `monsters.hp`. A dungeon gets it when it is created and keeps it |
+| Defense | All equipped gear, with its bonus against this kind of monster (`User#defense`) | `monsters.defense` |
+| Damage of a basic attack | The formula below (`PlayerCombat`) | Any whole number from `min_damage` to `max_damage` |
+
+**The formula** is Alice's, from `BattleHelper2` (kept for reference), in whole numbers:
+
+- `half` = level / 2, rounded up
+- `bonus` = ability score × attack × 2 / 10, rounded down
+- the damage is any whole number from `bonus` to `bonus + 2 × half`, at least 1
+
+`attack` and the ability come from the equipped weapon, unless the move has its own: `attack: 3, ability: 'STR'` in the effect's definition. Attack on other gear, and its bonus against this kind of monster, is always added. **Attack** (`basic_attack`) uses the weapon: 12-14 for a new player with a Shortsword. **Unarmed Strike** counts as a weak weapon with attack 3: 4-6 for a new player.
+
+**A hit:** roll the damage, double it on a critical hit, then subtract the target's defense. If nothing is left, it is a **miss**: no damage, the log says "You miss.", and what the move would do after a hit doesn't happen (no poison from Venom Strike). The action's result says `absorbed: true`, with `damage_before_defense` and `defense`. If a future move hits twice, a hit that is absorbed also makes the rest of that move miss.
+
+- Defense applies to every damage effect on the target of a hostile move, also those with fixed numbers (Venom Strike, Blood Maledict), and between players.
+- What a move costs its user (Blood Maledict) and everything conditions do ignore defense.
+- The button shows the player's range against this opponent, before its defense.
+- Everything random comes from the action's `rng_seed`: first the hit roll, then the damage.
+
+**Levels and HP:** a new level raises HP by as much as the maximum. After losing a level, HP is capped at the new maximum. 0 HP stays 0. The events of a win show the HP from before a new level, because the client only gets the new maximum with `battle`, after the events.
+
+**Try it:** `rake battlesim` plays a whole fight with this code: pick a player, or make one up, and a monster. Its log also says which move, weapon and ability is behind each strike, and when defense absorbed a hit, which the game's own log doesn't. It saves nothing (`BattleSimulator`): it fights with copies in a transaction that is always rolled back, and doesn't enqueue jobs.
 
 **Leaving from outside the battle** (Alice, 2026-12-26): a broken battle must not keep a player stuck, and leaving must never be better than fleeing. `BattleEscape` does it for `POST /battles/:id/abandon` and for the timeout, under the locks a round takes:
 

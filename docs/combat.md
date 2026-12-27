@@ -185,7 +185,7 @@ Claude inferred this from both repos on 2026-12-13: `wip/turnbased-combat`, the 
 - **Conditions have stacks.** The client shows `name (stacks)` chips for both sides. Named conditions in seeds: `bleeding` and `poisoned`, and an antidote-style `cure_poison` item move removes poison.
 - **Hit, miss and crit.** `turnbased` has a `HitTypes` concern. The commented-out odds were 80% hit, 10% crit and 10% miss, with crits doing about double damage (10–20 instead of 5–10). The new resolver takes an RNG seed.
 - **HP lives on the character, not the fight.** Players and dungeons both have `hp`/`max_hp` columns. `turnbased` wrote battle damage straight to the `User` row, and nothing resets it afterwards.
-- **Stats feed damage.** The ability scores are VIT, STR, DEX, PER and LUC (+1 per 5 levels). Weapons scale with STR or DEX (`weapon_ability`), and `BattleHelper2#player_damage_formula` uses that score with equipment attack. Monster HP and defense come from level.
+- **Stats feed damage.** The ability scores are VIT, STR, DEX, PER and LUC (+1 per 5 levels). Weapons scale with STR or DEX (`weapon_ability`), and the damage formula uses that score with equipment attack (built 2026-12-26, [battles.md](battles.md)).
 - **PvP and PvE use the same rules.** The opponent can be a `User` or a `Dungeon`, and both sides are handled the same way. Targeting rules (`specify`, `self_unless_specified`) leave room for allies.
 - **Death costs gear.** `handle_death` costs XP and your unequipped items, plus a 10% chance of one equipped item. Lost items go to the monster's dungeon (searchable battle site). Amulets of life and loss protect you.
 
@@ -193,7 +193,7 @@ Claude inferred this from both repos on 2026-12-13: `wip/turnbased-combat`, the 
 
 - The Pokémon part is probably the **turn structure** (pick one move, then the enemy responds), **move sets with side effects**, **status conditions** and **healing items in battle**. It is less likely to be creature collecting or switching. The one hint the other way is the FigJam idea of Prisms capturing monsters to defend territory.
 - **HP probably carries over between fights** and recovers outside combat (potions, base, time), like healing between battles in Pokémon. Built since, see [conditions.md](conditions.md).
-- **VIT probably sets max HP.** Players currently get a flat 100.
+- **VIT probably sets max HP.** Since 2026-12-26 it is 100 + 20 per level, and VIT does nothing yet.
 - **Gear is the character build.** Equipment decides both your moves and your matchups, so loadout choice before a fight ("Change equipment" sits next to "Battle!") is meant to be a key decision.
 - **Damage types will eventually meet resistances or weaknesses** (on monster classes or individual monsters). Otherwise there'd be little reason to show them on every action.
 - **Monsters will get their own move lists**, probably by class or individual monster.
@@ -211,12 +211,12 @@ Claude inferred this from both repos on 2026-12-13: `wip/turnbased-combat`, the 
 `POST /dungeons/:id/battle` rolled once to pick the winner, and `GET /dungeons/:id/analyze` returned the odds. Both used `BattleHelper` and failed on monsters above level 10. What was worth keeping:
 
 - `User#handle_death` applies the xp penalty, handles the amulets of life and loss, moves unequipped items into the dungeon's inventory, and has a 10% chance of moving one equipped item there too. Turn-based deaths use it ([death.md](death.md)).
-- `User#attack`, `User#defense` and `Monster#defense` add up the stats of gear and monsters. Nothing uses them until gear affects damage.
-- `BattleHelper2#player_damage_formula` is an unused draft of a damage formula based on level, equipment and the weapon's ability score. It's a candidate for the damage effect.
+- `User#attack`, `User#defense` and `Monster#defense` add up the stats of gear and monsters. Battles use them since 2026-12-26.
+- `BattleHelper2#player_damage_formula` is the draft of the damage formula, based on level, equipment and the weapon's ability score. Battles use a port of it, `PlayerCombat`.
 
 ## Not built yet
 
-- **Moves from gear and level.** Everyone has the same placeholder moves, and damage doesn't depend on gear, abilities or monster level.
+- **Moves from gear and level.** Everyone has the same placeholder moves. Only the basic attack depends on level, gear and abilities; the damage of the others is fixed.
 - **Monster move lists.** Every dungeon answers with `basic_attack`.
 - **PvP and group fights.** The API refuses battles against players.
 - **A battle log from any viewer's perspective**, see [battles.md](battles.md).

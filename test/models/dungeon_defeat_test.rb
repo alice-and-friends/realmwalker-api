@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 require 'support/fixed_condition_numbers'
 require 'support/fixed_rolls'
 require 'minitest/mock'
@@ -8,12 +9,14 @@ require 'minitest/mock'
 # A dungeon at 0 HP is defeated, whatever took it there (docs/battles.md). Turns in battle: battle_round_test.rb.
 # Pinned numbers (FixedConditionNumbers): poison 3 damage per stack, every 60 seconds, 10 ticks.
 class DungeonDefeatTest < ActionDispatch::IntegrationTest
+  include FixedCombatNumbers
   include FixedConditionNumbers
 
   setup do
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     Timecop.freeze(@t0)
     @user = User.first # The API user in tests
+    equip_shortsword(@user)
     @dungeon = Dungeon.create!
     [@user, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
   end

@@ -26,6 +26,25 @@ The tests load the seeds through the same import, so a broken CSV file fails the
 - **Names used in code**, such as the starting equipment and what grows in mines, can't be renamed (`GameContent::NamesInCode`). Add a name there when new code looks something up by name.
 - **Infinite money:** no shop may buy an item for more than another sells it for.
 
+## The monsters' fight numbers
+
+Alice, 2026-12-26. Each number has a column that the sheet calculates from the level (`..._on_curve`), and next to it one for the monster's own number:
+
+| Columns | In the game | On the curve |
+|---|---|---|
+| `health_on_curve`, `health` | `monsters.hp` | 10 × level |
+| `defense_on_curve`, `defense` | `monsters.defense` | (level + 1) / 5, rounded down |
+| `damage_min_on_curve`, `damage_min` | `monsters.min_damage` | half the average, rounded |
+| `damage_max_on_curve`, `damage_max` | `monsters.max_damage` | 1.5 × the average, rounded |
+
+The average is 8 × (level / 5)^1.23, rounded, and at least 2. Halves are rounded up.
+
+- **The monster's own number wins** when it is filled in, also with 0. Otherwise the game uses the one on the curve. So `health` can be empty in the sheet, while `monsters.hp` in the database always has a value: the one the game uses.
+- All eight columns must be there, and the ones on the curve can't be empty, even next to a number of the monster's own. HP and damage are at least 1, and the minimum damage can't be higher than the maximum.
+- The import doesn't check the calculation, so a formula can be changed in the sheet alone.
+- **Dungeons that already exist** use the new defense and damage at once. They keep the HP they were created with.
+- The columns were added to `monsters.csv` in the repo first. They must be in the Google Sheet too before it is exported again.
+
 ## Notes in the preview
 
 Notes don't stop an import. Besides outdated names, they point out items that players have no way to get: no spawning monster drops them, no shop sells them, and the code doesn't hand them out. An item that this import makes unobtainable gets its own note. Those that already were are listed together. Monsters only ever drop equipment, valuables and creature products (`LootGenerator::DROPPED_TYPES`), so other types need a shop or code. The Acorn is in the list on purpose, although the Squirrel is set to drop it (Alice, 2026-12-26).

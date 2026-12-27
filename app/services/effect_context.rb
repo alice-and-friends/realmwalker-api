@@ -12,17 +12,19 @@
 #   resolves, so effects apply in the order listed. HP still goes through the ledger; the caller flushes it at
 #   the end (ledger.apply!).
 class EffectContext
-  attr_reader :trigger, :roll, :stacks, :inventory_item, :now, :results, :ledger
+  attr_reader :trigger, :roll, :rng, :stacks, :inventory_item, :now, :results, :ledger
 
   # source_action: the saved Action (live mode), recorded on conditions it applies
   # battle: the battle the action belongs to, if any; conditions it applies belong to that battle
+  # rng: for damage in a range (actions only)
   # sides: both sides of the battle a condition ticks in (see #sides)
-  def initialize(roles:, trigger:, now: Time.current, roll: nil, hostile: false, stacks: 1, inventory_item: nil, ledger: HpLedger.new,
-                 live: false, source_action: nil, battle: nil, sides: nil)
+  def initialize(roles:, trigger:, now: Time.current, roll: nil, rng: nil, hostile: false, stacks: 1, inventory_item: nil,
+                 ledger: HpLedger.new, live: false, source_action: nil, battle: nil, sides: nil)
     @roles = roles.stringify_keys
     @trigger = trigger
     @now = now
     @roll = roll
+    @rng = rng
     @hostile = hostile
     @stacks = stacks
     @inventory_item = inventory_item
@@ -104,8 +106,14 @@ class EffectContext
     @condition_operations.any? || @items_to_consume.any?
   end
 
-  def skip(effect, reason)
-    record(effect, effect.recipient, 'skipped' => reason)
+  def skip(effect, reason, extra = {})
+    record(effect, effect.recipient, { 'skipped' => reason }.merge(extra))
+  end
+
+  # The target's defense took all the damage: that is a miss (Alice, 2026-12-26), also for the effects after it
+  def absorbed!(effect, extra)
+    @roll = 'miss'
+    skip(effect, 'miss', extra.merge('absorbed' => true))
   end
 
   # ----- writing -----

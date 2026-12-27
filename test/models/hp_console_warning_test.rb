@@ -156,6 +156,6 @@ class HpConsoleWarningTest < ActiveSupport::TestCase
   end
 
   test 'new records do not warn' do
-    assert_empty warning_for(User.new, 100)
+    assert_empty warning_for(User.new, 120)
   end
 end

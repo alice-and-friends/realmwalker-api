@@ -192,6 +192,75 @@ class GameContentImportTest < ActiveSupport::TestCase
     )
   end
 
+  # --- The numbers monsters fight with: what is filled in under '<column>' wins over '<column>_on_curve'
+
+  def numbers(id)
+    Monster.find(id).attributes.values_at('hp', 'defense', 'min_damage', 'max_damage')
+  end
+
+  test 'monsters fight with the numbers on the curve, or with their own where those are filled in' do
+    on_curve = { 'health_on_curve' => '50', 'defense_on_curve' => '1', 'damage_min_on_curve' => '4', 'damage_max_on_curve' => '12' }
+    edit('monsters.csv', RAT, on_curve)
+    edit('monsters.csv', BAT, **on_curve, 'health' => '70', 'defense' => '0', 'damage_max' => ' ')
+    apply!
+    assert_equal [50, 1, 4, 12], numbers(RAT)
+    assert_equal [70, 0, 4, 12], numbers(BAT)
+
+    edit('monsters.csv', RAT, 'damage_min' => '20', 'damage_max' => '30')
+    assert_equal [['min_damage 4 → 20', 'max_damage 12 → 30']], import.preview.changes.map(&:details)
+    apply!
+    assert_equal [50, 1, 20, 30], numbers(RAT)
+  end
+
+  test 'a changed monster reaches its living dungeons, except for their HP' do
+    dungeon = Dungeon.create!(monster: Monster.find(RAT))
+    edit('monsters.csv', RAT, 'health' => '99', 'defense' => '7')
+    edit('monsters.csv', RAT, 'damage_min' => '8', 'damage_max' => '9')
+    apply!
+    dungeon = Dungeon.find(dungeon.id)
+    assert_equal [10, 7, 8..9], [dungeon.max_hp, dungeon.defense_against(nil), dungeon.damage_range_against(nil)]
+  end
+
+  test 'refuses monster numbers that are missing, broken or impossible' do
+    edit('monsters.csv', RAT, 'health_on_curve' => '', 'health' => '40')
+    edit('monsters.csv', RAT, 'defense_on_curve' => '#REF!', 'damage_min_on_curve' => '4.5',
+                              'damage_max' => 'lots',)
+    edit('monsters.csv', BAT, 'damage_min' => '20')
+    edit('monsters.csv', 3, 'health' => '0', 'defense' => '-1', 'damage_min' => '0')
+    assert_refused(
+      'row 2 (Rat): health_on_curve is empty', 'row 2 (Rat): defense_on_curve has a formula error, #REF!',
+      "row 2 (Rat): damage_min_on_curve is '4.5', but must be a whole number",
+      "row 2 (Rat): damage_max is 'lots', but must be a whole number",
+      "row 3 (Bat): damage_min (20) can't be higher than damage_max_on_curve (3)",
+      'row 4 (Werewolf): health must be greater than 0', 'row 4 (Werewolf): defense must be greater than or equal to 0',
+      'row 4 (Werewolf): damage_min must be greater than 0',
+    )
+  end
+
+  test 'a problem names the column that the number came from' do
+    edit('monsters.csv', RAT, 'health_on_curve' => '0', 'damage_min_on_curve' => '9', 'damage_max' => '8')
+    edit('monsters.csv', BAT, 'damage_min_on_curve' => '9', 'damage_max_on_curve' => '8')
+    edit('monsters.csv', 3, 'damage_min' => '9', 'damage_max' => '8')
+    assert_refused(
+      'row 2 (Rat): health_on_curve must be greater than 0',
+      "row 2 (Rat): damage_min_on_curve (9) can't be higher than damage_max (8)",
+      "row 3 (Bat): damage_min_on_curve (9) can't be higher than damage_max_on_curve (8)",
+      "row 4 (Werewolf): damage_min (9) can't be higher than damage_max (8)",
+    )
+  end
+
+  test 'refuses a sheet without the columns for the numbers, on the curve or not' do
+    rewrite('monsters.csv') { |rows| rows.map { |row| row.except('health_on_curve', 'damage_max') } }
+    assert_refused('monsters.csv: missing columns health_on_curve, damage_max')
+  end
+
+  test 'refuses a sheet from before the columns got these names, where health was the calculated one' do
+    rewrite('monsters.csv') do |rows|
+      rows.map { |row| row.transform_keys { |column| column.sub('_on_curve', '_override') } }
+    end
+    assert_refused('monsters.csv: missing columns health_on_curve, defense_on_curve, damage_min_on_curve, damage_max_on_curve')
+  end
+
   test 'refuses an id that is used twice, and a name that is used twice' do
     edit('items.csv', TWIG, 'name' => 'Pebble')
     assert_refused('Name has already been taken')
@@ -309,7 +378,8 @@ class GameContentImportTest < ActiveSupport::TestCase
   def monster(id, name, cells = {})
     blank(GameContent::MonsterImporter::COLUMNS).merge(
       'id' => id.to_s, 'name' => name, 'level' => '1', 'classification' => 'beast', 'description' => 'For tests',
-      'drops_gold' => 'TRUE', 'auto_spawn' => 'TRUE', **cells,
+      'drops_gold' => 'TRUE', 'auto_spawn' => 'TRUE',
+      'health_on_curve' => '10', 'defense_on_curve' => '0', 'damage_min_on_curve' => '1', 'damage_max_on_curve' => '3', **cells,
     )
   end
 

@@ -1,16 +1,19 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_combat_numbers'
 require 'support/fixed_condition_numbers'
 require 'support/fixed_rolls'
 require 'minitest/mock'
 
 class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
+  include FixedCombatNumbers
   include FixedConditionNumbers
 
   setup do
     Timecop.freeze(Time.zone.parse('2026-01-01 12:00:00'))
     @user, @other_user = User.order(:id).first(2) # The API user in tests is the first one, so don't create more
+    equip_shortsword(@user)
     @dungeon = Dungeon.create!
     @dungeon.update_columns(name: 'Cave Troll')
     [@user, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
@@ -112,6 +115,28 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
                    'inventoryItemId' => potion.id, 'disabled' => false }, shown['availableActions'].fourth)
   end
 
+  # Pinned damage: 5 (FixedCombatNumbers)
+  test 'offers one basic attack, with or without a weapon, and refuses the other' do
+    battle = started_battle
+    basic = lambda do
+      get "/api/v1/battles/#{battle.id}", headers: generate_headers
+      json['battle']['availableActions'].select { |action| action['key'].in?(%w[basic_attack unarmed_strike]) }
+    end
+    parts = [{ 'text' => 'Deals ' }, { 'text' => '5', 'damageType' => 'bludgeoning' }, { 'text' => ' damage' }]
+    shown = { 'description' => 'Deals 5 damage', 'descriptionParts' => parts, 'inventoryItemId' => nil, 'disabled' => false }
+    assert_equal [{ 'key' => 'basic_attack', 'name' => 'Attack', **shown }], basic.call
+    act(battle, 'unarmed_strike', 'hit', 'hit')
+    assert_response :unprocessable_entity
+    assert_equal({ 'error' => 'invalid_move', 'message' => 'Unarmed Strike is only possible without a weapon.' }, json)
+
+    @user.unequip_item(@user.weapon)
+    assert_equal [{ 'key' => 'unarmed_strike', 'name' => 'Unarmed Strike', **shown }], basic.call
+    act(battle, 'basic_attack', 'hit', 'hit')
+    assert_equal({ 'error' => 'invalid_move', 'message' => 'Attack needs a weapon. Equip one first.' }, json)
+    act(battle, 'unarmed_strike', 'hit', 'hit')
+    assert_equal ['You strike the cave troll for 5.', 'The cave troll strikes you for 5.'], json['events'].pluck('text')
+  end
+
   test 'both sides are settled before they are shown' do
     battle = started_battle
     @dungeon.apply_condition!('poison', source: @user) # From outside the battle: real time
@@ -187,12 +212,11 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'a lost battle names the winner and says what the death cost, once' do
-    @user.inventory_items.where(is_equipped: false).destroy_all
+    @user.inventory_items.destroy_all # Equipped gear has a chance of being lost too
     2.times { @user.gain_item(Item.find_by!(name: 'Shortsword')) }
-    @user.equipped_items.each { |item| item.update!(is_equipped: true) }
     battle = started_battle
     @user.update_columns(hp: 1, xp: 700, level: 3)
-    Kernel.stub(:rand, 2) { act(battle, 'basic_attack', 'miss', 'hit') }
+    act(battle, 'unarmed_strike', 'miss', 'hit')
     lost = json
     assert_equal %w[completed lost opponent], lost['battle'].values_at('status', 'endReason', 'winner')
     assert_equal ['The cave troll defeats you.', 'You are dead.'], lost['events'].pluck('text').last(2)
@@ -201,7 +225,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_includes death['itemsLost'], { 'name' => 'Shortsword', 'quantity' => 2 }
     assert_equal 486, @user.reload.xp
 
-    act(battle, 'basic_attack', turn: 1)
+    act(battle, 'unarmed_strike', turn: 1)
     assert_response :ok
     assert_equal lost, json
     assert_equal 486, @user.reload.xp

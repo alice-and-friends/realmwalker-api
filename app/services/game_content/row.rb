@@ -70,6 +70,18 @@ module GameContent
       end
     end
 
+    # What is in the column, also 0, or else what is in '<column>_on_curve'. Both are checked.
+    def integer_or_on_curve(column)
+      on_curve = integer("#{column}_on_curve")
+      own = integer(column)
+      own.nil? ? on_curve : own
+    end
+
+    # The one that integer_or_on_curve takes the number from
+    def column_or_on_curve(column)
+      @cells[column].blank? ? "#{column}_on_curve" : column
+    end
+
     def decimal(column)
       parse(column, 'a number', /\A-?\d+(\.\d+)?\z/, &:to_f)
     end
