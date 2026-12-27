@@ -28,6 +28,11 @@ class HpLedger
     entry(entity)[:max]
   end
 
+  # What the entity is immune and resistant to, read once
+  def protection_of(entity)
+    entry(entity)[:protection] ||= entity.damage_protection
+  end
+
   # Returns the result fields for an HP change, capped between 0 and max_hp
   def change(entity, intended)
     en = entry(entity)

@@ -113,18 +113,29 @@ class DamageResistancesTest < ActiveSupport::TestCase
     end
   end
 
+  test 'the gear is read once, however many ticks are due' do
+    poison = @player.apply_condition!('poison', source: @dungeon)
+    reads = 0
+    count = ->(*, payload) { reads += 1 if payload[:sql].include?('immunities') && payload[:sql].include?('inventory_items') }
+    ActiveSupport::Notifications.subscribed(count, 'sql.active_record') do
+      ConditionEvaluator.evaluate!(User.find(@player.id), now: poison.next_tick_at + (5 * poison.tick_interval_seconds).seconds)
+    end
+    assert_equal 6, @player.condition_ticks.count
+    assert_equal 1, reads
+  end
+
   # --- Gear
 
   test 'gear only counts when it is worn, does not add up, and immunity beats resistance' do
     armor(resistances: %w[fire])
     Item.find_by!(name: 'Shortsword').update!(resistances: %w[fire cold])
-    assert_equal [5, 5, 10], (%w[fire cold acid].map { |type| @player.damage_after_resistance(10, type) })
+    assert_equal [5, 5, 10], (%w[fire cold acid].map { |type| @player.damage_protection.reduce(10, type) })
 
     Item.find_by!(name: 'Brass Helmet').update!(immunities: %w[fire])
-    assert_equal 0, User.find(@player.id).damage_after_resistance(10, 'fire')
+    assert_equal 0, User.find(@player.id).damage_protection.reduce(10, 'fire')
 
     @player.inventory_items.each { |item| item.update!(is_equipped: false) }
-    assert_equal 10, User.find(@player.id).damage_after_resistance(10, 'fire')
+    assert_equal 10, User.find(@player.id).damage_protection.reduce(10, 'fire')
   end
 
   test 'an item says what it protects against' do

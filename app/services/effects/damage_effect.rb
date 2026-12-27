@@ -9,7 +9,7 @@
 #
 # The target of a hostile action then subtracts its defense. If that leaves nothing, it is a miss. What someone does to
 # themselves, and every condition, ignores defense (Alice, 2026-12-26).
-# Last come immunity and resistance to the damage type (ResistsDamage), also for conditions, but not for what a move
+# Last come immunity and resistance to the damage type (DamageProtection), also for conditions, but not for what a move
 # costs its user.
 class Effects::DamageEffect < Effects::BaseEffect
   self.type_key = 'damage'
@@ -64,9 +64,10 @@ class Effects::DamageEffect < Effects::BaseEffect
       damage -= defense
     end
     if resistible?
-      return ctx.skip(self, 'immune', details) if recipient.immune_to?(schema['damage_type'])
+      protection = ctx.ledger.protection_of(recipient)
+      return ctx.skip(self, 'immune', details) if protection.immune_to?(schema['damage_type'])
 
-      damage = recipient.damage_after_resistance(damage, schema['damage_type'])
+      damage = protection.reduce(damage, schema['damage_type'])
     end
     ctx.change_hp(self, recipient, -damage, details)
   end

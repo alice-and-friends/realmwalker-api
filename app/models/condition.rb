@@ -81,9 +81,9 @@ class Condition < ApplicationRecord
   end
 
   # What one tick takes from whoever has it, with their resistance, before the limit at 0 HP
-  def damage_per_tick
+  def damage_per_tick(protection = subject.damage_protection)
     effects = effects_for('on_tick').select { |effect| effect['type'] == 'damage' && effect.fetch('on', 'self') == 'self' }
-    effects.sum { |effect| subject.damage_after_resistance(effect['amount'] * stacks, effect['damage_type']) }
+    effects.sum { |effect| protection.reduce(effect['amount'] * stacks, effect['damage_type']) }
   end
 
   # True if basic HP regeneration (Regenerates) stops while this is active, e.g. bleeding

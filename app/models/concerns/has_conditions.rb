@@ -179,6 +179,7 @@ module HasConditions
   def conditions_report(active = conditions_active_at(hp_regen_settled_at || Time.current))
     known = active.select(&:usable?).sort_by(&:id)
     now = Time.current
+    protection = damage_protection if known.any?
     known.group_by(&:key).map do |key, instances|
       {
         key: key,
@@ -187,7 +188,7 @@ module HasConditions
         damage_type: instances.first.damage_type,
         stacks: instances.sum(&:stacks),
         expires_in_seconds: longest_seconds_left(instances, now),
-        **next_tick_report(instances, now),
+        **next_tick_report(instances, now, protection),
         blocks_regeneration: instances.first.blocks_regeneration?,
       }
     end
@@ -329,14 +330,14 @@ module HasConditions
     [(instances.map(&:expires_at).max - now).ceil, 0].max
   end
 
-  def next_tick_report(instances, now)
+  def next_tick_report(instances, now, protection)
     ticking = instances.select { |condition| condition.ticks_remaining? && condition.effects_for('on_tick').any? }
     in_battle = ticking.select(&:paused?)
     next_tick_at = ticking.map(&:next_tick_at).min if in_battle.empty?
     next_ones = in_battle.presence || ticking.select { |condition| condition.next_tick_at == next_tick_at }
     {
       next_tick_in_seconds: next_tick_at && [(next_tick_at - now).ceil, 0].max,
-      damage_per_tick: next_ones.sum(&:damage_per_tick),
+      damage_per_tick: next_ones.sum { |condition| condition.damage_per_tick(protection) },
     }
   end
 

@@ -25,7 +25,7 @@ class Effects::ApplyConditionEffect < Effects::BaseEffect
   # Whoever is immune to the damage it does doesn't get it (Alice, 2026-12-27)
   def resolve!
     damage_type = ConditionTypes.find(schema['condition']).damage_type
-    return ctx.skip(self, 'immune', 'damage_type' => damage_type) if recipient.immune_to?(damage_type)
+    return ctx.skip(self, 'immune', 'damage_type' => damage_type) if ctx.ledger.protection_of(recipient).immune_to?(damage_type)
 
     ctx.queue_condition(self, recipient, :apply, schema['condition'], stacks: schema.fetch('stacks', 1), max_stacks: schema['max_stacks'])
   end

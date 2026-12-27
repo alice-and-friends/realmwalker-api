@@ -140,15 +140,15 @@ class ConditionsReportTest < ActiveSupport::TestCase
     assert_equal(['bleeding'], report_at(@t0).pluck(:key))
   end
 
-  test 'one query however many conditions, and no writes' do
+  test 'two queries (conditions and gear) however many conditions, and no writes' do
     @player.apply_condition!('poison', source: @dragon)
     few = queries { @player.conditions_report }
     %w[poison bleeding regeneration].each { |key| @player.apply_condition!(key, source: @wolf) }
     many = queries { @player.conditions_report }
 
-    assert_equal 1, few.size
-    assert_equal 1, many.size
-    assert_match(/\ASELECT/, many.first)
+    assert_equal 2, few.size
+    assert_equal 2, many.size
+    assert(many.all?(/\ASELECT/))
   end
 
   def queries(&block)

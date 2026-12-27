@@ -323,7 +323,7 @@ class ConditionEvaluator
       next true if recipient.nil?
 
       case effect['type']
-      when 'damage' then @ledger.hp_of(recipient) <= 0 || recipient.immune_to?(effect['damage_type'])
+      when 'damage' then @ledger.hp_of(recipient) <= 0 || @ledger.protection_of(recipient).immune_to?(effect['damage_type'])
       when 'heal'
         hp = @ledger.hp_of(recipient)
         hp >= @ledger.max_hp_of(recipient) || (hp <= 0 && !effect['revives'])
