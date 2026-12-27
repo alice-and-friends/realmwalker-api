@@ -14,6 +14,15 @@ class Api::V1::InventoryItemControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, user.inventory_items.count
     assert_equal 1, base.inventory_items.count
   end
-  # test 'pick up item from structure' do
-  # end
+  test "moves items only between the player's own inventories" do
+    user = users(:jane_doe)
+    item = user.gain_item Item.find_by(name: 'Leather Armor')
+    mine = item.inventory_id
+
+    [users(:john_doe).inventory.id, Dungeon.create!.inventory.id, 0].each do |destination|
+      patch "/api/v1/inventory_items/#{item.id}", params: { inventory_item: { inventory_id: destination } }, headers: generate_headers
+      assert_equal 403, status, "moved to inventory #{destination}"
+    end
+    assert_equal mine, item.reload.inventory_id
+  end
 end

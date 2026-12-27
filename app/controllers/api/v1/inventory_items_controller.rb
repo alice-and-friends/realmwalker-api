@@ -6,8 +6,11 @@ class Api::V1::InventoryItemsController < Api::V1::ApiController
   # PATCH /api/v1/inventory_items/:id
   def update
     changes = inventory_item_params
-    destination = Inventory.find_by(id: changes[:inventory_id])
-    changes = changes.except(:inventory_id) if destination
+    if changes.key?(:inventory_id)
+      destination = Inventory.find_by(id: changes.delete(:inventory_id))
+      # Carried or stored at the player's base, never someone else's
+      return render json: { error: 'That is not yours' }, status: :forbidden unless destination && destination.owner == @current_user
+    end
 
     if @inventory_item.update(changes)
       # A moved stack joins the one that is already there
