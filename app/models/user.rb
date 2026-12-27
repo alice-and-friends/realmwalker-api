@@ -326,6 +326,43 @@ class User < ApplicationRecord
     discovered_runestones.include? runestone_id
   end
 
+  # Only for testing purposes, f.ex. inventory layout changes. Alice runs it from the rails console, so it has no callers in the code
+  def give_assorted_loot
+    return unless Rails.env.development?
+
+    [
+      'Spear',
+      'Gearwheel Chain',
+      'Wedding Ring',
+      'Golden Armor',
+      'Amulet of Life',
+      'Broken Amulet',
+      'Sunfire Cloak',
+      'Opal',
+      'Nose Ring',
+      'Giant Sword',
+      'Giant Sword',
+      'Ghost in a Jar',
+      'Giant Topaz',
+      'Small Emerald',
+      'Small Emerald',
+      'Small Emerald',
+      'Moonlight Crystal',
+      'Moonlight Crystal',
+      'Piece of Cloth',
+      'Vial of Ink',
+      'Opal',
+      'Crusader Helmet',
+      'Small Diamond',
+      'Modified Crossbow',
+      'Small Diamond',
+      'Great Shield',
+    ].each do |query|
+      item = Item.find_by(name: query)
+      gain_item item unless item.nil?
+    end
+  end
+
   # Check if the user has searched a specific dungeon
   def searched_dungeon?(dungeon)
     raise ArgumentError, 'Expected a Dungeon object' unless dungeon.is_a?(Dungeon)

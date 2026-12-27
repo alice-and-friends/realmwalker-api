@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'minitest/mock'
 
 class UserTest < ActiveSupport::TestCase
   setup do
@@ -288,5 +289,30 @@ class UserTest < ActiveSupport::TestCase
     assert_nothing_raised do
       user.searched_dungeon?(dungeon)
     end
+  end
+  test 'give_assorted_loot gives the listed items in development, duplicates included' do
+    u = generate_test_user
+    in_development { u.give_assorted_loot }
+
+    assert_equal 1, u.inventory_count_by_item_id(Item.find_by!(name: 'Spear').id)
+    assert_equal 3, u.inventory_count_by_item_id(Item.find_by!(name: 'Small Emerald').id)
+  end
+  test 'give_assorted_loot skips items that no longer exist' do
+    Item.find_by!(name: 'Spear').update!(name: 'Renamed Spear')
+    u = generate_test_user
+    in_development { u.give_assorted_loot }
+
+    assert_equal 3, u.inventory_count_by_item_id(Item.find_by!(name: 'Small Emerald').id)
+  end
+  test 'give_assorted_loot does nothing outside development' do
+    u = generate_test_user
+
+    assert_no_difference('InventoryItem.count') { u.give_assorted_loot }
+  end
+
+  private
+
+  def in_development(&block)
+    Rails.stub(:env, ActiveSupport::EnvironmentInquirer.new('development'), &block)
   end
 end
