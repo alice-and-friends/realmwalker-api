@@ -119,7 +119,7 @@ class MergeFeature
   def test(repos)
     passed = File.exist?(passed_file) ? File.readlines(passed_file, chomp: true) : []
     known, new = repos.partition { |repo| passed.include?("#{repo.name} #{repo.commit}") }
-    problems = new.map { |repo| Thread.new { test_problem(repo) } }.map(&:value).compact
+    problems = new.map { |repo| Thread.new { test_problem(repo) } }.filter_map(&:value)
     raise Stop, problems.join("\n") if problems.any?
 
     say "Tests passed: #{describe(new)}" if new.any?
@@ -145,7 +145,7 @@ class MergeFeature
 
       check(repo)
     end
-    repos.each do |repo|
+    repos.each do |repo| # rubocop:disable Style/CombinableLoops -- Both are checked before either is merged
       git(repo.folder, 'push', '-q', 'origin', "#{repo.commit}:refs/heads/main")
       git(repo.folder, 'merge', '-q', '--ff-only', repo.commit)
       say "Merged and pushed: #{describe([repo])}"
@@ -385,7 +385,7 @@ class MergeFeature
         launch(name, 'client', 'zsh', '-c', CLIENT)
       end
       wait_until_up(name)
-      raise Stop, "Sidekiq didn't start, see #{@state}/sidekiq.log" if sidekiq && sidekiq.join(0)
+      raise Stop, "Sidekiq didn't start, see #{@state}/sidekiq.log" if sidekiq&.join(0)
 
       name == 'API' ? 'API and Sidekiq restarted on main' : 'client restarted on main'
     end
