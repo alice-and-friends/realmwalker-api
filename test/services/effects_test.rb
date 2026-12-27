@@ -23,6 +23,16 @@ class EffectsTest < ActiveSupport::TestCase
     { 'type' => 'damage', 'on' => on, 'amount' => amount, 'damage_type' => 'piercing' }.merge(extra.stringify_keys)
   end
 
+  test 'the maximum stacks of a move must be possible' do
+    poison = { 'type' => 'apply_condition', 'on' => 'target', 'condition' => 'poison' }
+    [{ 'max_stacks' => 1 }, { 'stacks' => 2, 'max_stacks' => 3 }].each do |extra|
+      assert Effects.validate_definition!(poison.merge(extra), trigger: 'on_use')
+    end
+    [{ 'max_stacks' => 0 }, { 'max_stacks' => 'one' }, { 'stacks' => 2, 'max_stacks' => 1 }, { 'max_stacks' => 99 }].each do |extra|
+      assert_raises(Effects::DefinitionError, extra.inspect) { Effects.validate_definition!(poison.merge(extra), trigger: 'on_use') }
+    end
+  end
+
   test 'resolving writes nothing until apply!' do
     context = Effects.run([damage(on: 'target', amount: 10)], ctx(roll: 'hit'))
     assert_equal 100, @target.reload.hp

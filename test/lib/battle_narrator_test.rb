@@ -31,10 +31,20 @@ class BattleNarratorTest < ActiveSupport::TestCase
   end
 
   test 'each number and condition has its own type, also in a critical hit' do
-    assert_equal 'You strike the ladybug for [4|piercing] with Venom Strike. The ladybug is affected by [poison|poison].', action('venom_strike', 'hit')
+    assert_equal 'You strike the ladybug for [4|piercing] with Venom Strike. The ladybug is [poisoned|poison].', action('venom_strike', 'hit')
     assert_equal 'Critical hit! You strike the ladybug for [10|bludgeoning].', action('basic_attack', 'crit')
     assert_equal 'The ladybug strikes you for [5|bludgeoning].', action('basic_attack', 'hit', actor: @dungeon, target: @player)
     assert_equal 'You lose [5 HP|necrotic] to Blood Maledict. You strike the ladybug for [12|necrotic] with Blood Maledict.', action('blood_maledict', 'hit')
+  end
+
+  test 'getting a condition, with its adjective if it has one' do
+    applied = ->(key, recipient) do
+      result = { 'effect' => 'apply_condition', 'recipient_id' => recipient.id, 'condition' => key }
+      marked(@narrator.action(@player, ActionTypes.find('venom_strike'), { 'effects' => [result] }))
+    end
+    assert_equal 'You are [poisoned|poison].', applied.call('poison', @player)
+    assert_equal 'The ladybug is [bleeding|bleeding].', applied.call('bleeding', @dungeon)
+    assert_equal 'You are affected by [regeneration|healing].', applied.call('regeneration', @player)
   end
 
   test 'healing and removing a condition' do

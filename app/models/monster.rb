@@ -35,6 +35,7 @@ class Monster < ApplicationRecord
   validates :defense, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :min_damage, :max_damage, numericality: { only_integer: true, greater_than: 0 }
   validate :must_have_damage_in_order
+  validate :must_have_possible_abilities
   validate :must_be_valid_spawn_time
   # validate :tags_are_valid
   after_commit -> { Rails.cache.delete_matched CACHE_PREFIX }
@@ -83,6 +84,19 @@ class Monster < ApplicationRecord
     "level #{level} #{classification}"
   end
 
+  # Its move for one turn: the basic attack or one of its abilities, each as likely (Alice, 2026-12-27: no percentages).
+  # An ability that has left the code since the last import is skipped, so that turn is a basic attack.
+  def choose_move(rng)
+    basic_attack = ActionTypes.basic_attack_of(self)
+    return basic_attack if abilities.empty?
+
+    key = [basic_attack.key, *abilities][rng.rand(abilities.size + 1)]
+    return ActionTypes.find(key) if ActionTypes.valid?(key)
+
+    Rails.logger.error("Monster #{id} (#{name}) has an unknown ability #{key.inspect}")
+    basic_attack
+  end
+
   def xp
     standard_rate = ((10 * level)**2) + (level * 100)
     level_10_bonus = 4000
@@ -97,6 +111,12 @@ class Monster < ApplicationRecord
     return if min_damage.nil? || max_damage.nil? || min_damage <= max_damage
 
     errors.add(:min_damage, :above_max_damage, message: "(#{min_damage}) can't be higher than max damage (#{max_damage})")
+  end
+
+  def must_have_possible_abilities
+    allowed = ActionTypes.monster_keys
+    (abilities - allowed).each { |key| errors.add(:abilities, "has '#{key}', but must be one of #{allowed.join(', ')}") }
+    abilities.tally.each { |key, times| errors.add(:abilities, "has #{key} more than once") if times > 1 }
   end
 
   def must_be_valid_spawn_time

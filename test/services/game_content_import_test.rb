@@ -261,6 +261,36 @@ class GameContentImportTest < ActiveSupport::TestCase
     assert_refused('monsters.csv: missing columns health_on_curve, defense_on_curve, damage_min_on_curve, damage_max_on_curve')
   end
 
+  # --- Abilities: 'bite_poison', separated by commas
+
+  test 'monsters get the abilities in their column' do
+    edit('monsters.csv', RAT, 'abilities' => ' bite_poison ')
+    assert_equal [['abilities [] → ["bite_poison"]']], import.preview.changes.map(&:details)
+    apply!
+    assert_equal([%w[bite_poison], []], [RAT, BAT].map { |id| Monster.find(id).abilities })
+
+    edit('monsters.csv', RAT, 'abilities' => '')
+    apply!
+    assert_empty Monster.find(RAT).abilities
+  end
+
+  test 'a sheet without the column for abilities leaves them as they are' do
+    Monster.find(RAT).update!(abilities: %w[bite_poison])
+    rewrite('monsters.csv') { |rows| rows.map { |row| row.except('abilities') } }
+
+    assert_empty apply!.changes
+    assert_equal %w[bite_poison], Monster.find(RAT).abilities
+  end
+
+  test 'refuses abilities that are unknown or repeated' do
+    edit('monsters.csv', RAT, 'abilities' => 'howl')
+    edit('monsters.csv', BAT, 'abilities' => 'bite_poison, bite_poison')
+    assert_refused(
+      "row 2 (Rat): Abilities has 'howl', but must be one of bite_poison",
+      'row 3 (Bat): Abilities has bite_poison more than once',
+    )
+  end
+
   test 'refuses an id that is used twice, and a name that is used twice' do
     edit('items.csv', TWIG, 'name' => 'Pebble')
     assert_refused('Name has already been taken')
@@ -376,7 +406,7 @@ class GameContentImportTest < ActiveSupport::TestCase
   private
 
   def monster(id, name, cells = {})
-    blank(GameContent::MonsterImporter::COLUMNS).merge(
+    blank(GameContent::MonsterImporter::COLUMNS + %w[abilities]).merge(
       'id' => id.to_s, 'name' => name, 'level' => '1', 'classification' => 'beast', 'description' => 'For tests',
       'drops_gold' => 'TRUE', 'auto_spawn' => 'TRUE',
       'health_on_curve' => '10', 'defense_on_curve' => '0', 'damage_min_on_curve' => '1', 'damage_max_on_curve' => '3', **cells,

@@ -50,7 +50,7 @@ Proposal: define action types in Ruby (`ActionTypes::DEFINITIONS`, like `Conditi
 
 - **`ConditionTypes`:** each definition has `effects` grouped by trigger, a tick interval, a duration and a **stacking rule**. Poison: `on_tick: [{ type: 'damage', on: 'self', amount: 3, damage_type: 'poison' }]`.
 - **Stacking is per condition type** (Alice: "Frightened" doubled makes no sense):
-  - `stack`: the same source adds stacks, up to `max_stacks` (poison: 5). Effects scale with stacks.
+  - `stack`: the same source adds stacks, up to `max_stacks` (poison: 5). Effects scale with stacks. A move can set a lower `max_stacks` on its `apply_condition` (Bite: 1). At that maximum it only restarts the duration, and stacks from elsewhere stay.
   - `refresh`: the same source keeps one stack. Other sources get their own instance.
   - `unique`: one instance per subject, whatever the source (regeneration).
   - Reapplying always restarts the duration but keeps the next tick where it was, so spamming a condition can't postpone its ticks. In battle the new duration counts from when the clock paused.

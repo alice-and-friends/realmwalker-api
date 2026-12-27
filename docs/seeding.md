@@ -45,6 +45,12 @@ The average is 8 × (level / 5)^1.23, rounded, and at least 2. Halves are rounde
 - **Dungeons that already exist** use the new defense and damage at once. They keep the HP they were created with.
 - The columns were added to `monsters.csv` in the repo first. They must be in the Google Sheet too before it is exported again.
 
+## The monsters' abilities
+
+`abilities` in the monsters sheet, such as `bite_poison`: more than one is separated by commas. Each turn, the monster picks its basic attack or one of its abilities, all as likely, so a monster with one ability uses it in half of its turns. Empty means only basic attacks. The names are the keys of the `monster_only` moves in `ActionTypes`, and an unknown one is a problem. What they do is in [battles.md](battles.md).
+
+The column is optional: without it, the monsters keep the abilities they have in the database.
+
 ## Notes in the preview
 
 Notes don't stop an import. Besides outdated names, they point out items that players have no way to get: no spawning monster drops them, no shop sells them, and the code doesn't hand them out. An item that this import makes unobtainable gets its own note. Those that already were are listed together. Monsters only ever drop equipment, valuables and creature products (`LootGenerator::DROPPED_TYPES`), so other types need a shop or code. The Acorn is in the list on purpose, although the Squirrel is set to drop it (Alice, 2026-12-26).

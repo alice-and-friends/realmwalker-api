@@ -166,7 +166,10 @@ class ActionResolver
   end
 
   def validate_gear!
-    problem = @action_type.gear_problem(@actor) if @actor.is_a?(User)
+    return unless @actor.is_a?(User)
+    raise ActionResolverError, "#{@action_type.name} is only for monsters." if @action_type.monster_only?
+
+    problem = @action_type.gear_problem(@actor)
     raise ActionResolverError, problem if problem
   end
 

@@ -20,17 +20,20 @@ module HasConditions
   # counted from now (or from when the clock paused, in battle) but keeps the next tick where it was, so
   # reapplying quickly can't postpone ticks. Different sources get separate instances (except 'unique').
   # Runs the type's on_apply effects with the stacks just added. Returns the condition.
+  # max_stacks: a lower maximum than the type's. It adds nothing above it, but takes no stacks away (Alice, 2026-12-27).
   # battle: the ongoing battle it is applied in. It decides what happens when that battle ends (ConditionTypes battle_end).
   # A dungeon's clock keeps running in battle, so there a battle's conditions are separate instances that start paused.
   # overrides: tick_interval_seconds, duration_seconds (for tests and special cases; new instances only use the interval).
   # It uses the current time, like the other public methods that settle or change conditions (Alice, 2026-12-20).
-  def apply_condition!(key, source: nil, source_action: nil, stacks: 1, battle: nil, **overrides)
-    apply_condition_at!(Time.current, key, source: source, source_action: source_action, stacks: stacks, battle: battle, **overrides)
+  def apply_condition!(key, source: nil, source_action: nil, stacks: 1, max_stacks: nil, battle: nil, **overrides)
+    apply_condition_at!(
+      Time.current, key, source: source, source_action: source_action, stacks: stacks, max_stacks: max_stacks, battle: battle, **overrides
+    )
   end
 
   # Internal: apply_condition! at a given time, for an operation that must use one timestamp throughout
   # (ActionResolver, through EffectContext). Everything else calls apply_condition!.
-  def apply_condition_at!(now, key, source: nil, source_action: nil, stacks: 1, battle: nil, **overrides)
+  def apply_condition_at!(now, key, source: nil, source_action: nil, stacks: 1, max_stacks: nil, battle: nil, **overrides)
     raise ArgumentError, "stacks must be an Integer >= 1, got #{stacks.inspect}" unless stacks.is_a?(Integer) && stacks >= 1
 
     must_be_known_overrides(overrides)
@@ -60,7 +63,7 @@ module HasConditions
       condition = nil if condition && !condition.usable? && condition.destroy!
 
       if condition.nil?
-        added = definition.stacking == 'stack' ? [stacks, definition.max_stacks].min : 1
+        added = definition.stacking == 'stack' ? [stacks, max_stacks, definition.max_stacks].compact.min : 1
         condition = scope.new(
           source: source,
           source_action: source_action,
@@ -74,7 +77,7 @@ module HasConditions
         )
       else
         before = condition.stacks
-        condition.stacks = condition.stacks_after_adding(stacks) if definition.stacking == 'stack'
+        condition.stacks = condition.stacks_after_adding(stacks, max: max_stacks) if definition.stacking == 'stack'
         added = condition.stacks - before
         frame = condition.paused_at || now
         condition.expires_at = duration && frame + duration.seconds

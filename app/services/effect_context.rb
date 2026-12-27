@@ -86,8 +86,8 @@ class EffectContext
     record(effect, effect.recipient, 'inventory_item_id' => inventory_item.id, 'item_name' => inventory_item.item&.name)
   end
 
-  def queue_condition(effect, recipient, operation, key, stacks: 1)
-    op = { recipient: recipient, operation: operation, key: key, stacks: stacks }
+  def queue_condition(effect, recipient, operation, key, stacks: 1, max_stacks: nil)
+    op = { recipient: recipient, operation: operation, key: key, stacks: stacks, max_stacks: max_stacks }
     if live?
       # Write pending HP first, so the condition code (which locks and re-reads the row) sees it. Its on_apply or
       # on_expire effects may change HP of any role, so later effects re-read HP from the database.
@@ -137,7 +137,8 @@ class EffectContext
   def run_condition_operation!(change, source_action)
     if change[:operation] == :apply
       change[:recipient].apply_condition_at!(
-        now, change[:key], source: entity('self'), source_action: source_action, stacks: change[:stacks], battle: @battle
+        now, change[:key], source: entity('self'), source_action: source_action,
+                          stacks: change[:stacks], max_stacks: change[:max_stacks], battle: @battle
       )
     else
       change[:recipient].remove_condition_at!(now, change[:key])
