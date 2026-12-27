@@ -2,7 +2,7 @@
 
 class InventoryItemSerializer < ActiveModel::Serializer
   attributes :id, :item_id, :item_type, :name, :icon, :rarity, :bonuses, :equipable, :two_handed, :equipped,
-             :attack, :defense, :weapon_ability, :value
+             :attack, :defense, :weapon_ability, :value, :quantity
 
   def item_type
     object.item.type

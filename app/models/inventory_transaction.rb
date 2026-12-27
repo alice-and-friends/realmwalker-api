@@ -148,7 +148,7 @@ class InventoryTransaction < ApplicationRecord
       inventory = Inventory.find_by(id: entry[:destination_id])
       raise ActiveRecord::RecordNotFound, "Destination inventory #{entry[:destination_id]} not found" unless inventory
 
-      inventory_item = InventoryItem.create!(item_id: entry[:item_id], inventory_id: inventory.id)
+      inventory_item = inventory.receive(Item.find(entry[:item_id]))
       entry[:inventory_item_id] = inventory_item.id
     end
     update!(create_items: create_items)
@@ -164,7 +164,7 @@ class InventoryTransaction < ApplicationRecord
       raise ActiveRecord::RecordNotFound, "Destination inventory #{entry[:destination_id]} not found" unless destination_inventory
       raise ActiveRecord::RecordNotFound, "Inventory item #{entry[:inventory_item_id]} not found in source inventory" unless item
 
-      item.update!(inventory_id: destination_inventory.id)
+      destination_inventory.take_in(item)
     end
   end
 
@@ -176,7 +176,7 @@ class InventoryTransaction < ApplicationRecord
       raise ActiveRecord::RecordNotFound, "Source inventory #{entry[:source_id]} not found" unless inventory
       raise ActiveRecord::RecordNotFound, "Inventory item #{entry[:inventory_item_id]} not found in source inventory" unless item
 
-      item.destroy!
+      item.take!
     end
   end
 

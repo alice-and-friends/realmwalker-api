@@ -5,7 +5,13 @@ class Api::V1::InventoryItemsController < Api::V1::ApiController
 
   # PATCH /api/v1/inventory_items/:id
   def update
-    if @inventory_item.update(inventory_item_params)
+    changes = inventory_item_params
+    destination = Inventory.find_by(id: changes[:inventory_id])
+    changes = changes.except(:inventory_id) if destination
+
+    if @inventory_item.update(changes)
+      # A moved stack joins the one that is already there
+      @inventory_item = destination.take_in(@inventory_item) if destination && destination.id != @inventory_item.inventory_id
       render json: @inventory_item
     else
       render json: @inventory_item.errors, status: :unprocessable_entity

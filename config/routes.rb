@@ -28,6 +28,8 @@ Rails.application.routes.draw do
       post 'users/me/improve_ability', to: 'users#improve_ability', as: :improve_ability
       get 'inventory', to: 'inventory#show', as: :show_inventory
       post 'inventory/set_equipped', to: 'inventory#set_equipped', as: :set_equipped
+      post 'inventory/split', to: 'inventory#split', as: :split_stack
+      post 'inventory/combine', to: 'inventory#combine', as: :combine_stacks
       get 'base', to: 'base#show', as: :show_base
       post 'base', to: 'base#create', as: :create_base
       get 'journal/runestones', to: 'journal#runestones', as: :runestones
