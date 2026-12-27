@@ -10,8 +10,9 @@ module ActionTypes
 
   # weapon: for a player's basic attacks. 'required' or 'forbidden': exactly one of them is possible, with or without a
   # weapon equipped. A dungeon has no gear, so it doesn't matter for its moves.
+  # monster_only: an ability, which players don't get (Monster#abilities)
   Definition = Struct.new(:key, :name, :description, :targets, :item_name, :effects, :hit_chances,
-                          :battle_only, :weapon, keyword_init: true,) do
+                          :battle_only, :weapon, :monster_only, keyword_init: true,) do
     # Why this player can't use it with the gear they have equipped, nil if they can
     def gear_problem(player)
       return if weapon.nil? || (weapon == 'required') == player.weapon.present?
@@ -52,6 +53,10 @@ module ActionTypes
     # No effects: the battle round itself decides what happens (BattleRoundResolver)
     def battle_only?
       battle_only.present?
+    end
+
+    def monster_only?
+      monster_only.present?
     end
 
     def requires_item?
@@ -159,6 +164,18 @@ module ActionTypes
         { type: 'remove_condition', condition: 'poison' },
       ],
     },
+    # A monster's ability: its normal damage, and one stack of poison (Alice, 2026-12-27). Which monsters have it, and
+    # how often they use it, is in the monsters sheet.
+    'bite' => {
+      name: 'Bite',
+      description: TypedText.new('Deals damage and ', %w[poison poison]),
+      targets: 'enemy',
+      monster_only: true,
+      effects: [
+        { type: 'damage', on: 'target', amount: Effects::DamageEffect::FORMULA, damage_type: 'piercing' },
+        { type: 'apply_condition', on: 'target', condition: 'poison' },
+      ],
+    },
     # Ends the battle, for now always successfully (Alice, 2026-12-25)
     'flee' => {
       name: 'Flee',
@@ -188,6 +205,7 @@ module ActionTypes
       hit_chances: DEFAULT_HIT_CHANCES.merge((raw[:hit_chances] || {}).stringify_keys).freeze,
       battle_only: raw.fetch(:battle_only, false),
       weapon: raw[:weapon],
+      monster_only: raw.fetch(:monster_only, false),
     )
     [key, definition.freeze]
   end.freeze
@@ -198,6 +216,11 @@ module ActionTypes
 
   def self.keys
     DEFINITIONS.keys
+  end
+
+  # What the abilities of a monster can be
+  def self.monster_keys
+    all.select(&:monster_only?).map(&:key)
   end
 
   def self.valid?(key)

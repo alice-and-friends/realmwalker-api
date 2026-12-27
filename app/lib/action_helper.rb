@@ -16,7 +16,7 @@ class ActionHelper
 
   # Outside battle. No attacks (ActionsController)
   def available_actions(context: nil)
-    ActionTypes.all.reject { |action_type| action_type.battle_only? || action_type.hostile? }
+    ActionTypes.all.reject { |action_type| action_type.battle_only? || action_type.hostile? || action_type.monster_only? }
   end
 
   # What the player can do this turn, for BattleReport. PLACEHOLDER: no gear or level grants moves yet, so everyone has
@@ -27,7 +27,10 @@ class ActionHelper
     return [] unless battle.battle_ongoing?
     return [battle_action(ActionTypes.find('skip'), battle)] if @actor.conditions_prevent_action?(battle: battle)
 
-    ActionTypes.all.reject { |action_type| action_type.key == 'skip' || action_type.gear_problem(@actor) }.filter_map do |action_type|
+    possible = ActionTypes.all.reject do |action_type|
+      action_type.key == 'skip' || action_type.monster_only? || action_type.gear_problem(@actor)
+    end
+    possible.filter_map do |action_type|
       next battle_action(action_type, battle) unless action_type.requires_item?
 
       inventory_item = @actor.inventory_items.joins(:item).where(items: { name: action_type.item_name }).order(:id).first

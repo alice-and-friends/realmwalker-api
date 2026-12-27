@@ -217,6 +217,6 @@ Claude inferred this from both repos on 2026-12-13: `wip/turnbased-combat`, the 
 ## Not built yet
 
 - **Moves from gear and level.** Everyone has the same placeholder moves. Only the basic attack depends on level, gear and abilities; the damage of the others is fixed.
-- **Monster move lists.** Every dungeon answers with `basic_attack`.
+- **Monster move lists.** The system is there ([battles.md](battles.md), Monsters' abilities), with Bite as the only ability so far.
 - **PvP and group fights.** The API refuses battles against players.
 - **A battle log from any viewer's perspective**, see [battles.md](battles.md).

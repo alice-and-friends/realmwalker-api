@@ -35,6 +35,7 @@ class Monster < ApplicationRecord
   validates :defense, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :min_damage, :max_damage, numericality: { only_integer: true, greater_than: 0 }
   validate :must_have_damage_in_order
+  validate :must_have_possible_abilities
   validate :must_be_valid_spawn_time
   # validate :tags_are_valid
   after_commit -> { Rails.cache.delete_matched CACHE_PREFIX }
@@ -83,6 +84,19 @@ class Monster < ApplicationRecord
     "level #{level} #{classification}"
   end
 
+  # Its move for one turn. abilities is { key => percent of its turns }, the basic attack takes the rest.
+  # Rolls once if it has abilities. One that has left the code since the last import is skipped (its turns become basic attacks).
+  def choose_move(rng)
+    return ActionTypes.basic_attack_of(self) if abilities.empty?
+
+    number = rng.rand(100)
+    key, = abilities.find { |_, percent| (number -= percent).negative? }
+    return ActionTypes.find(key) if ActionTypes.monster_keys.include?(key)
+
+    Rails.logger.error("Monster #{id} (#{name}) has an unknown ability #{key.inspect}") if key
+    ActionTypes.basic_attack_of(self)
+  end
+
   def xp
     standard_rate = ((10 * level)**2) + (level * 100)
     level_10_bonus = 4000
@@ -97,6 +111,21 @@ class Monster < ApplicationRecord
     return if min_damage.nil? || max_damage.nil? || min_damage <= max_damage
 
     errors.add(:min_damage, :above_max_damage, message: "(#{min_damage}) can't be higher than max damage (#{max_damage})")
+  end
+
+  def must_have_possible_abilities
+    return errors.add(:abilities, "can't be empty, only {}") unless abilities.is_a?(Hash)
+
+    allowed = ActionTypes.monster_keys
+    abilities.each do |key, percent|
+      next errors.add(:abilities, "has '#{key}', but must be one of #{allowed.join(', ')}") unless key.in?(allowed)
+      next if percent.is_a?(Integer) && percent.between?(1, 100)
+
+      errors.add(:abilities, "must have a percentage from 1 to 100 for #{key}")
+    end
+    return if errors[:abilities].any? || abilities.values.sum <= 100
+
+    errors.add(:abilities, "add up to #{abilities.values.sum}%, more than all its turns")
   end
 
   def must_be_valid_spawn_time

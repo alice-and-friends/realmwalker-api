@@ -64,6 +64,42 @@ class BattleRoundTest < ActiveSupport::TestCase
     assert_equal [100, 90], hps
   end
 
+  # A monster with an ability rolls for its move first
+  def play_against_ability(move_roll, *rolls)
+    @dungeon.monster.update!(abilities: { 'bite' => 30 })
+    seeds = FixedRolls.new(*rolls)
+    rng = Object.new
+    rng.define_singleton_method(:rand) { |max| max == 100 ? move_roll : seeds.rand(max) }
+    @battle.take_turn!(action_type_key: 'basic_attack', turn: @battle.next_turn, rng: rng)
+  end
+
+  test 'a monster with Bite does its normal damage with it, and poisons' do
+    round = play_against_ability(29, 'miss', 'hit')
+
+    assert_equal ['You miss.', 'The cave troll strikes you for 5 with Bite. You are affected by poison.',
+                  "The cave troll's poison hurts you for 3.",], texts(round)
+    assert_equal [92, 100], hps
+    assert_equal %w[basic_attack bite], @battle.actions.order(:id).pluck(:action_type_key)
+  end
+
+  test 'a Bite that misses does nothing' do
+    assert_equal ['You miss.', 'The cave troll misses you.'], texts(play_against_ability(0, 'miss', 'miss'))
+    assert_equal [100, 100], hps
+    assert_empty @player.conditions.reload
+  end
+
+  test 'a monster with Bite uses its basic attack in its other turns' do
+    assert_equal ['You miss.', 'The cave troll strikes you for 5.'], texts(play_against_ability(30, 'miss', 'hit'))
+    assert_equal [95, 100], hps
+  end
+
+  test "a player can't use a monster's ability" do
+    error = assert_raises(Battle::InvalidMove) { play('bite', 'hit', 'hit') }
+    assert_equal 'Bite is only for monsters.', error.message
+    assert_equal [100, 100], hps
+    assert_equal 0, @battle.rounds.count
+  end
+
   test 'the same seed plays the same round' do
     other_battle = Battle.start!(@other_player, @dungeon)
     rounds = [@battle, other_battle].map { |battle| battle.take_turn!(action_type_key: 'basic_attack', turn: 1, rng: Random.new(7)) }
@@ -388,7 +424,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     reply = ActionTypes.find('basic_attack').dup
     reply.effects = effects
     original = ActionTypes.method(:find)
-    ActionTypes.stub(:find, ->(key) { key == BattleRoundResolver::DUNGEON_ACTION ? reply : original.call(key) }) do
+    ActionTypes.stub(:find, ->(key) { key == 'basic_attack' ? reply : original.call(key) }) do
       play('cleanse', 'hit', 'hit')
     end
   end
