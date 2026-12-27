@@ -52,4 +52,16 @@ class Api::V1::InventoryControllerTest < ActionDispatch::IntegrationTest
     assert_equal 200, status
     assert_not InventoryItem.find(WEAPON_2.id).equipped?
   end
+  test "does not equip or unequip another player's item" do
+    other = generate_test_user.gain_item Item.find_by(type: 'weapon', two_handed: false)
+
+    post SET_EQUIPPED_PATH, params: { item_id: other.id, equipped: true }, headers: generate_headers
+    assert_equal 404, status
+    assert_not other.reload.equipped?
+
+    other.update!(is_equipped: true)
+    post SET_EQUIPPED_PATH, params: { item_id: other.id, equipped: false }, headers: generate_headers
+    assert_equal 404, status
+    assert other.reload.equipped?
+  end
 end

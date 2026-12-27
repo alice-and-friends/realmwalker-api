@@ -8,7 +8,7 @@ class Api::V1::InventoryController < Api::V1::ApiController
   end
 
   def set_equipped
-    item = InventoryItem.find_by(id: params[:item_id])
+    item = @current_user_inventory.inventory_items.find_by(id: params[:item_id]) # Only what the player carries
     if item.nil?
       render json: { error: 'No such item' }, status: :not_found and return
     end
