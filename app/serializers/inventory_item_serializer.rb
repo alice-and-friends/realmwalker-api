@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 class InventoryItemSerializer < ActiveModel::Serializer
-  attributes :id, :item_id, :item_type, :name, :icon, :rarity, :bonuses, :equipable, :two_handed, :equipped
+  attributes :id, :item_id, :item_type, :name, :icon, :rarity, :bonuses, :equipable, :two_handed, :equipped,
+             :attack, :defense, :weapon_ability, :value
 
   def item_type
     object.item.type
@@ -29,6 +30,12 @@ class InventoryItemSerializer < ActiveModel::Serializer
 
   def two_handed
     object.item.two_handed
+  end
+
+  delegate :attack, :defense, :weapon_ability, :value, to: :item
+
+  def item
+    object.item
   end
 
   def equipped

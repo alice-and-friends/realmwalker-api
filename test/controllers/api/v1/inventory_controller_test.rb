@@ -52,4 +52,16 @@ class Api::V1::InventoryControllerTest < ActionDispatch::IntegrationTest
     assert_equal 200, status
     assert_not InventoryItem.find(WEAPON_2.id).equipped?
   end
+
+  test 'sends what inspecting an item needs' do
+    weapon = User.first.gain_item Item.find_by(name: 'Shortsword')
+
+    get '/api/v1/inventory', headers: generate_headers
+
+    sent = response.parsed_body['items'].find { |item| item['id'] == weapon.id }
+    assert_equal weapon.item.attack, sent['attack']
+    assert_equal weapon.item.defense, sent['defense']
+    assert_equal 'STR', sent['weaponAbility']
+    assert_equal weapon.item.value, sent['value']
+  end
 end
