@@ -99,6 +99,7 @@ class Api::V1::InventoryControllerTest < ActionDispatch::IntegrationTest
     assert_equal [3, 2], quantities(stack)
     sent = response.parsed_body['items'].select { |item| item['name'] == 'Small Emerald' }
     assert_equal [3, 2], sent.pluck('quantity')
+    assert_equal [true, true], sent.pluck('stackable')
   end
 
   test 'splits off at least one and leaves at least one' do
