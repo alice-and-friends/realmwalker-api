@@ -320,7 +320,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     assert_operator @player.reload.xp, :<, 700
     assert @player.dead?
     assert_equal @dungeon.inventory, shortsword.reload.inventory
-    assert_includes @battle.death['items_lost'], { 'name' => 'Shortsword', 'quantity' => 1 }
+    assert_includes @battle.death['items_lost'], { 'name' => 'Shortsword', 'quantity' => 1, 'text' => 'Shortsword' }
   end
 
   # What the summary lists as lost is exactly what moved from the player to the dungeon

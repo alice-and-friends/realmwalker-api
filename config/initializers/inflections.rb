@@ -21,4 +21,6 @@ ActiveSupport::Inflector.inflections(:en) do |inflect|
   inflect.acronym 'V1'
   inflect.irregular 'ooze', 'ooze'
   inflect.irregular 'undead', 'undead'
+  inflect.irregular 'topaz', 'topazes'
+  inflect.irregular 'talisman', 'talismans'
 end

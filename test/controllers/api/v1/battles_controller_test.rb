@@ -222,7 +222,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_equal ['The cave troll defeats you.', 'You are dead.'], lost['events'].pluck('text').last(2)
     death = lost['battle']['death']
     assert_equal [214, 3, nil], death.values_at('xpLost', 'levelBefore', 'amuletUsed')
-    assert_includes death['itemsLost'], { 'name' => 'Shortsword', 'quantity' => 2 }
+    assert_includes death['itemsLost'], { 'name' => 'Shortsword', 'quantity' => 2, 'text' => '2 Shortswords' }
     assert_equal 486, @user.reload.xp
 
     act(battle, 'unarmed_strike', turn: 1)

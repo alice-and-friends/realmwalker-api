@@ -23,7 +23,8 @@ class Action < ApplicationRecord
 
   # What a death cost, for the client
   def death_summary
-    result_data.slice('xp_lost', 'level_before', 'level_after', 'items_lost', 'amulet_used').merge('died_at' => executed_at)
+    items_lost = result_data['items_lost'].map { |item| item.merge('text' => Item.quantity_text(*item.values_at('name', 'quantity'))) }
+    result_data.slice('xp_lost', 'level_before', 'level_after', 'amulet_used').merge('items_lost' => items_lost, 'died_at' => executed_at)
   end
 
   def action_type

@@ -38,6 +38,15 @@ class Item < ApplicationRecord
     nil
   end
 
+  # "3 Small Emeralds", "2 Pieces of Cloth", or only the name for a single one.
+  # Takes a name, because a death keeps the names of what was lost and not the items.
+  def self.quantity_text(name, quantity)
+    return name if quantity == 1
+
+    thing, rest = name.split(/(?= (?:of|in) )/, 2) # The thing itself gets the plural: "Ghosts in a Jar"
+    "#{quantity} #{thing.pluralize}#{rest}"
+  end
+
   def sell_offers
     TradeOffer.where('trade_offers.sell_offer IS NOT NULL AND trade_offers.item_id IN (?)', id)
   end

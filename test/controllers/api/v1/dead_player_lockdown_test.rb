@@ -222,7 +222,7 @@ class Api::V1::DeathAfterBattleTest < ActionDispatch::IntegrationTest
       assert_equal 'player_dead', response.parsed_body['error']
       death = response.parsed_body['death']
       assert_operator death['xpLost'], :>, 0
-      assert_includes death['itemsLost'], { 'name' => 'Shortsword', 'quantity' => 1 }
+      assert_includes death['itemsLost'], { 'name' => 'Shortsword', 'quantity' => 1, 'text' => 'Shortsword' }
       assert_equal xp - death['xpLost'], @user.reload.xp
       assert_equal before, world, 'nothing collected, searched or sold'
       assert_empty @user.inventory_items.reload.where(is_equipped: false)
