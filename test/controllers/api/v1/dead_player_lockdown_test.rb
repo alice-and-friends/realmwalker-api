@@ -13,6 +13,8 @@ class Api::V1::DeadPlayerLockdownTest < ActionDispatch::IntegrationTest
     daily_rewards#claim
     dungeons#search
     inventory#set_equipped
+    inventory#split
+    inventory#combine
     inventory_items#update
     ley_lines#capture
     renewables#collect_all
@@ -108,11 +110,15 @@ class Api::V1::DeadPlayerLockdownTest < ActionDispatch::IntegrationTest
     dungeon.defeated!
     equipped = @user.gain_item(Item.find_by!(name: 'Shortsword'))
     equipped.update!(is_equipped: true)
+    emerald = Item.find_by!(name: 'Small Emerald')
+    stack, other = Array.new(2) { @user.inventory.inventory_items.create!(item: emerald, quantity: 3) }
     writes = {
       sell: ["/api/v1/npcs/#{npc.id}/trade_offers/#{offer.id}/sell", {}],
       collect: ["/api/v1/renewables/#{renewable.id}/collect_all", {}],
       search: ["/api/v1/dungeons/#{dungeon.id}/search", {}],
       unequip: ['/api/v1/inventory/set_equipped', { item_id: equipped.id, equipped: false }],
+      split: ['/api/v1/inventory/split', { item_id: stack.id, amount: 1 }],
+      combine: ['/api/v1/inventory/combine', { item_id: stack.id, with_id: other.id }],
     }
     @user.gain_item(offer.item)
     state = lambda do

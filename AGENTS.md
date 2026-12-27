@@ -90,3 +90,9 @@ Learned while debugging the client connection on 2026-12-13.
   - Each new access token triggers a call to Auth0's userinfo endpoint (rate limited, and handled with a 429). The user is then found or created **by email** and the token cached on `User.access_token`.
   - In tests, `authorize` returns `User.first` and skips auth entirely, so the auth path has no test coverage.
   - Client-side notes are in `realmwalker/AGENTS.md` under Future work.
+
+## Item stacks
+`inventory_items.quantity` holds how many of a stackable item (`items.stackable`) a row is. Only players and bases stack
+(`Inventory#holds_stacks?`); renewables and dungeons keep their rows. Add items with `Inventory#receive` or
+`Inventory#take_in`, and use them up with `InventoryItem#take!`, never `create!`/`destroy!`, or stacks don't form or
+vanish whole. Count with `sum(:quantity)`, not `count`.

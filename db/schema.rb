@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 713) do
+ActiveRecord::Schema[7.0].define(version: 714) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pgcrypto"
   enable_extension "plpgsql"
@@ -153,9 +153,11 @@ ActiveRecord::Schema[7.0].define(version: 713) do
     t.boolean "is_equipped", default: false, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "quantity", default: 1, null: false
     t.index ["inventory_id"], name: "index_inventory_items_on_inventory_id"
     t.index ["item_id"], name: "index_inventory_items_on_item_id"
     t.index ["writing_id"], name: "index_inventory_items_on_writing_id"
+    t.check_constraint "quantity > 0", name: "inventory_items_quantity_positive"
   end
 
   create_table "inventory_transactions", force: :cascade do |t|

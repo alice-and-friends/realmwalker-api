@@ -78,4 +78,72 @@ class Api::V1::InventoryControllerTest < ActionDispatch::IntegrationTest
     assert_equal 404, status
     assert other.reload.equipped?
   end
+
+  def stack_of(amount, user = User.first)
+    emerald = Item.find_by!(name: 'Small Emerald')
+    user.inventory_items.where(item: emerald).destroy_all
+    amount.times { user.gain_item emerald }
+    user.inventory_items.find_by!(item: emerald)
+  end
+
+  def quantities(row)
+    InventoryItem.where(inventory_id: row.inventory_id, item_id: row.item_id).order(:id).pluck(:quantity)
+  end
+
+  test 'splits a stack in two' do
+    stack = stack_of(5)
+
+    post '/api/v1/inventory/split', params: { item_id: stack.id, amount: 2 }, headers: generate_headers
+
+    assert_equal 200, status
+    assert_equal [3, 2], quantities(stack)
+    sent = response.parsed_body['items'].select { |item| item['name'] == 'Small Emerald' }
+    assert_equal [3, 2], sent.pluck('quantity')
+    assert_equal [true, true], sent.pluck('stackable')
+  end
+
+  test 'splits off at least one and leaves at least one' do
+    stack = stack_of(3)
+
+    [0, 3, -1, 'two'].each do |amount|
+      post '/api/v1/inventory/split', params: { item_id: stack.id, amount: amount }, headers: generate_headers
+      assert_equal 422, status, "split off #{amount}"
+    end
+    assert_equal [3], quantities(stack)
+  end
+
+  test 'combines two stacks of the same thing' do
+    stack = stack_of(5)
+    post '/api/v1/inventory/split', params: { item_id: stack.id, amount: 2 }, headers: generate_headers
+    other = InventoryItem.where(inventory_id: stack.inventory_id, item_id: stack.item_id).order(:id).last
+
+    post '/api/v1/inventory/combine', params: { item_id: stack.id, with_id: other.id }, headers: generate_headers
+
+    assert_equal 200, status
+    assert_equal [5], quantities(stack)
+    assert_not InventoryItem.exists?(other.id)
+  end
+
+  test 'combines only different stacks of one item' do
+    stack = stack_of(2)
+    sword = User.first.gain_item Item.find_by(name: 'Shortsword')
+
+    [stack.id, sword.id].each do |with_id|
+      post '/api/v1/inventory/combine', params: { item_id: stack.id, with_id: with_id }, headers: generate_headers
+      assert_equal 422, status
+    end
+    assert_equal [2], quantities(stack)
+  end
+
+  test "does not split or combine another player's stack" do
+    theirs = stack_of(3, users(:john_doe))
+    mine = stack_of(2)
+
+    post '/api/v1/inventory/split', params: { item_id: theirs.id, amount: 1 }, headers: generate_headers
+    assert_equal 404, status
+    post '/api/v1/inventory/combine', params: { item_id: mine.id, with_id: theirs.id }, headers: generate_headers
+    assert_equal 404, status
+    assert_equal [3], quantities(theirs)
+    assert_equal [2], quantities(mine)
+  end
 end

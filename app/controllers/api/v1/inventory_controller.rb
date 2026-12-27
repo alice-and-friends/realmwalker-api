@@ -30,7 +30,38 @@ class Api::V1::InventoryController < Api::V1::ApiController
     end
   end
 
+  # POST /api/v1/inventory/split
+  def split
+    item = carried(params[:item_id]) or return
+    amount = Integer(params[:amount].to_s, 10, exception: false)
+
+    if amount && item.split!(amount)
+      show
+    else
+      render json: { error: 'Split off at least one, and leave at least one' }, status: :unprocessable_entity
+    end
+  end
+
+  # POST /api/v1/inventory/combine
+  def combine
+    item = carried(params[:item_id]) or return
+    other = carried(params[:with_id]) or return
+
+    if item.combine!(other)
+      show
+    else
+      render json: { error: "Those two don't stack together" }, status: :unprocessable_entity
+    end
+  end
+
   private
+
+  # Only what the player carries. Renders 404 for anything else.
+  def carried(id)
+    item = @current_user_inventory.inventory_items.find_by(id: id)
+    render json: { error: 'No such item' }, status: :not_found unless item
+    item
+  end
 
   def find_inventory
     @current_user_inventory = @current_user.inventory

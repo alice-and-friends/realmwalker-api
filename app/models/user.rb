@@ -76,7 +76,7 @@ class User < ApplicationRecord
   end
 
   def inventory_count_by_item_id(item_id)
-    inventory_items.where(item_id: item_id).count
+    inventory_items.where(item_id: item_id).sum(:quantity)
   end
 
   def equipped_items
@@ -90,14 +90,14 @@ class User < ApplicationRecord
   def gain_item(item)
     Rails.logger.warn '⚠️ User.gain_item is deprecated! Use InventoryTransaction instead.'
 
-    inventory.inventory_items.create!(item: item)
+    inventory.receive(item)
   end
 
   def lose_item(item)
     Rails.logger.warn '⚠️ User.lose_item is deprecated! Use InventoryTransaction instead.'
 
     # A spare goes before a copy the player is wearing
-    inventory_items.where(item: item).order(:is_equipped).first.destroy
+    inventory_items.where(item: item).order(:is_equipped, :id).first.take!
   end
 
   # Equips an item, or advises the player that some items will be unequipped if the requested item is equipped
@@ -432,7 +432,7 @@ class User < ApplicationRecord
         amulet_of_loss.destroy!
         inventory_changes[:amulet_of_loss_consumed] = true
       else
-        inventory_changes[:items_lost] += inventory_items.where(is_equipped: false).includes(:item).map(&:name)
+        inventory_changes[:items_lost] += inventory_items.where(is_equipped: false).includes(:item).flat_map { |row| [row.name] * row.quantity }
         if dungeon
           # Move inventory contents to the dungeon's inventory. It gets one when it is created, but searching it or a
           # win in the old battle removes that. update! because the items are reported as lost: never keep them silently.

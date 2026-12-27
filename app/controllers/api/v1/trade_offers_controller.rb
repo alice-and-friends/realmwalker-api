@@ -25,13 +25,24 @@ class Api::V1::TradeOffersController < Api::V1::ApiController
   def sell
     render status: :internal_server_error and return if @current_user.nil?
 
-    # Make sure the user has the item
-    inventory_item = @current_user.inventory_items.find_by(item_id: @trade_offer.item_id)
+    # Make sure the user has the item: from the stack they chose, or else one that isn't equipped
+    held = @current_user.inventory_items.where(item_id: @trade_offer.item_id)
+    held = held.where(id: params[:inventory_item_id]) if params.key?(:inventory_item_id)
+    inventory_item = held.order(:is_equipped, :id).first
     render status: :not_found, json: { error: 'User does not have the required item(s)' } and return if inventory_item.nil?
 
+    quantity = params.key?(:quantity) ? Integer(params[:quantity].to_s, 10, exception: false) : 1
+
     # Conduct transaction
-    @current_user.lose_item @trade_offer.item
-    @current_user.gains_or_loses_gold(@trade_offer.buy_offer)
+    sold = InventoryItem.transaction do
+      next false unless quantity&.between?(1, inventory_item.lock!.quantity)
+
+      inventory_item.take!(quantity)
+      @current_user.gains_or_loses_gold(@trade_offer.buy_offer * quantity)
+      true
+    end
+    render status: :unprocessable_entity, json: { error: "You can't sell that many" } and return unless sold
+
     render json: {
       inventory: {
         gold: @current_user.gold,
