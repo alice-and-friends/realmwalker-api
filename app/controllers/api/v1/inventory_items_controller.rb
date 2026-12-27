@@ -9,7 +9,7 @@ class Api::V1::InventoryItemsController < Api::V1::ApiController
     if changes.key?(:inventory_id)
       destination = Inventory.find_by(id: changes.delete(:inventory_id))
       # Carried or stored at the player's base, never someone else's
-      return render json: { error: 'That is not yours' }, status: :forbidden unless destination && destination.owner == @current_user
+      return render json: { error: 'That is not yours' }, status: :forbidden unless destination && own_inventory?(destination)
     end
 
     if @inventory_item.update(changes)
@@ -31,6 +31,11 @@ class Api::V1::InventoryItemsController < Api::V1::ApiController
     @inventory_item = InventoryItem.find_by(id: params[:id])
     render json: { error: 'Item not found' }, status: :not_found unless @inventory_item
     render json: { error: 'You are not the owner' }, status: :forbidden unless belongs_to_current_user
+  end
+
+  # The player's own, or their base's
+  def own_inventory?(inventory)
+    inventory.user_id == @current_user.id || Base.exists?(id: inventory.realm_location_id, owner: @current_user)
   end
 
   def belongs_to_current_user
