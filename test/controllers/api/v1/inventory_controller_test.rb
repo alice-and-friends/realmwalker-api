@@ -53,7 +53,8 @@ class Api::V1::InventoryControllerTest < ActionDispatch::IntegrationTest
     assert_not InventoryItem.find(WEAPON_2.id).equipped?
   end
   test "does not equip or unequip another player's item" do
-    other = generate_test_user.gain_item Item.find_by(type: 'weapon', two_handed: false)
+    # Requests run as User.first, Jane. A newly made user can sort before the fixtures in a fresh database
+    other = users(:john_doe).gain_item Item.find_by(type: 'weapon', two_handed: false)
 
     post SET_EQUIPPED_PATH, params: { item_id: other.id, equipped: true }, headers: generate_headers
     assert_equal 404, status
