@@ -84,17 +84,17 @@ class Monster < ApplicationRecord
     "level #{level} #{classification}"
   end
 
-  # Its move for one turn. abilities is { key => percent of its turns }, the basic attack takes the rest.
-  # Rolls once if it has abilities. One that has left the code since the last import is skipped (its turns become basic attacks).
+  # Its move for one turn: the basic attack or one of its abilities, each as likely (Alice, 2026-12-27: no percentages).
+  # An ability that has left the code since the last import is skipped, so that turn is a basic attack.
   def choose_move(rng)
-    return ActionTypes.basic_attack_of(self) if abilities.empty?
+    basic_attack = ActionTypes.basic_attack_of(self)
+    return basic_attack if abilities.empty?
 
-    number = rng.rand(100)
-    key, = abilities.find { |_, percent| (number -= percent).negative? }
-    return ActionTypes.find(key) if ActionTypes.monster_keys.include?(key)
+    key = [basic_attack.key, *abilities][rng.rand(abilities.size + 1)]
+    return ActionTypes.find(key) if ActionTypes.valid?(key)
 
-    Rails.logger.error("Monster #{id} (#{name}) has an unknown ability #{key.inspect}") if key
-    ActionTypes.basic_attack_of(self)
+    Rails.logger.error("Monster #{id} (#{name}) has an unknown ability #{key.inspect}")
+    basic_attack
   end
 
   def xp
@@ -114,18 +114,9 @@ class Monster < ApplicationRecord
   end
 
   def must_have_possible_abilities
-    return errors.add(:abilities, "can't be empty, only {}") unless abilities.is_a?(Hash)
-
     allowed = ActionTypes.monster_keys
-    abilities.each do |key, percent|
-      next errors.add(:abilities, "has '#{key}', but must be one of #{allowed.join(', ')}") unless key.in?(allowed)
-      next if percent.is_a?(Integer) && percent.between?(1, 100)
-
-      errors.add(:abilities, "must have a percentage from 1 to 100 for #{key}")
-    end
-    return if errors[:abilities].any? || abilities.values.sum <= 100
-
-    errors.add(:abilities, "add up to #{abilities.values.sum}%, more than all its turns")
+    (abilities - allowed).each { |key| errors.add(:abilities, "has '#{key}', but must be one of #{allowed.join(', ')}") }
+    abilities.tally.each { |key, times| errors.add(:abilities, "has #{key} more than once") if times > 1 }
   end
 
   def must_be_valid_spawn_time

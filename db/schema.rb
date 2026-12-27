@@ -219,7 +219,7 @@ ActiveRecord::Schema[7.0].define(version: 712) do
     t.integer "defense", null: false
     t.integer "min_damage", null: false
     t.integer "max_damage", null: false
-    t.jsonb "abilities", default: {}, null: false
+    t.string "abilities", default: [], null: false, array: true
     t.index ["name"], name: "index_monsters_on_name", unique: true
   end
 

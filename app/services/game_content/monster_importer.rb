@@ -40,7 +40,7 @@ module GameContent
 
     # Without the column, the monsters keep the abilities they have
     def abilities(row)
-      row.column?('abilities') ? { abilities: row.percentages('abilities') } : {}
+      row.column?('abilities') ? { abilities: row.names('abilities') } : {}
     end
 
     # With the sheet's names for the numbers, so it's clear which cell to change

@@ -261,44 +261,33 @@ class GameContentImportTest < ActiveSupport::TestCase
     assert_refused('monsters.csv: missing columns health_on_curve, defense_on_curve, damage_min_on_curve, damage_max_on_curve')
   end
 
-  # --- Abilities: 'bite 30%'
+  # --- Abilities: 'bite_poison', separated by commas
 
   test 'monsters get the abilities in their column' do
-    edit('monsters.csv', RAT, 'abilities' => 'bite 30%')
-    edit('monsters.csv', BAT, 'abilities' => ' Bite  5 % ')
-    assert_includes import.preview.changes.map(&:details), ['abilities {} → {"bite"=>30}']
+    edit('monsters.csv', RAT, 'abilities' => ' bite_poison ')
+    assert_equal [['abilities [] → ["bite_poison"]']], import.preview.changes.map(&:details)
     apply!
-    assert_equal([{ 'bite' => 30 }, { 'bite' => 5 }, {}], [RAT, BAT, 3].map { |id| Monster.find(id).abilities })
+    assert_equal([%w[bite_poison], []], [RAT, BAT].map { |id| Monster.find(id).abilities })
 
     edit('monsters.csv', RAT, 'abilities' => '')
     apply!
-    assert_equal({}, Monster.find(RAT).abilities)
+    assert_empty Monster.find(RAT).abilities
   end
 
   test 'a sheet without the column for abilities leaves them as they are' do
-    Monster.find(RAT).update!(abilities: { 'bite' => 30 })
+    Monster.find(RAT).update!(abilities: %w[bite_poison])
     rewrite('monsters.csv') { |rows| rows.map { |row| row.except('abilities') } }
 
     assert_empty apply!.changes
-    assert_equal({ 'bite' => 30 }, Monster.find(RAT).abilities)
+    assert_equal %w[bite_poison], Monster.find(RAT).abilities
   end
 
-  test 'refuses abilities that are unknown, repeated, unreadable or too frequent' do
-    edit('monsters.csv', RAT, 'abilities' => 'bite')
-    edit('monsters.csv', BAT, 'abilities' => 'bite 10%, bite 20%')
-    edit('monsters.csv', 3, 'abilities' => 'howl 10%')
+  test 'refuses abilities that are unknown or repeated' do
+    edit('monsters.csv', RAT, 'abilities' => 'howl')
+    edit('monsters.csv', BAT, 'abilities' => 'bite_poison, bite_poison')
     assert_refused(
-      "row 2 (Rat): abilities is 'bite', but must be abilities with a percentage, such as bite 30%",
-      'row 3 (Bat): abilities has bite more than once',
-      "row 4 (Werewolf): Abilities has 'howl', but must be one of bite",
-    )
-
-    edit('monsters.csv', RAT, 'abilities' => 'bite 0%')
-    edit('monsters.csv', BAT, 'abilities' => 'bite 101%')
-    edit('monsters.csv', 3, 'abilities' => '')
-    assert_refused(
-      'row 2 (Rat): Abilities must have a percentage from 1 to 100 for bite',
-      'row 3 (Bat): Abilities must have a percentage from 1 to 100 for bite',
+      "row 2 (Rat): Abilities has 'howl', but must be one of bite_poison",
+      'row 3 (Bat): Abilities has bite_poison more than once',
     )
   end
 

@@ -47,7 +47,7 @@ The average is 8 × (level / 5)^1.23, rounded, and at least 2. Halves are rounde
 
 ## The monsters' abilities
 
-`abilities` in the monsters sheet, such as `bite 30%`: the monster uses Bite in 30% of its turns, and a basic attack in the others. More than one is separated by commas, and together they can't be over 100%. Empty means only basic attacks. The names are the keys of the `monster_only` moves in `ActionTypes`, and an unknown one is a problem. What they do is in [battles.md](battles.md).
+`abilities` in the monsters sheet, such as `bite_poison`: more than one is separated by commas. Each turn, the monster picks its basic attack or one of its abilities, all as likely, so a monster with one ability uses it in half of its turns. Empty means only basic attacks. The names are the keys of the `monster_only` moves in `ActionTypes`, and an unknown one is a problem. What they do is in [battles.md](battles.md).
 
 The column is optional: without it, the monsters keep the abilities they have in the database.
 

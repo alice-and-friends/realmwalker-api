@@ -32,11 +32,12 @@ The battle ends as soon as someone is at 0 HP, see the outcome rule below.
 
 ## Monsters' abilities
 
-Since 2026-12-27, migration 712. An ability is a move in `ActionTypes` with `monster_only: true`: the code says what it does. The `abilities` column of the monsters sheet says who has it and how often they use it, such as `bite 30%` ([seeding.md](seeding.md)). It is stored in `monsters.abilities` as `{ "bite": 30 }`, the percentage of the monster's turns. The rest are basic attacks. Each turn is rolled on its own (`Monster#choose_move`), so an ability can come twice in a row or not at all.
+Since 2026-12-27, migration 712. An ability is a move in `ActionTypes` with `monster_only: true`: the code says what it does. The `abilities` column of the monsters sheet says who has it, such as `bite_poison` ([seeding.md](seeding.md)). It is stored in `monsters.abilities`. Each turn, the monster picks its basic attack or one of its abilities, all as likely (`Monster#choose_move`; Alice, 2026-12-27: no percentages in the sheet). Each turn is rolled on its own, so an ability can come twice in a row or not at all.
 
 - Players don't get abilities on their buttons, and a request with one is refused.
-- **Bite** (Alice picked the poison version, 2026-12-27): the monster's normal damage, as piercing, and one stack of poison. A miss, or a hit that defense absorbs, doesn't poison.
-- **Poison outlasts the fight.** With Bite at 30% (a placeholder), a new player with starting gear beats a Snake in about 5 turns as before, but loses about 27 HP in the fight instead of 18, and 24 more to poison afterwards. In 5 of 120 simulated wins that poison would have killed them if they did nothing about it. The Snake needs about 12 turns to kill them instead of 22. Bite in every turn was far too strong: half of the winners would have died afterwards.
+- **Bite** (`bite_poison`; Alice picked the poison version, 2026-12-27): the monster's normal damage, as piercing, and one stack of poison. A miss, or a hit that defense absorbs, doesn't poison.
+- **Bite never adds a second stack** (`max_stacks: 1`; Alice, 2026-12-27). If the poison from that monster is still there, another Bite only restarts its duration.
+- **Poison outlasts the fight.** A new player with starting gear beats a biting Snake in about 5 turns as before, but loses about 27 HP in the fight instead of 18, and 21 more to poison afterwards. None of 120 simulated wins ended in death by poison (23 of 120 when the stacks added up). The Snake needs about 16 turns to kill them instead of 22.
 - Other versions measured: double damage, bleeding, or poison only in the first turn, which is one stack at most.
 
 ## Damage and defense

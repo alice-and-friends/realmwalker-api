@@ -66,35 +66,43 @@ class BattleRoundTest < ActiveSupport::TestCase
 
   # A monster with an ability rolls for its move first
   def play_against_ability(move_roll, *rolls)
-    @dungeon.monster.update!(abilities: { 'bite' => 30 })
+    @dungeon.monster.update!(abilities: %w[bite_poison])
     seeds = FixedRolls.new(*rolls)
     rng = Object.new
-    rng.define_singleton_method(:rand) { |max| max == 100 ? move_roll : seeds.rand(max) }
+    rng.define_singleton_method(:rand) { |max| max == 2 ? move_roll : seeds.rand(max) }
     @battle.take_turn!(action_type_key: 'basic_attack', turn: @battle.next_turn, rng: rng)
   end
 
   test 'a monster with Bite does its normal damage with it, and poisons' do
-    round = play_against_ability(29, 'miss', 'hit')
+    round = play_against_ability(1, 'miss', 'hit')
 
-    assert_equal ['You miss.', 'The cave troll strikes you for 5 with Bite. You are affected by poison.',
+    assert_equal ['You miss.', 'The cave troll strikes you for 5 with Bite. You are poisoned.',
                   "The cave troll's poison hurts you for 3.",], texts(round)
     assert_equal [92, 100], hps
-    assert_equal %w[basic_attack bite], @battle.actions.order(:id).pluck(:action_type_key)
+    assert_equal %w[basic_attack bite_poison], @battle.actions.order(:id).pluck(:action_type_key)
+  end
+
+  test 'another Bite keeps the poison at one stack, and makes it last longer' do
+    2.times { play_against_ability(1, 'miss', 'hit') }
+    poison = @player.conditions.reload.first
+    assert_equal 1, poison.stacks
+    assert_equal 9, poison.ticks_left, 'the full 10 turns, of which this one is over'
+    assert_equal [84, 100], hps # Twice 5 and 3
   end
 
   test 'a Bite that misses does nothing' do
-    assert_equal ['You miss.', 'The cave troll misses you.'], texts(play_against_ability(0, 'miss', 'miss'))
+    assert_equal ['You miss.', 'The cave troll misses you.'], texts(play_against_ability(1, 'miss', 'miss'))
     assert_equal [100, 100], hps
     assert_empty @player.conditions.reload
   end
 
   test 'a monster with Bite uses its basic attack in its other turns' do
-    assert_equal ['You miss.', 'The cave troll strikes you for 5.'], texts(play_against_ability(30, 'miss', 'hit'))
+    assert_equal ['You miss.', 'The cave troll strikes you for 5.'], texts(play_against_ability(0, 'miss', 'hit'))
     assert_equal [95, 100], hps
   end
 
   test "a player can't use a monster's ability" do
-    error = assert_raises(Battle::InvalidMove) { play('bite', 'hit', 'hit') }
+    error = assert_raises(Battle::InvalidMove) { play('bite_poison', 'hit', 'hit') }
     assert_equal 'Bite is only for monsters.', error.message
     assert_equal [100, 100], hps
     assert_equal 0, @battle.rounds.count
@@ -129,7 +137,7 @@ class BattleRoundTest < ActiveSupport::TestCase
 
   test 'poison from this battle ticks once per turn, whatever the time' do
     round = play('venom_strike', 'hit', 'miss')
-    assert_equal 'You strike the cave troll for 4 with Venom Strike. The cave troll is affected by poison.', texts(round).first
+    assert_equal 'You strike the cave troll for 4 with Venom Strike. The cave troll is poisoned.', texts(round).first
     assert_equal 'Your poison hurts the cave troll for 3.', texts(round).last
     assert_equal [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'damage_type' => 'poison', 'stacks' => 1, 'expires_in_seconds' => nil,
                     'next_tick_in_seconds' => nil, 'damage_per_tick' => 3, 'blocks_regeneration' => false, 'turns_left' => 10 }], round.events.first['opponent']['conditions']

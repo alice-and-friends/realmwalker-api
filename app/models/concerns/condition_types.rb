@@ -6,6 +6,7 @@
 # - effects: effect definitions grouped by trigger. on_apply / on_tick / on_expire run through the engine
 #   (never roll, never crit); while_active effects are only queried (HasConditions#condition_modifier, #can_act?).
 #   In condition effects 'self' is whoever has the condition and 'source' is whoever applied it.
+# - adjective: optional, for the battle log: 'You are poisoned.' Without it: 'You are affected by regeneration.'
 # - stacking: what reapplying does. Decided per condition type (Alice, 2026-12-13):
 #     'stack'   - same source adds stacks (up to max_stacks) and restarts the duration. Effects scale with stacks.
 #     'refresh' - same source restarts the duration; stays at 1 stack. Other sources get their own instance.
@@ -24,7 +25,7 @@ module ConditionTypes
   class UnknownConditionType < ArgumentError; end
 
   Definition = Struct.new(:key, :name, :harmful, :stacking, :max_stacks, :tick_interval_seconds, :duration_seconds, :effects,
-                          :battle_end, keyword_init: true) do
+                          :battle_end, :adjective, keyword_init: true) do
     def harmful?
       harmful
     end
@@ -77,6 +78,7 @@ module ConditionTypes
   RAW_DEFINITIONS = {
     'poison' => {
       name: 'Poisoned',
+      adjective: 'poisoned',
       harmful: true,
       stacking: 'stack', # Strength is modulated by stacks (Alice, 2026-12-13)
       max_stacks: 5,
@@ -101,6 +103,7 @@ module ConditionTypes
     },
     'bleeding' => {
       name: 'Bleeding',
+      adjective: 'bleeding',
       harmful: true,
       stacking: 'stack',
       max_stacks: 3,
@@ -118,6 +121,7 @@ module ConditionTypes
     definition = Definition.new(
       key: key,
       name: raw[:name],
+      adjective: raw[:adjective],
       harmful: raw[:harmful],
       stacking: raw[:stacking],
       max_stacks: raw.fetch(:max_stacks, 1),

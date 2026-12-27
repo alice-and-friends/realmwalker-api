@@ -164,16 +164,16 @@ module ActionTypes
         { type: 'remove_condition', condition: 'poison' },
       ],
     },
-    # A monster's ability: its normal damage, and one stack of poison (Alice, 2026-12-27). Which monsters have it, and
-    # how often they use it, is in the monsters sheet.
-    'bite' => {
+    # A monster's ability: its normal damage, and one stack of poison (Alice, 2026-12-27). Which monsters have it is
+    # in the monsters sheet.
+    'bite_poison' => {
       name: 'Bite',
       description: TypedText.new('Deals damage and ', %w[poison poison]),
       targets: 'enemy',
       monster_only: true,
       effects: [
         { type: 'damage', on: 'target', amount: Effects::DamageEffect::FORMULA, damage_type: 'piercing' },
-        { type: 'apply_condition', on: 'target', condition: 'poison' },
+        { type: 'apply_condition', on: 'target', condition: 'poison', stacks: 1, max_stacks: 1 },
       ],
     },
     # Ends the battle, for now always successfully (Alice, 2026-12-25)

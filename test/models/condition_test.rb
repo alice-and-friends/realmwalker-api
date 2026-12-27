@@ -138,6 +138,21 @@ class ConditionTest < ActiveSupport::TestCase
     assert_equal 80, @player.reload.hp
   end
 
+  test 'the one who applies it can set a lower maximum, which never takes stacks away' do
+    Timecop.freeze(@t0)
+    2.times { @player.apply_condition!('poison', source: @dragon, max_stacks: 1) }
+    assert_equal [1], @player.conditions.pluck(:stacks)
+
+    @player.apply_condition!('poison', source: @dragon, stacks: 2)
+    Timecop.freeze(@t0 + 2.seconds)
+    poison = @player.apply_condition!('poison', source: @dragon, max_stacks: 1)
+    assert_equal 3, poison.stacks
+    assert_equal Time.current + ConditionTypes.find('poison').duration_seconds.seconds, poison.expires_at, 'but it lasts longer'
+
+    @player.apply_condition!('poison', source: Dungeon.create!, max_stacks: 1)
+    assert_equal [1, 3], @player.conditions.pluck(:stacks).sort, 'each source has its own'
+  end
+
   test 'stacks are capped at max_stacks' do
     Timecop.freeze(@t0)
     poison = @player.apply_condition!('poison', source: @dragon, stacks: 4)

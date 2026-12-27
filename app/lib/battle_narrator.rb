@@ -70,7 +70,7 @@ class BattleNarrator
     when 'heal' then line("#{capitalized(recipient)} #{player?(recipient) ? 'recover' : 'recovers'} ", amount(result, ' HP'), '.')
     when 'consume_item' then line("#{capitalized(actor)} #{player?(actor) ? 'use' : 'uses'} a #{result['item_name']}.")
     when 'apply_condition'
-      line("#{capitalized(recipient)} #{player?(recipient) ? 'are' : 'is'} affected by ", noun(result['condition']), '.')
+      line("#{capitalized(recipient)} #{player?(recipient) ? 'are' : 'is'} ", *affected_by(result['condition']), '.')
     when 'remove_condition'
       line("#{capitalized(recipient)} #{player?(recipient) ? 'are' : 'is'} free of ", noun(result['condition']), '.')
     end
@@ -105,6 +105,12 @@ class BattleNarrator
     return [[condition.first.upcase_first, condition.last]] if source.nil?
 
     ["#{(source.is_a?(User) ? source.name : "the #{source.name.downcase}").upcase_first}'s ", condition]
+  end
+
+  # 'poisoned', or 'affected by regeneration'
+  def affected_by(condition_key)
+    condition = ConditionTypes.find(condition_key)
+    condition.adjective ? [[condition.adjective, condition.damage_type]] : ['affected by ', noun(condition_key)]
   end
 
   # With the type of the damage it does

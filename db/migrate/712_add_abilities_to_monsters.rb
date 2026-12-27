@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-# { key of a move for monsters => percent of its turns }, from the 'abilities' column of the monsters sheet
+# Keys of moves for monsters, from the 'abilities' column of the monsters sheet
 class AddAbilitiesToMonsters < ActiveRecord::Migration[7.0]
   def change
-    add_column :monsters, :abilities, :jsonb, default: {}, null: false
+    add_column :monsters, :abilities, :string, array: true, default: [], null: false
   end
 end

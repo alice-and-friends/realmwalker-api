@@ -4,7 +4,6 @@ module GameContent
   # One row of a sheet. The readers return nil for an empty cell, and report a cell that can't be understood.
   class Row
     FORMULA_ERROR = %r{\A(#(REF|N/A|VALUE|NAME\?|DIV/0|NUM|NULL|ERROR)!?|Loading\.\.\.)}.freeze
-    PERCENTAGES = /\A[a-z_]+\s+\d{1,3}\s*%(\s*,\s*[a-z_]+\s+\d{1,3}\s*%)*\z/i.freeze
     MAX_INTEGER = (2**31) - 1
     MAX_SMALL_INTEGER = (2**15) - 1 # attack, defense and bonuses
 
@@ -107,16 +106,6 @@ module GameContent
     # '27, 167' => [27, 167]
     def ids(column)
       parse(column, 'ids separated by commas', /\A\d+(\s*,\s*\d+)*\s*,?\z/) { |value| value.split(',').map(&:to_i).uniq } || []
-    end
-
-    # 'bite 30%, howl 10%' => { 'bite' => 30, 'howl' => 10 }
-    def percentages(column)
-      pairs = parse(column, 'abilities with a percentage, such as bite 30%', PERCENTAGES) do |value|
-        value.downcase.scan(/([a-z_]+)\s+(\d+)/)
-      end || []
-      repeated = pairs.map(&:first).tally.select { |_, times| times > 1 }.keys
-      problem("#{column} has #{repeated.join(', ')} more than once") if repeated.any?
-      pairs.to_h.transform_values(&:to_i)
     end
 
     def names(column)

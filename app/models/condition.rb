@@ -170,8 +170,9 @@ class Condition < ApplicationRecord
   end
 
   # Up to the maximum, but never fewer than it has (see usable?)
-  def stacks_after_adding(added)
-    [stacks, [stacks + added, definition.max_stacks].min].max
+  # max: a lower maximum than the type's. Stacks that are already there stay.
+  def stacks_after_adding(added, max: nil)
+    [stacks, [stacks + added, max, definition.max_stacks].compact.min].max
   end
 
   # Takes over another instance of the same condition: adds its stacks and keeps the longest time left
