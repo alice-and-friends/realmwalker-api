@@ -46,6 +46,6 @@ GET requests stay open, also the few that write bookkeeping (e.g. `GET /home` sp
 | `POST /users/me/respawn` | The user, as in `GET /users/me`. Changes nothing for someone alive. 409 `{ error: "in_battle" }` during a battle |
 | Battle JSON (`docs/battles.md`) | `battle.death`: what the player's death in that battle cost, null if they survived |
 
-`death`: `{ xpLost, levelBefore, levelAfter, itemsLost: [{ name, quantity, text }], amuletUsed, diedAt }`. `text` is what to show, such as `"3 Small Emeralds"` or `"Small Emerald"` (`Item.quantity_text`). `amuletUsed` is `"Amulet of Life"`, `"Amulet of Loss"` or null.
+`death`: `{ xpLost, levelBefore, levelAfter, itemsLost: [{ name, quantity, text }], amuletUsed, diedAt }`. `text` is what to show, such as `"3 Small Emeralds"` `"an Opal"` or `"2 pairs of Leather Boots"` (`Item.quantity_text`). `amuletUsed` is `"Amulet of Life"`, `"Amulet of Loss"` or null.
 
 Tests: `test/controllers/api/v1/dead_player_lockdown_test.rb`, `test/models/mortal_test.rb`, `test/models/battle_round_test.rb`, and the battles and users controller tests.

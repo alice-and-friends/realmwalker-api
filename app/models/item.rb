@@ -38,14 +38,19 @@ class Item < ApplicationRecord
     nil
   end
 
-  # "3 Small Emeralds", "2 Pieces of Cloth", "2 pairs of Leather Boots", or only the name for a single one.
+  # "3 Small Emeralds", "2 Pieces of Cloth", "2 pairs of Leather Boots", or for a single one "an Opal", "a pair of Leather Boots".
   # Takes a name, because a death keeps the names of what was lost and not the items.
   def self.quantity_text(name, quantity)
-    return name if quantity == 1
-
     thing, rest = name.split(/(?= (?:of|in) )/, 2) # The thing itself gets the plural: "Ghosts in a Jar"
     plural = thing.pluralize
     pair = plural == thing && thing.singularize != thing # The name is a plural already: "Boots", "Greaves"
+
+    if quantity == 1
+      return "a pair of #{name}" if pair
+
+      return "#{name.match?(/\A[aeiou]/i) ? 'an' : 'a'} #{name}"
+    end
+
     "#{quantity} #{'pairs of ' if pair}#{plural}#{rest}"
   end
 

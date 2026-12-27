@@ -37,7 +37,7 @@ class MortalTest < ActiveSupport::TestCase
     assert_equal 486, @player.reload.xp
     assert_not InventoryItem.exists?(@shortsword.id)
     assert_equal [214, 3], @player.current_death.values_at('xp_lost', 'level_before')
-    assert_includes @player.current_death['items_lost'], { 'name' => 'Shortsword', 'quantity' => 1, 'text' => 'Shortsword' }
+    assert_includes @player.current_death['items_lost'], { 'name' => 'Shortsword', 'quantity' => 1, 'text' => 'a Shortsword' }
 
     Timecop.freeze(1.hour.from_now)
     @player.settle!

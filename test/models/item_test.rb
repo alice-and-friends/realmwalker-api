@@ -52,7 +52,15 @@ class ItemTest < ActiveSupport::TestCase
     }.each { |name, text| assert_equal text, Item.quantity_text(name, 2) }
   end
 
-  test 'one item is only its name' do
-    ['Small Emerald', 'Piece of Cloth', 'Leather Boots'].each { |name| assert_equal name, Item.quantity_text(name, 1) }
+  test 'a single one gets a or an' do
+    {
+      'Small Emerald' => 'a Small Emerald',
+      'Opal' => 'an Opal',
+      'Ancient Coin' => 'an Ancient Coin',
+      'Ghost in a Jar' => 'a Ghost in a Jar',
+      'Leather Boots' => 'a pair of Leather Boots',
+      "Alchemist's Boots" => "a pair of Alchemist's Boots",
+      'Twin Hooks' => 'a pair of Twin Hooks',
+    }.each { |name, text| assert_equal text, Item.quantity_text(name, 1) }
   end
 end
