@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Orientation for AI assistants (and humans) working in `realmwalker-api`, the backend of RealmWalker, a location-based fantasy game. Real-world movement controls where the player is. The game world uses real latitude and longitude, but its content has no relation to real geography. The repos sit together in `~/code/realmwalker/`: `client/` (`realmwalker`), `api/` (`realmwalker-api`), `assets/` (`realmwalker-assets`) and `.agent-tools/` (local scripts for all of them, not in git).
+Orientation for AI assistants (and humans) working in `realmwalker-api`, the backend of RealmWalker, a location-based fantasy game. Real-world movement controls where the player is. The game world uses real latitude and longitude, but its content has no relation to real geography. For how the repos fit together, read `~/code/realmwalker/AGENTS.md` (a local file, not in git).
 
 More detail:
 - [docs/architecture.md](docs/architecture.md): how the system fits together.
