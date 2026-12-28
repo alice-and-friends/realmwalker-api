@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Orientation for AI assistants (and humans) working in `realmwalker-api`, the backend of RealmWalker, a location-based fantasy game. Real-world movement controls where the player is. The game world uses real latitude and longitude, but its content has no relation to real geography.
+Orientation for AI assistants (and humans) working in `realmwalker-api`, the backend of RealmWalker, a location-based fantasy game. Real-world movement controls where the player is. The game world uses real latitude and longitude, but its content has no relation to real geography. The repos sit together in `~/code/realmwalker/`: `client/` (`realmwalker`), `api/` (`realmwalker-api`), `assets/` (`realmwalker-assets`) and `tools/` (local scripts for all of them, not in git).
 
 More detail:
 - [docs/architecture.md](docs/architecture.md): how the system fits together.
@@ -38,7 +38,7 @@ More detail:
 | Background jobs | `redis-server`, then `sidekiq`. The web UI is at `/sidekiq` when `SIDEKIQ_WEB_USER` and `SIDEKIQ_WEB_PASSWORD` are set |
 | Battle simulator | `rake battlesim`: pick a player and a monster and watch the fight. Saves nothing |
 | Tests | `rails test`. Single file: `rails test test/lib/action_resolver_test.rb` |
-| Merge a finished branch | `bin/merge-feature <branch>`, for both repos. See Merging |
+| Merge a finished branch | `~/code/realmwalker/tools/merge-feature <branch>`, for both repos. See Merging |
 | Lint | `rubocop`. Custom cops are in `lib/rubocop/cops` |
 | Geography utilities | `rake geography:list`, `rake geography:stats`, `rake geography:chart` |
 | Reset dev environment | `rake dev:reset` |
@@ -47,24 +47,25 @@ Tests load the seeds and fixtures, but shouldn't depend on content that Alice ma
 
 ## Merging
 
-Use `bin/merge-feature <branch>` in the main checkout for every merge into `main`, for both repos at once. Don't do the steps by hand: the script exists to save tokens (Alice, 2026-12-27). It prints a few lines, so there is no need to read its logs unless it says "Stopped". Give the command a timeout of 10 minutes.
+Use `~/code/realmwalker/tools/merge-feature <branch>` for every merge into `main`, for both repos at once. Don't do the steps by hand: the script exists to save tokens (Alice, 2026-12-27). It prints a few lines, so there is no need to read its logs unless it says "Stopped". Give the command a timeout of 10 minutes.
 
 - It doesn't replace the Codex review, or Alice's approval of a feature after trying it. Get those first.
-- `bin/merge-feature --check <branch>` only checks and tests. Run it when handing a feature to Alice, and the merge after the approval takes seconds, because commits that passed are remembered.
+- `~/code/realmwalker/tools/merge-feature --check <branch>` only checks and tests. Run it when handing a feature to Alice, and the merge after the approval takes seconds, because commits that passed are remembered.
 - The branch must have the same name in both repos, contain the latest `main` and have everything committed.
 - The script tests the exact commits, pushes and merges them (fast-forward only), restarts the servers on `main`, and removes the branch and its worktree. It keeps a worktree that a program is using, and a server that shows another branch.
 - After "Stopped", fix the cause and run the same command again. It carries on where it was.
 - It doesn't run migrations, install packages or import content. It prints those under "Left to do".
 - Logs, server output and the commits that passed are in `~/code/review/merge-feature/`.
+- The script is a local file, not in git and not covered by this repo's tests. After changing it, run its own: `ruby ~/code/realmwalker/tools/merge_feature_test.rb`.
 
 ## Local development
 
 Learned while debugging the client connection on 2026-12-13.
 
 - In development, Puma listens on two ports: **http://localhost:3000** (`port ENV.fetch('PORT', 3000)`) and **https://localhost:3001** (`ssl_bind` in `config/puma.rb`, only when `Rails.env.development?`). The client (`realmwalker`, served at https://localhost:8100) calls `https://localhost:3001/api`.
-- The 3001 certificate is a local mkcert pair in this repo's root: `localhost+4.pem` and `localhost+4-key.pem` (gitignored). To regenerate, run this in `~/code/realmwalker-api`: `mkcert localhost 127.0.0.1 ::1 <your-LAN-IP> <another-LAN-IP>`, then restart `rails s`. Five names make mkcert write exactly the `+4` file names. Replace the placeholders with your LAN IPs, but keep the count at five or update `config/puma.rb`.
+- The 3001 certificate is a local mkcert pair in this repo's root: `localhost+4.pem` and `localhost+4-key.pem` (gitignored). To regenerate, run this in `~/code/realmwalker/api`: `mkcert localhost 127.0.0.1 ::1 <your-LAN-IP> <another-LAN-IP>`, then restart `rails s`. Five names make mkcert write exactly the `+4` file names. Replace the placeholders with your LAN IPs, but keep the count at five or update `config/puma.rb`.
 - mkcert certificates expire after about 2 years and 3 months. When this one expired (2026-06-26), Chrome rejected :3001 with "Privacy error" and the client silently got no data. Check it with `openssl x509 -in localhost+4.pem -noout -dates`. The current cert is valid until 2029-03-13.
-- The client has its own cert pair (`localhost+3*.pem` in its repo). Run each mkcert command in the right repo. See `realmwalker/AGENTS.md`.
+- The client has its own cert pair (`localhost+3*.pem` in its repo). Run each mkcert command in the right repo. See `~/code/realmwalker/client/AGENTS.md`.
 - Quick health check: `GET http://localhost:3000/api/v1/users/me` without a token returns 401. That means the server is up.
 
 ## Conventions (from README and rubocop config)
@@ -89,7 +90,7 @@ Learned while debugging the client connection on 2026-12-13.
   - If Auth0 token validation fails, it renders `status: :err.status`, which calls `.status` on the symbol `:err`. That raises, so an invalid token probably gives a 500 instead of a 401.
   - Each new access token triggers a call to Auth0's userinfo endpoint (rate limited, and handled with a 429). The user is then found or created **by email** and the token cached on `User.access_token`.
   - In tests, `authorize` returns `User.first` and skips auth entirely, so the auth path has no test coverage.
-  - Client-side notes are in `realmwalker/AGENTS.md` under Future work.
+  - Client-side notes are in `~/code/realmwalker/client/AGENTS.md` under Future work.
 
 ## Item stacks
 `inventory_items.quantity` holds how many of a stackable item (`items.stackable`) a row is. Only players and bases stack
