@@ -11,6 +11,7 @@ class BattleSimulatorTest < ActiveSupport::TestCase
     @user = generate_test_user(5)
     @user.update_columns(display_name: 'Picked')
     @snake = Monster.find_by!(level: 5)
+    @snake.update_columns(abilities: []) # Whatever the sheet says: these fights are about basic attacks
   end
 
   def fighter(**changes)
