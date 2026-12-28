@@ -9,7 +9,7 @@ More detail:
 
 ## Working agreement
 
-- **Nothing gets written without Alice's explicit agreement.** That covers code, docs, commits, branches, PRs, migrations, installs, and anything else that changes state. Propose first, then wait.
+- How Alice likes to work is in `~/code/realmwalker/AGENTS.md`, under Working with Alice. Read it before you change anything.
 - **Write tests before implementing (Alice, 2026-12-26).** Run them and see them fail for the right reason, then implement until they pass.
 - **Test every change in Chrome before handing it back (Alice, 2026-12-13).** As a general rule, try each change yourself in Chrome with a phone viewport on the "wonderland" Mac (client at https://localhost:8100, API at https://localhost:3001) before reporting it done. Use API calls and automated tests for logic as well. Where a change has nothing to see in the app yet (for example backend-only work with no endpoint), say so and say how it was tested instead.
 - **No production environment (Alice, 2026-12-13).** RealmWalker is an at-home project, so breaking API and schema changes are low risk. Don't add backwards-compatibility shims or careful data migrations. Changing a migration that Alice hasn't run yet, or resetting the dev database, is fine once she agrees. Game content is the exception (Alice, 2026-12-26): importing it must work on a database with players in it.
