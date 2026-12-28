@@ -55,7 +55,7 @@ Use `~/code/realmwalker/.agent-tools/merge-feature <branch>` for every merge int
 - The script tests the exact commits, pushes and merges them (fast-forward only), restarts the servers on `main`, and removes the branch and its worktree. It keeps a worktree that a program is using, and a server that shows another branch.
 - After "Stopped", fix the cause and run the same command again. It carries on where it was.
 - It doesn't run migrations, install packages or import content. It prints those under "Left to do".
-- Logs, server output and the commits that passed are in `~/code/review/merge-feature/`.
+- Logs, server output and the commits that passed are in `~/code/realmwalker/.agent-tools/review/merge-feature/`.
 - The script is a local file, not in git and not covered by this repo's tests. After changing it, run its own: `ruby ~/code/realmwalker/.agent-tools/merge_feature_test.rb`.
 
 ## Local development
