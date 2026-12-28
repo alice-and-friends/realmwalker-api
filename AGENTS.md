@@ -10,11 +10,24 @@ More detail:
 ## Working agreement
 
 - How Alice likes to work is in `~/code/realmwalker/AGENTS.md`, under Working with Alice. Read it before you change anything.
-- **Write tests before implementing (Alice, 2026-12-26).** Run them and see them fail for the right reason, then implement until they pass.
 - **Test every change in Chrome before handing it back (Alice, 2026-12-13).** As a general rule, try each change yourself in Chrome with a phone viewport on the "wonderland" Mac (client at https://localhost:8100, API at https://localhost:3001) before reporting it done. Use API calls and automated tests for logic as well. Where a change has nothing to see in the app yet (for example backend-only work with no endpoint), say so and say how it was tested instead.
 - **No production environment (Alice, 2026-12-13).** RealmWalker is an at-home project, so breaking API and schema changes are low risk. Don't add backwards-compatibility shims or careful data migrations. Changing a migration that Alice hasn't run yet, or resetting the dev database, is fine once she agrees. Game content is the exception (Alice, 2026-12-26): importing it must work on a database with players in it.
 - Don't commit `.DS_Store`, `myenv/` (Python virtualenv), `.idea/`, `dump.rdb`, `*.pem` or `config/master.key`.
 - `.env` is currently tracked in git. Don't add secrets to it.
+
+## Rules for all repos
+
+- One focused branch per piece of work, branched from `main`.
+- Write tests before the change, in every repo with code. See them fail for the right reason, then implement until they pass.
+- All code gets an adversarial Codex review before it goes to Alice. If Codex is out of quota or wrote the code, an independent Claude Sonnet agent reviews it.
+- The full test suite passes before any merge, with no exceptions for known failures. Never force-push.
+- Bug fixes, tests and docs: merge and push without asking, once tests and review pass.
+- Features: Alice tries the built feature on 8100 first. Her yes then covers the merge, push, server restart and cleaning up that feature's merged branches. An OK for a plan isn't approval to merge.
+- Dev servers may be restarted, and 8100 switched to a branch, without asking. Tell Alice when 8100 changes: the page reloads, and her uncommitted edits don't show while it runs a branch.
+- You may delete your own leftovers: branches merged into `main` and pushed, their clean worktrees, and test databases you created. Ask before deleting anything else.
+- Write findings, decisions and future work in the repo's docs.
+- Confirm which computer and browser you're on before acting on Alice's machine.
+- Never put LAN IPs in docs or commits.
 
 ## Stack
 
