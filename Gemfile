@@ -6,7 +6,7 @@ git_source(:github) { |repo| "https://github.com/#{repo}.git" }
 ruby '3.4.13'
 
 # Bundle edge Rails instead: gem "rails", github: "rails/rails", branch: "main"
-gem 'rails', '~> 8.0.5'
+gem 'rails', '~> 8.1.4'
 
 # Async workers
 gem 'redis' # , "~> 4.0"
@@ -68,6 +68,7 @@ end
 
 # Seeds and generators
 gem 'activerecord-import'
+gem 'benchmark'
 gem 'csv' # Not part of Ruby any more since 3.4
 gem 'json', '< 3' # Rails 7.1 can't use JSON 3
 gem 'faker', git: 'https://github.com/faker-ruby/faker.git', branch: 'main'
