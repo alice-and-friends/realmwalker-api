@@ -43,7 +43,7 @@ Replace the five `target_method`s with **roles**:
 
 Proposal: define action types in Ruby (`ActionTypes::DEFINITIONS`, like `ConditionTypes`) instead of in the `action_types` table.
 
-- **Good:** definitions are versioned and reviewable in diffs. Every effect is validated at boot and in tests. No seeds are needed, and the read-only attribute hack goes away. That also removes the two Rails 7.1 TODOs in `action_type.rb`. (A Rails upgrade stays parked as separate future work.)
+- **Good:** definitions are versioned and reviewable in diffs. Every effect is validated at boot and in tests. No seeds are needed, and the read-only attribute hack goes away.
 - **Cost:** changing a move means a code change, which is fine with no production environment. `actions.action_type_id` becomes `actions.action_type_key`, and the `action_types` table is dropped.
 
 ## 5. Conditions on effects (built, migration 705)
@@ -102,7 +102,7 @@ Proposal: define action types in Ruby (`ActionTypes::DEFINITIONS`, like `Conditi
 3. **Crits:** double only the direct damage, never applied conditions.
 4. **Condition effects:** never miss or crit, always the exact amount. Strength comes from stacks.
 5. **Stacking:** depends on the condition type, declared per type.
-6. **Action types in code:** yes. The `action_type.rb` Rails TODOs are gone with it. A Rails upgrade stays parked as future work.
+6. **Action types in code:** yes.
 7. **Reviving:** neither heals nor regeneration bring someone back from 0 HP. Reviving needs its own effect.
 
 ## Still open

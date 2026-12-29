@@ -31,9 +31,9 @@ More detail:
 
 ## Stack
 
-- Ruby 2.7.2, Rails 7.0 (API only), Puma 5
+- Ruby 3.4.13 (with RVM: `rvm use` reads `.ruby-version`), Rails 8.1 (API only), Puma 7
 - PostgreSQL with PostGIS (`activerecord-postgis-adapter`, `rgeo`) and pgcrypto for UUIDs
-- Redis, Sidekiq and sidekiq-cron for background and scheduled jobs (`config/schedule.yml`)
+- Redis, Sidekiq and sidekiq-cron for background and scheduled jobs (`config/schedule.yml`). Keep `connection_pool` below 3 as long as Sidekiq is 7: version 3 crashes its scheduler, and only the timed jobs stop
 - Auth0 for authentication (JWT bearer token, cached on `User.access_token`)
 - `active_model_serializers` for JSON, `olive_branch` for camelCase/snake_case conversion
 - Sentry for error reporting, `rack-attack` for throttling
