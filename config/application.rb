@@ -32,6 +32,9 @@ module RealmwalkerApi
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
 
+    # No image variants, and no warning at each start that they would need the image_processing gem
+    config.active_storage.variant_processor = :disabled
+
     # Configure Sidekiq as the queue adapter for Active Job
     config.active_job.queue_adapter = :sidekiq
 

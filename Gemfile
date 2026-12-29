@@ -11,6 +11,7 @@ gem 'rails', '~> 8.1.4'
 # Async workers
 gem 'redis' # , "~> 4.0"
 gem 'sidekiq', '~> 7.3'
+gem 'connection_pool', '< 3' # Version 3 crashes the scheduler of Sidekiq 7
 gem 'sidekiq-cron'
 
 gem 'dotenv-rails', groups: [:development, :test]
