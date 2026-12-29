@@ -18,13 +18,13 @@ class Battle < ApplicationRecord
   has_many :actions, dependent: :delete_all
   has_many :rounds, class_name: 'BattleRound', dependent: :delete_all
   has_many :conditions, dependent: nil # Applied in this battle, while it's ongoing. Battle#end! releases them
-  alias_attribute :turns, :actions
+  alias_method :turns, :actions
 
-  enum status: {
+  enum :status, {
     ongoing: 'ongoing',
     completed: 'completed',
     abandoned: 'abandoned',
-  }, _prefix: :battle
+  }, prefix: :battle
 
   validate :opponent_is_of_allowed_class, on: :create
   validate :must_fight_one_battle_at_a_time, on: :create

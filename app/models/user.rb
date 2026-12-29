@@ -22,8 +22,8 @@ class User < ApplicationRecord
   has_many :battles_as_player, class_name: 'Battle', foreign_key: :player_id, inverse_of: :player, dependent: nil
   belongs_to :portrait, optional: true
 
-  serialize :auth0_user_data, Auth0UserData
-  serialize :preferences, Hash
+  serialize :auth0_user_data, coder: Auth0UserData
+  serialize :preferences, type: Hash, coder: YamlInJson
 
   validates :auth0_user_id, presence: true, uniqueness: true
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }

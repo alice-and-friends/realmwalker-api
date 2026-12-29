@@ -10,7 +10,7 @@ class Monster < ApplicationRecord
   has_many :monster_items, dependent: :delete_all
   has_many :lootable_items, through: :monster_items, source: :item
 
-  enum classification: {
+  enum :classification, {
     aberration: 'aberration',
     beast: 'beast',
     celestial: 'celestial',
@@ -26,7 +26,7 @@ class Monster < ApplicationRecord
     plant: 'plant',
     undead: 'undead',
   }
-  enum spawn_time: {
+  enum :spawn_time, {
     day: 'day',
     night: 'night',
   }

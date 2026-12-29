@@ -6,15 +6,21 @@ module AbilityScores
   ABILITY_SCORE_BASE = 8
   MAX_IMPROVEMENTS_PER_TYPE = 8
 
-  included do
-    enum ability: {
-      vitality: 'VIT',
-      strength: 'STR',
-      dexterity: 'DEX',
-      perception: 'PER',
-      luck: 'LUC',
-    }
+  ABILITIES = {
+    vitality: 'VIT',
+    strength: 'STR',
+    dexterity: 'DEX',
+    perception: 'PER',
+    luck: 'LUC',
+  }.with_indifferent_access.freeze
 
+  class_methods do
+    def abilities
+      ABILITIES
+    end
+  end
+
+  included do
     validates :ability_score_improvements, inclusion: { in: User.abilities.values }
     validate :must_be_valid_asi
     validate :must_not_exceed_asi_limitations
@@ -28,7 +34,7 @@ module AbilityScores
     end
 
     def improve_ability!(ability_key)
-      raise "#{ability} is not a valid ability" unless ability_key.in? User.abilities.values
+      raise "#{ability_key} is not a valid ability" unless ability_key.in? User.abilities.values
 
       ability_score_improvements << ability_key
       save!

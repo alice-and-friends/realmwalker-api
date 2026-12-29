@@ -14,8 +14,8 @@ class Item < ApplicationRecord
   has_many :inventory_items, dependent: :delete_all
   has_many :monster_items, dependent: :delete_all
   has_many :monsters, through: :monster_items, source: :monster
-  alias_attribute :dropped_by, :monsters
-  alias_attribute :lootable_from, :monsters
+  alias_method :dropped_by, :monsters
+  alias_method :lootable_from, :monsters
 
   validates :type, presence: true, inclusion: { in: ITEM_TYPES }
   validates :rarity, presence: true, inclusion: { in: RARITIES }, if: :lootable? || :equipment?

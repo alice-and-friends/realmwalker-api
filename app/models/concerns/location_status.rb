@@ -6,7 +6,7 @@ module LocationStatus
     # ...
   end
   included do
-    enum status: { active: 'active', defeated: 'defeated', expired: 'expired' }
+    enum :status, { active: 'active', defeated: 'defeated', expired: 'expired' }
 
     before_validation :set_active_status, on: :create
 

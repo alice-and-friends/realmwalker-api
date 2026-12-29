@@ -6,14 +6,12 @@ class MiniQuest < ApplicationRecord
   belongs_to :item, dependent: :destroy
   belongs_to :quest_giver, class_name: 'Npc', dependent: :destroy
 
-  alias_attribute :quest_giver, :given_by
-
-  enum type: {
+  enum :type, {
     fetch: 'fetch',
     deliver: 'deliver',
   }
 
-  enum status: {
+  enum :status, {
     offered: 'offered',
     started: 'started',
     expired: 'expired',

@@ -4,16 +4,16 @@ class InventoryTransaction < ApplicationRecord
   ItemEntry = Struct.new(:inventory_item_id, :item_id, :name, :source_id, :destination_id, keyword_init: true)
   GoldEntry = Struct.new(:amount, :name, :source_id, :destination_id, keyword_init: true)
 
-  enum status: { staged: 'staged', completed: 'completed', failed: 'failed' }
+  enum :status, { staged: 'staged', completed: 'completed', failed: 'failed' }
 
   validates :description, presence: true # Aids in debugging failed transactions
 
-  serialize :create_items, Array
-  serialize :transfer_items, Array
-  serialize :destroy_items, Array
-  serialize :add_gold, Array
-  serialize :transfer_gold, Array
-  serialize :subtract_gold, Array
+  serialize :create_items, type: Array, coder: YamlInJson
+  serialize :transfer_items, type: Array, coder: YamlInJson
+  serialize :destroy_items, type: Array, coder: YamlInJson
+  serialize :add_gold, type: Array, coder: YamlInJson
+  serialize :transfer_gold, type: Array, coder: YamlInJson
+  serialize :subtract_gold, type: Array, coder: YamlInJson
 
   # === ORDER METHODS ===
 

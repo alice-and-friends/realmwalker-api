@@ -45,4 +45,17 @@ class AbilityScoresTest < ActiveSupport::TestCase
     test_user.handle_death
     assert_empty test_user.reload.ability_score_improvements
   end
+
+  test 'lists the abilities by name, with their keys' do
+    assert_equal({ 'vitality' => 'VIT', 'strength' => 'STR', 'dexterity' => 'DEX', 'perception' => 'PER', 'luck' => 'LUC' },
+                 User.abilities.to_h)
+    assert_equal 'STR', User.abilities[:strength]
+    assert User.abilities.value?('LUC')
+  end
+
+  test 'refuses an ability that does not exist, and names it' do
+    error = assert_raises(RuntimeError) { generate_test_user(5).improve_ability!('XYZ') }
+
+    assert_equal 'XYZ is not a valid ability', error.message
+  end
 end
