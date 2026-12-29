@@ -61,7 +61,7 @@ end
 
 group :test do
   gem 'database_cleaner-active_record'
-  gem 'minitest', '~> 5.0' # Rails 7.1 can't use Minitest 6
+  gem 'minitest-mock' # Not part of Minitest any more since 6
   gem 'timecop'
 end
 
@@ -69,7 +69,6 @@ end
 gem 'activerecord-import'
 gem 'benchmark'
 gem 'csv' # Not part of Ruby any more since 3.4
-gem 'json', '< 3' # Rails 7.1 can't use JSON 3
 gem 'faker', git: 'https://github.com/faker-ruby/faker.git', branch: 'main'
 
 # API
