@@ -5,7 +5,7 @@ Sentry.init do |config|
   config.breadcrumbs_logger = [:active_support_logger, :http_logger]
 
   # Ensure Sentry captures logger messages
-  config.logger = Rails.logger
+  config.sdk_logger = Rails.logger
   # config.logger.level = Logger::WARN
 
   # Optionally send environment information
