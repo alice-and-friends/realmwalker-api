@@ -33,6 +33,12 @@ class SentryLoggerTest < ActiveSupport::TestCase
     assert_empty @reported
   end
 
+  # Or an error about a report that failed would be reported too, over and over while Sentry can't be reached
+  test "Sentry's own errors don't go through the logger that reports to Sentry" do
+    assert_not_same Rails.logger, Sentry.configuration.sdk_logger
+    assert_not_kind_of SentryLogger, Sentry.configuration.sdk_logger
+  end
+
   private
 
   def log(&block)

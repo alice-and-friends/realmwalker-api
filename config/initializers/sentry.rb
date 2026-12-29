@@ -4,9 +4,9 @@ Sentry.init do |config|
   config.dsn = ENV.fetch('SENTRY_DSN', nil)
   config.breadcrumbs_logger = [:active_support_logger, :http_logger]
 
-  # Ensure Sentry captures logger messages
-  config.sdk_logger = Rails.logger
-  # config.logger.level = Logger::WARN
+  # For Sentry's own messages. Not Rails.logger: that reports its errors to Sentry (SentryLogger), so a report that
+  # fails would cause the next one
+  config.sdk_logger = Logger.new($stdout, level: Logger::WARN)
 
   # Optionally send environment information
   config.environment = Rails.env
