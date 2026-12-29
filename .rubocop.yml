@@ -1,7 +1,9 @@
-require:
+plugins:
   - rubocop-rails
   - rubocop-performance
   - rubocop-rake
+
+require:
   - ./lib/rubocop/cops/custom_validator_name.rb
   - ./lib/rubocop/cops/sexy_migration.rb
   - ./lib/rubocop/cops/variable_name.rb
@@ -17,7 +19,7 @@ AllCops:
     - 'bin/*'
     - 'lib/seeds/**/*'
     - '.idea/**/*'
-  TargetRubyVersion: 2.7
+  TargetRubyVersion: 3.4
   SuggestExtensions: false
 
 Custom/UsePrefixForCustomValidator:
