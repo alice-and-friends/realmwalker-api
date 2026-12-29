@@ -6,7 +6,7 @@ class DateTimeHelperTest < ActiveSupport::TestCase
   setup do
     # Define a stub for Timezone.lookup to return a mock object with a name method
     Timezone.define_singleton_method(:lookup) do |lat, lon|
-      OpenStruct.new(name: 'Europe/Oslo')
+      Struct.new(:name).new('Europe/Oslo')
     end
   end
   teardown do

@@ -3,7 +3,7 @@
 source 'https://rubygems.org'
 git_source(:github) { |repo| "https://github.com/#{repo}.git" }
 
-ruby '3.1.2'
+ruby '3.4.13'
 
 # Bundle edge Rails instead: gem "rails", github: "rails/rails", branch: "main"
 gem 'rails', '~> 7.1.6'
@@ -62,11 +62,14 @@ end
 
 group :test do
   gem 'database_cleaner-active_record'
+  gem 'minitest', '~> 5.0' # Rails 7.1 can't use Minitest 6
   gem 'timecop'
 end
 
 # Seeds and generators
 gem 'activerecord-import'
+gem 'csv' # Not part of Ruby any more since 3.4
+gem 'json', '< 3' # Rails 7.1 can't use JSON 3
 gem 'faker', git: 'https://github.com/faker-ruby/faker.git', branch: 'main'
 
 # API
