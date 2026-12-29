@@ -42,13 +42,12 @@ class Api::V1::UsersController < Api::V1::ApiController
   def improve_ability
     ability_key = params[:ability]
     unless User.abilities.value?(ability_key)
-      render status: :unprocessable_entity, json: { error: "'#{ability_key}' is not a valid ability" }
+      return render status: :unprocessable_entity, json: { error: "'#{ability_key}' is not a valid ability" }
     end
 
     render json: @current_user.improve_ability!(ability_key)
-  rescue StandardError => e
-    Rails.logger.error e
-    render status: :internal_server_error
+  rescue ActiveRecord::RecordInvalid => e # No points left to spend
+    render status: :unprocessable_entity, json: { error: e.message }
   end
 
   # Safe to repeat: someone who is alive is returned as they are

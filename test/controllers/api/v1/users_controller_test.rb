@@ -45,6 +45,21 @@ class Api::V1::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal (initial_value + 1), ability_data['value']
   end
 
+  test 'refuses to improve an ability without a point to spend, and says why' do
+    post '/api/v1/users/me/improve_ability', headers: generate_headers, params: { ability: 'STR' }
+
+    assert_response :unprocessable_entity
+    assert_match(/exceeds maximum of 0/, response.parsed_body['error'])
+    assert_empty users(:jane_doe).reload.ability_score_improvements
+  end
+
+  test 'refuses to improve an ability that does not exist' do
+    post '/api/v1/users/me/improve_ability', headers: generate_headers, params: { ability: 'XYZ' }
+
+    assert_response :unprocessable_entity
+    assert_equal "'XYZ' is not a valid ability", response.parsed_body['error']
+  end
+
   test 'should edit my user' do
     new_name = 'Princess Bubblegum'
 
