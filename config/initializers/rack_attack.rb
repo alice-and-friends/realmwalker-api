@@ -31,7 +31,7 @@ class Rack::Attack
       retry_after = (env['rack.attack.match_data'] || {})[:period]
       [
         429,
-        { 'Content-Type' => 'application/json', 'Retry-After' => retry_after.to_s },
+        { 'content-type' => 'application/json', 'retry-after' => retry_after.to_s },
         [{ error: 'Throttle limit reached. Retry later.' }.to_json],
       ]
     end

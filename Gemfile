@@ -19,8 +19,7 @@ gem 'dotenv-rails', groups: [:development, :test]
 gem 'pg'
 
 # Use the Puma web server [https://github.com/puma/puma]
-gem 'puma', '~> 5.0'
-gem 'rack', '~> 2.2' # Puma 5 can't use Rack 3
+gem 'puma', '~> 7.0'
 
 # Build JSON APIs with ease [https://github.com/rails/jbuilder]
 # gem "jbuilder"
