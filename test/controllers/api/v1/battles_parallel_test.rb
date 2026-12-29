@@ -18,7 +18,7 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
     equip_shortsword(@user)
     @items_before = @user.inventory_items.ids
     @user_before = @user.attributes.slice('hp', 'max_hp', 'hp_regen_settled_at', 'hp_regen_progress', 'xp', 'level')
-    @dungeon = Dungeon.create!
+    @dungeon = Dungeon.create!(level: 1) # The XP of the strongest monsters is over the maximum a player can have
     @drops_before = @dungeon.monster.lootable_items.to_a
     [@user, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
     @battle = Battle.start!(@user, @dungeon)
