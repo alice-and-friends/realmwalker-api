@@ -17,7 +17,7 @@ end
 module RealmwalkerApi
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version.
-    config.load_defaults 7.0
+    config.load_defaults 7.1
 
     # Configuration for the application, engines, and railties goes here.
     #
@@ -31,10 +31,6 @@ module RealmwalkerApi
     # Middleware like session, flash, cookies can be added back manually.
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
-
-    # Raise error when trying to write to readonly attr. (Requires upgrade to Rails 7.1)
-    # https://apidock.com/rails/ActiveRecord/ReadonlyAttributes/ClassMethods/attr_readonly
-    # config.active_record.raise_on_assign_to_attr_readonly = true
 
     # Configure Sidekiq as the queue adapter for Active Job
     config.active_job.queue_adapter = :sidekiq
