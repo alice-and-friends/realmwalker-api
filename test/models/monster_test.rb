@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'support/fixed_rolls'
 
 class MonsterTest < ActiveSupport::TestCase
   test 'there are monsters in the test database' do
@@ -28,6 +29,13 @@ class MonsterTest < ActiveSupport::TestCase
     used = moves(monster('bite_poison'))
     assert_equal %w[basic_attack bite_poison], used.keys.sort
     assert_in_delta 500, used['bite_poison'], 50
+  end
+
+  test 'fixed rolls give it its basic attack, and keep the rolls for the hits' do
+    rolls = FixedRolls.new('hit')
+
+    assert_equal 'basic_attack', monster('bite_poison').choose_move(rolls).key
+    assert_equal FixedRolls::SEEDS['hit'], rolls.rand(2**31)
   end
 
   test 'an ability that is no longer in the code is skipped instead of breaking the battle' do

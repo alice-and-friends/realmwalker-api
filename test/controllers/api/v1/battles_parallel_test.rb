@@ -64,10 +64,16 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
     threads.map(&:value)
   end
 
+  # Only in this database: pg_locks has those of every database on the server. A lock on a row says not which one it's
+  # in, but its connection also has locks on tables. (Not pg_stat_activity: it doesn't change within a transaction.)
   def wait_for_blocked(count)
     100.times do
       waiting = ActiveRecord::Base.uncached do
-        ActiveRecord::Base.connection.select_value('SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted')
+        ActiveRecord::Base.connection.select_value(<<~SQL.squish)
+          SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted AND pid IN (
+            SELECT pid FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
+          )
+        SQL
       end
       return if waiting == count
 

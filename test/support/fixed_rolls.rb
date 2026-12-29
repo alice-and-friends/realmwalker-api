@@ -12,7 +12,11 @@ class FixedRolls
     @rolls = rolls
   end
 
-  def rand(_max)
+  # A monster with an ability first rolls for its move, with a small maximum. It gets its basic attack, or a random
+  # dungeon with such a monster would use up a roll that is meant for a hit.
+  def rand(max)
+    return 0 if max < 100
+
     SEEDS.fetch(@rolls.shift || raise('no more rolls expected'))
   end
 end
