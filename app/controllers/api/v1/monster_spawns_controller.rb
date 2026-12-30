@@ -16,7 +16,7 @@ class Api::V1::MonsterSpawnsController < Api::V1::ApiController
     # Check if monster spawn is searchable right now
     if @monster_spawn.active?
       render json: ErrorResponse.new(
-        message: 'Not possible on active monster spawn, try defeating any monster(s) first.',
+        message: 'Defeat the monster before you search the area.',
       ), status: :conflict and return
     end
 
@@ -37,7 +37,7 @@ class Api::V1::MonsterSpawnsController < Api::V1::ApiController
 
   def render_already_searched
     render json: ErrorResponse.new(
-      message: 'You have already searched this monster spawn.',
+      message: 'You have already searched this battle site.',
     ).to_h, status: :forbidden
   end
 
@@ -57,7 +57,7 @@ class Api::V1::MonsterSpawnsController < Api::V1::ApiController
     return unless @monster_spawn.expired?
 
     render json: {
-      message: 'This monster spawn is no longer active (expired).',
+      message: 'There is nothing left here.',
     }, status: :gone
   end
 end

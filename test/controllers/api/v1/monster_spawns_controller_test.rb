@@ -46,7 +46,7 @@ class Api::V1::MonsterSpawnsControllerTest < ActionDispatch::IntegrationTest
     assert_includes 400..499, status # Should indicate a client error
     assert_nil response.parsed_body['loot']
     assert response.parsed_body['error']
-    assert_not_nil response.parsed_body['message']
+    assert_equal 'Defeat the monster before you search the area.', response.parsed_body['message']
   end
   test 'should search defeated monster spawn' do
     monster_spawn = MonsterSpawn.create!(level: 1)
@@ -100,7 +100,16 @@ class Api::V1::MonsterSpawnsControllerTest < ActionDispatch::IntegrationTest
     # Second search should fail
     post "/api/v1/monster_spawns/#{monster_spawn.id}/search", headers: generate_headers
     assert_response :forbidden
-    assert_not_empty response.parsed_body['message']
+    assert_equal 'You have already searched this battle site.', response.parsed_body['message']
+  end
+
+  test 'says that nothing is left of an expired monster spawn' do
+    monster_spawn = MonsterSpawn.create!(level: 1)
+    monster_spawn.expired!
+
+    get "/api/v1/monster_spawns/#{monster_spawn.id}", headers: generate_headers
+    assert_response :gone
+    assert_equal 'There is nothing left here.', response.parsed_body['message']
   end
   test 'should indicate whether defeated monster spawn is already searched or searchable' do
     monster_spawn = MonsterSpawn.create!(level: 1)
