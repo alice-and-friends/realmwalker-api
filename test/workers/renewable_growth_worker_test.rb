@@ -66,4 +66,22 @@ class RenewableGrowthWorkerTest < ActiveSupport::TestCase
       end
     end
   end
+
+  test 'one that fails does not stop the others or the next run' do
+    grown = []
+    healthy = Object.new
+    healthy.define_singleton_method(:grow!) { grown << self }
+    broken = Object.new
+    broken.define_singleton_method(:id) { 'broken' }
+    broken.define_singleton_method(:grow!) { raise 'No items found' }
+
+    Sidekiq::ScheduledSet.stub(:new, []) do
+      Renewable.stub(:find_each, ->(&grow) { [broken, healthy].each(&grow) }) do
+        capture_io { RenewableGrowthWorker.new.perform }
+      end
+    end
+
+    assert_equal [healthy], grown
+    assert_equal 1, RenewableGrowthWorker.jobs.size
+  end
 end

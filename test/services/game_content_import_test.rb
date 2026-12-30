@@ -332,8 +332,12 @@ class GameContentImportTest < ActiveSupport::TestCase
     edit('items.csv', Item.find_by!(name: 'Shortsword').id, 'retired' => 'TRUE')
     edit('items.csv', Item.find_by!(name: 'Amulet of Life').id, 'name' => 'Amulet of Living')
     edit('monsters.csv', Monster.find_by!(name: 'Werewolf').id, 'name' => 'Wolfman')
+    edit('items.csv', Item.find_by!(name: 'Nightshade Blossom').id, 'name' => 'Nightshade')
 
-    assert_refused("the code needs 'Shortsword'", "the code needs 'Amulet of Life'", "the code needs 'Werewolf'")
+    assert_refused(
+      "the code needs 'Nightshade Blossom'", "the code needs 'Shortsword'", "the code needs 'Amulet of Life'",
+      "the code needs 'Werewolf'",
+    )
   end
 
   test 'a changed price keeps the same trade offer' do

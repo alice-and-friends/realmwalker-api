@@ -35,6 +35,7 @@ class Renewable < RealmLocation
       'Golem Repair Toolkit',
     ],
   }.freeze
+  FULL_MOON_ITEM = 'Nightshade Blossom'
 
   alias_attribute :renewable_type, :sub_type
 
@@ -97,8 +98,8 @@ class Renewable < RealmLocation
   # Return id of the item that should be added to the inventory
   def select_item
     # Bias toward event item if Full Moon event is active
-    if Event.full_moon.active? && (0..1).positive?
-      return 61 # 'Nightshade Blossom'
+    if Event.full_moon.active? && rand(0..1).positive?
+      return Item.find_by!(name: FULL_MOON_ITEM).id
     end
 
     # Bias toward stacking existing items, instead of adding more items

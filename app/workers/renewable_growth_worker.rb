@@ -7,7 +7,7 @@ class RenewableGrowthWorker
   sidekiq_options queue: 'environment-fast'
 
   def perform
-    Renewable.find_each(&:grow!)
+    Renewable.find_each { |renewable| grow(renewable) }
     puts '♻️ Renewables increased'
     self.class.schedule_next
   end
@@ -25,4 +25,14 @@ class RenewableGrowthWorker
     Sidekiq::ScheduledSet.new.select { |job| job.klass == name }
   end
   private_class_method :scheduled
+
+  private
+
+  # One that fails doesn't stop the others or the next run. The job doesn't fail afterwards: Sidekiq would run it again,
+  # and those that worked would grow twice.
+  def grow(renewable)
+    renewable.grow!
+  rescue StandardError => e
+    Rails.logger.error "Renewable #{renewable.id} could not grow. #{e.class}: #{e.message.truncate(500)}"
+  end
 end

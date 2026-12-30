@@ -8,7 +8,7 @@ module GameContent
 
     # The game hands these out, so they can't be retired either
     def self.given_out_items
-      User::STARTING_EQUIPMENT + Renewable::RENEWABLE_ITEMS.values.flatten
+      User::STARTING_EQUIPMENT + Renewable::RENEWABLE_ITEMS.values.flatten + [Renewable::FULL_MOON_ITEM]
     end
 
     def initialize(monsters:, items:, report:)
