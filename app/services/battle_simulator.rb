@@ -83,11 +83,12 @@ class BattleSimulator
     Turn.new(number: round.turn, lines: describe_lines(events, battle), player_hp: last[:player][:hp], opponent_hp: last[:opponent][:hp])
   end
 
-  # A round starts with one event for each action, in the same order
+  # A round starts with the line that names the player's move, which Line#move says in more detail. Then comes one event for
+  # each action, in the same order: basic attacks and abilities always say something, if only that they missed.
   def describe_lines(events, battle)
     actions = battle.actions.where('id > ?', @last_action_id || 0).where.not(action_type_key: Action::DEATH).order(:id).to_a
     @last_action_id = actions.last.id if actions.any?
-    events.pluck(:text).zip(actions).map do |text, action|
+    events.drop(1).pluck(:text).zip(actions).map do |text, action|
       Line.new(move: action && describe_move(action), text: [text, action && describe_absorbed(action)].compact.join(' '))
     end
   end

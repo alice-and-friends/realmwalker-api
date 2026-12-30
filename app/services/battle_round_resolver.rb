@@ -2,7 +2,7 @@
 
 # Plays one round of a battle between a player and a monster spawn, under one lock (Battle#take_turn! is the way in):
 #
-#  1. the player's move ('skip' if a condition prevents acting)
+#  1. the player's move ('skip' if a condition prevents acting): first a line that says what it is, then what came of it
 #  2. the monster spawn's reply: one of its monster's abilities or a basic attack (Monster#choose_move)
 #  3. one turn tick: the player's conditions and what this battle put on the monster spawn, first applied first
 #
@@ -79,15 +79,19 @@ class BattleRoundResolver
   end
 
   def player_move!
-    return skip!(@player, @opponent) if @action_type_key == 'skip'
-
     action_type = ActionTypes.find(@action_type_key)
+    add_event(@facts.announcement(@player, action_type))
+    return skip!(@player, @opponent) if action_type.key == 'skip'
+
     target = @opponent if action_type.requires_target?
     execute!(@player, action_type, target, inventory_item: inventory_item_for(action_type))
   end
 
   def monster_spawn_reply!
-    return skip!(@opponent, @player) if @opponent.conditions_prevent_action?(battle: @battle)
+    if @opponent.conditions_prevent_action?(battle: @battle)
+      skip!(@opponent, @player)
+      return add_event(@facts.cannot_act(@opponent))
+    end
 
     execute!(@opponent, @opponent.monster.choose_move(@rng), @player)
   end
@@ -97,7 +101,8 @@ class BattleRoundResolver
       actor: actor, action_type: action_type, target: target, inventory_item: inventory_item, battle: @battle, rng_seed: @rng.rand(2**31),
     )
     resolver.execute!
-    add_event(@facts.action(actor, action_type, resolver.outcome))
+    facts = @facts.action(actor, resolver.outcome)
+    add_event(facts) if facts.any?
   rescue ActionResolverError => e
     raise Battle::InvalidMove, e.message
   end
@@ -111,13 +116,12 @@ class BattleRoundResolver
   # Recorded as an action too, so whose turn it is (Battle#next_actor) stays right
   def skip!(actor, target)
     @battle.actions.create!(actor: actor, target: target, action_type_key: 'skip', executed_at: Time.current)
-    add_event(@facts.cannot_act(actor))
   end
 
   def flee!
     @battle.actions.create!(actor: @player, target: @opponent, action_type_key: 'flee', executed_at: Time.current)
     @battle.end!(reason: @leaving_as || 'fled')
-    add_event(@leaving_as == 'timed_out' ? @facts.timed_out : @facts.flee(@player))
+    add_event(@leaving_as == 'timed_out' ? @facts.timed_out : @facts.announcement(@player, ActionTypes.find('flee')))
   end
 
   # The conditions that tick this turn: everything the player has, whatever its source, and what this battle put on the

@@ -31,8 +31,13 @@ class BattleRoundTest < ActiveSupport::TestCase
     battle.take_turn!(action_type_key: key, turn: turn, inventory_item_id: item&.id, rng: FixedRolls.new(*rolls))
   end
 
-  def texts(round)
+  def all_texts(round)
     round.told_to(round.battle.player).pluck('text')
+  end
+
+  # What came of the move, without the line that says what it was
+  def texts(round)
+    all_texts(round).drop_while { |text| text.start_with?('You use ') }
   end
 
   def hps
@@ -50,22 +55,40 @@ class BattleRoundTest < ActiveSupport::TestCase
     round = play('basic_attack', 'hit', 'hit')
 
     assert_equal ['The cave troll loses 5 hitpoints due to your attack.', 'You lose 5 hitpoints due to an attack by the cave troll.'], texts(round)
-    assert_equal([[100, 95], [95, 95]], round.events.map { |event| [event['player']['hp'], event['opponent']['hp']] })
+    assert_equal([[100, 100], [100, 95], [95, 95]], round.events.map { |event| [event['player']['hp'], event['opponent']['hp']] })
     assert_equal [95, 95], hps
     assert_equal [1, 2], [round.turn, @battle.next_turn]
     assert_equal([@player, @monster_spawn], @battle.actions.order(:id).map(&:actor))
     assert @battle.reload.battle_ongoing?
   end
 
+  test "every turn starts with the player's move, before anything has come of it" do
+    @player.update_columns(hp: 50)
+    potion = @player.gain_item(Item.find_by!(name: 'Health Potion'))
+    round = play('health_potion', 'hit', 'miss', item: potion)
+    assert_equal ['You use Health Potion.', 'You are healed for 25 hitpoints.', "The cave troll's attack missed."], all_texts(round)
+    assert_equal([50, 75, 75], round.events.map { |event| event['player']['hp'] })
+    assert_equal "#{@player.name} uses Health Potion.", round.told_to(@other_player).first['text']
+
+    assert_equal ['You use Cleanse.', 'You are free of poison.', "The cave troll's attack missed."], all_texts(play('cleanse', 'hit', 'miss'))
+    assert_equal ['You flee.'], all_texts(play('flee'))
+  end
+
+  test 'a move that is not played, because the opponent is down already, is not in the round' do
+    @monster_spawn.update_columns(hp: 0, status: 'defeated')
+    assert_equal ['The cave troll has already been defeated.'], all_texts(play('basic_attack')).first(1)
+  end
+
   test 'the round is told to whoever reads it' do
     @player.update_columns(display_name: 'Jane', hp: 3)
     round = play('basic_attack', 'hit', 'hit')
-    from_the_other_side = ['You lose 5 hitpoints due to an attack by Jane.', 'Jane loses 5 hitpoints due to your attack. (2 overkill)', 'You defeat Jane.']
-    watching = ['The cave troll loses 5 hitpoints due to an attack by Jane.',
+    from_the_other_side = ['Jane uses Attack.', 'You lose 5 hitpoints due to an attack by Jane.', 'Jane loses 5 hitpoints due to your attack. (2 overkill)',
+                           'You defeat Jane.',]
+    watching = ['Jane uses Attack.', 'The cave troll loses 5 hitpoints due to an attack by Jane.',
                 'Jane loses 5 hitpoints due to an attack by the cave troll. (2 overkill)', 'The cave troll defeats Jane.',]
     assert_equal ['You are dead.', from_the_other_side, watching],
                  [texts(round).last, *[@monster_spawn, @other_player].map { |viewer| round.told_to(viewer).pluck('text') }]
-    assert_equal [3, 0, 0], round.told_to(@other_player).map { |event| event['player']['hp'] }.values_at(0, 1, 2)
+    assert_equal([3, 3, 0, 0], round.told_to(@other_player).map { |event| event['player']['hp'] })
   end
 
   test 'misses and critical hits' do
@@ -151,7 +174,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     assert_equal 'The cave troll loses 4 hitpoints due to your attack. The cave troll is poisoned.', texts(round).first
     assert_equal 'The cave troll loses 3 hitpoints due to your poison.', texts(round).last
     assert_equal [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'damage_type' => 'poison', 'stacks' => 1, 'expires_in_seconds' => nil,
-                    'next_tick_in_seconds' => nil, 'damage_per_tick' => 3, 'blocks_regeneration' => false, 'turns_left' => 10 }], round.events.first['opponent']['conditions']
+                    'next_tick_in_seconds' => nil, 'damage_per_tick' => 3, 'blocks_regeneration' => false, 'turns_left' => 10 }], round.events.second['opponent']['conditions']
     assert_equal 9, round.events.last['opponent']['conditions'].first['turns_left']
     assert_equal 93, @monster_spawn.reload.hp
 
@@ -320,7 +343,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     round = play('basic_attack', 'hit')
 
     assert_operator @player.reload.level, :>, 1
-    assert_equal([90, 90], round.events.map { |event| event['player']['hp'] })
+    assert_equal([90, 90, 90], round.events.map { |event| event['player']['hp'] })
     assert_equal 90 + hp_from_levels, @player.hp
   end
 

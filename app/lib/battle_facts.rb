@@ -16,13 +16,24 @@ class BattleFacts
     @participants = participants
   end
 
+  # What a player's turn starts with, before anything has come of it: the move they chose. The client shows it as soon as
+  # they do (ActionHelper), so it can't depend on how the turn goes.
+  def announcement(player, action_type)
+    case action_type.key
+    when 'skip' then cannot_act(player)
+    when 'flee' then flee(player)
+    else fact('use', by: who(player), move: action_type.name)
+    end
+  end
+
+  # What came of a move. Empty if nothing did.
   # outcome: ActionResolver#outcome
-  def action(actor, action_type, outcome)
+  def action(actor, outcome)
     results = outcome['effects']
     facts = results.flat_map { |result| effect(actor, result) }
     facts.uniq! { |fact| fact['kind'] == 'immune' ? fact : fact.object_id } # Immune to both the damage and the condition
     facts += fact('miss', by: who(actor)) if results.any? { |result| result['skipped'] == 'miss' }
-    facts.presence || fact('use', by: who(actor), move: action_type.name)
+    facts
   end
 
   # tick: a ConditionTick

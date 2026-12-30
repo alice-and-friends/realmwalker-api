@@ -43,7 +43,7 @@ class BattleNarratorTest < ActiveSupport::TestCase
 
   def action(key, roll, actor: @jane, target: @snake, facts: @facts, **options)
     resolver = ActionResolver.new(actor: actor, action_type: key, target: target, roll: roll, **options)
-    facts.action(actor, ActionTypes.find(key), resolver.resolve!)
+    facts.action(actor, resolver.resolve!)
   end
 
   def tick(key, source:, recipient: @jane, facts: @facts, **result)
@@ -105,7 +105,7 @@ class BattleNarratorTest < ActiveSupport::TestCase
   test 'a blow that is resisted down to nothing still has its number' do
     nothing = { 'effect' => 'damage', 'recipient_id' => @snake.id, 'hp_delta' => 0, 'overkill' => 0, 'damage_type' => 'piercing' }
     assert_equal 'The snake loses [0|piercing] hitpoints due to your attack.',
-                 told(@facts.action(@jane, ActionTypes.find('venom_strike'), { 'effects' => [nothing] }))
+                 told(@facts.action(@jane, { 'effects' => [nothing] }))
   end
 
   test 'healing, and what was too much of it' do
@@ -121,7 +121,7 @@ class BattleNarratorTest < ActiveSupport::TestCase
 
   # --- Conditions
 
-  test 'each number and condition has its own type, and no line names the move' do
+  test 'each number and condition has its own type, and what came of a move does not name it' do
     assert_equal 'The snake loses [4|piercing] hitpoints due to your attack. The snake is [poisoned|poison].', told(action('venom_strike', 'hit'))
     assert_equal 'You lose [5|bludgeoning] hitpoints due to an attack by the snake.', told(action('basic_attack', 'hit', actor: @snake, target: @jane))
   end
@@ -129,7 +129,7 @@ class BattleNarratorTest < ActiveSupport::TestCase
   test 'getting a condition, with its adjective if it has one' do
     applied = ->(key, recipient) do
       result = { 'effect' => 'apply_condition', 'recipient_id' => recipient.id, 'condition' => key }
-      told(@facts.action(@jane, ActionTypes.find('venom_strike'), { 'effects' => [result] }))
+      told(@facts.action(@jane, { 'effects' => [result] }))
     end
     assert_equal 'You are [poisoned|poison].', applied.call('poison', @jane)
     assert_equal 'The snake is [bleeding|bleeding].', applied.call('bleeding', @snake)
@@ -154,19 +154,26 @@ class BattleNarratorTest < ActiveSupport::TestCase
     immune = %w[damage apply_condition].map do |effect|
       { 'effect' => effect, 'skipped' => 'immune', 'damage_type' => 'poison', 'recipient_id' => @snake.id }
     end
-    facts = @facts.action(@jane, ActionTypes.find('venom_strike'), { 'effects' => immune })
+    facts = @facts.action(@jane, { 'effects' => immune })
     assert_equal ['The snake is immune to [poison|poison].', 'You are immune to [poison|poison].', 'The snake is immune to [poison|poison].'],
                  told_to_all(facts)
   end
 
   test 'two equal hits are both told' do
     hit = { 'effect' => 'damage', 'recipient_id' => @snake.id, 'hp_delta' => -5, 'damage_type' => 'piercing' }
-    facts = @facts.action(@jane, ActionTypes.find('venom_strike'), { 'effects' => [hit, hit.dup] })
+    facts = @facts.action(@jane, { 'effects' => [hit, hit.dup] })
     assert_equal ['The snake loses [5|piercing] hitpoints due to your attack.'] * 2, facts.map { |fact| told([fact]) }
   end
 
-  test 'a move that did nothing is at least named' do
-    assert_equal 'You use Cleanse.', told(@facts.action(@jane, ActionTypes.find('cleanse'), { 'effects' => [] }))
+  test 'the line a turn starts with is the only one that names the move' do
+    announced = ->(key) { told_to_all(@facts.announcement(@jane, ActionTypes.find(key))) }
+    assert_equal ['You use Venom Strike.', 'Jane uses Venom Strike.', 'Jane uses Venom Strike.'], announced.call('venom_strike')
+    assert_equal ['You flee.', 'Jane flees.', 'Jane flees.'], announced.call('flee')
+    assert_equal ["You can't act this turn.", "Jane can't act this turn.", "Jane can't act this turn."], announced.call('skip')
+  end
+
+  test 'nothing came of a move' do
+    assert_empty @facts.action(@jane, { 'effects' => [] })
   end
 
   # --- More than two in a battle

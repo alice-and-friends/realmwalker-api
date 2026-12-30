@@ -36,7 +36,8 @@ In the style of `Action#to_log_message` on the old `turnbased` branch, which bor
 
 - **Each event is stored as facts** (`BattleFacts`): who, by whom, how much, damage type, overkill, condition. Names are in them, so telling them later needs no database and never works out an earlier turn again, which made the old narrator heavy.
 - **They are told when someone reads them** (`BattleRound#told_to(viewer)`, `BattleNarrator`): "The snake loses 12 hitpoints due to your attack." for the attacker, "You lose 12 hitpoints due to an attack by Jane." for the target, and "The snake loses 12 hitpoints due to an attack by Jane." for anyone else. So a change of wording also changes the log of battles already played. For now only the player who started a battle can see it.
-- **No move names.** A line says "your attack", whatever the move was. A potion only shows as "You are healed for 25 hitpoints."
+- **Each turn starts with the player's move:** "You use Attack.", or "Jane uses Attack." for anyone else (Alice, 2026-12-30). It is an event like the others, stored with the round (`BattleFacts#announcement`), with the state from before anything came of the move. Fleeing has "You flee." there, and a player who can't act "You can't act this turn." A move that isn't played, because the monster is down already, has no such line. Monsters' moves don't have one either. Rounds from before this don't have it.
+- **What came of it doesn't name the move.** Those lines say "your attack", whatever the move was. A potion shows as "You are healed for 25 hitpoints."
 - **A miss** is "Your attack missed." or "The snake's attack missed.", and doesn't say who the target was.
 - **The number is the whole blow or healing.** What was too much of it follows, muted (grey): "(3 overkill)", "(15 overheal)". The blow is what is left after defense and resistance.
 - **"the snake"**, or "a snake" if there is another one of the same name in the battle, also when that one is down. Battles have one monster for now.
@@ -115,7 +116,7 @@ Each failed step is undone (savepoint) and logged as an error with the battle, t
 - `player` and `opponent`: `id`, `name`, `level`, `hp`, `maxHp`, `conditions` (the same entries as in `GET /users/me`, see [conditions.md](conditions.md), plus `turnsLeft`: null if permanent), and for a monster spawn `icon`, the client's icon file name without `.svg`.
 - `events`: `[{ text, parts, player: { hp, conditions }, opponent: { hp, conditions } }]`, each with the state right after it, also for each condition that ticks.
 - `parts`: `[{ text, damageType }]`, in order. Joined they are exactly the text next to them. `damageType` (a `DamageTypes` key, such as `poison`, or `healing`) is only there on the words and numbers that get a color, and `muted: true` on what is less important, such as "(3 overkill)". Missing for rounds from before 2026-12-26.
-- `availableActions`: each move has `description` and its `descriptionParts`, in the same shape.
+- `availableActions`: each move has `description` and its `descriptionParts`, in the same shape, and `announcement` (`{ text, parts }`): the line the turn will start with if the player chooses it. The client shows it before the answer is there, so its wording is only here.
 
 Tests: `test/models/battle_round_test.rb`, `test/controllers/api/v1/battles_controller_test.rb`.
 

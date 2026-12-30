@@ -171,13 +171,13 @@ class DamageResistancesTest < ActiveSupport::TestCase
 
   test 'the log says who is immune to what, in its color' do
     monster(immunities: %w[poison])
-    event = lines(key: 'venom_strike').first
+    event = lines(key: 'venom_strike').second
     assert_equal 'The snake loses 4 hitpoints due to your attack. The snake is immune to poison.', event['text']
     assert_includes event['parts'], { 'text' => 'poison', 'damage_type' => 'poison' }
   end
 
   test 'the log says it too when the hit itself does nothing' do
     armor(immunities: %w[bludgeoning])
-    assert_equal 'You are immune to bludgeoning.', lines(key: 'cleanse', monster_roll: 'hit').second['text']
+    assert_equal 'You are immune to bludgeoning.', lines(key: 'cleanse', monster_roll: 'hit').third['text']
   end
 end

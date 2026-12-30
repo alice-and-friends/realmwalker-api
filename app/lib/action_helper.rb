@@ -47,8 +47,15 @@ class ActionHelper
       name: action_type.name,
       description: description.text,
       description_parts: description.parts,
+      announcement: announcement(action_type, battle).to_h,
       inventory_item_id: inventory_item&.id,
       disabled: false, # Impossible moves are left out for now
     }
+  end
+
+  # The first line of the turn if the player chooses this, as the battle log will have it. So the client can show it
+  # before the answer is there.
+  def announcement(action_type, battle)
+    BattleNarrator.new(@actor).tell(BattleFacts.new(*battle.participants.compact).announcement(@actor, action_type))
   end
 end

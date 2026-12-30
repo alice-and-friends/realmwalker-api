@@ -93,6 +93,10 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   # --- GET /battles/:id
 
+  def announcement(text)
+    { 'text' => text, 'parts' => [{ 'text' => text }] }
+  end
+
   test 'shows the battle' do
     battle = started_battle
     potion = @user.gain_item(Item.find_by!(name: 'Health Potion'))
@@ -112,6 +116,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[basic_attack venom_strike blood_maledict health_potion cleanse flee], shown['availableActions'].pluck('key')
     assert_equal({ 'key' => 'health_potion', 'name' => 'Health Potion', 'description' => 'Heals 25 HP',
                    'descriptionParts' => [{ 'text' => 'Heals ' }, { 'text' => '25 HP', 'damageType' => 'healing' }],
+                   'announcement' => announcement('You use Health Potion.'),
                    'inventoryItemId' => potion.id, 'disabled' => false }, shown['availableActions'].fourth)
   end
 
@@ -124,17 +129,18 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     end
     parts = [{ 'text' => 'Deals ' }, { 'text' => '5', 'damageType' => 'bludgeoning' }, { 'text' => ' damage' }]
     shown = { 'description' => 'Deals 5 damage', 'descriptionParts' => parts, 'inventoryItemId' => nil, 'disabled' => false }
-    assert_equal [{ 'key' => 'basic_attack', 'name' => 'Attack', **shown }], basic.call
+    assert_equal [{ 'key' => 'basic_attack', 'name' => 'Attack', 'announcement' => announcement('You use Attack.'), **shown }], basic.call
     act(battle, 'unarmed_strike', 'hit', 'hit')
     assert_response :unprocessable_entity
     assert_equal({ 'error' => 'invalid_move', 'message' => 'Unarmed Strike is only possible without a weapon.' }, json)
 
     @user.unequip_item(@user.weapon)
-    assert_equal [{ 'key' => 'unarmed_strike', 'name' => 'Unarmed Strike', **shown }], basic.call
+    assert_equal [{ 'key' => 'unarmed_strike', 'name' => 'Unarmed Strike', 'announcement' => announcement('You use Unarmed Strike.'), **shown }], basic.call
     act(battle, 'basic_attack', 'hit', 'hit')
     assert_equal({ 'error' => 'invalid_move', 'message' => 'Attack needs a weapon. Equip one first.' }, json)
     act(battle, 'unarmed_strike', 'hit', 'hit')
-    assert_equal ['The cave troll loses 5 hitpoints due to your attack.', 'You lose 5 hitpoints due to an attack by the cave troll.'], json['events'].pluck('text')
+    assert_equal ['You use Unarmed Strike.', 'The cave troll loses 5 hitpoints due to your attack.', 'You lose 5 hitpoints due to an attack by the cave troll.'],
+                 json['events'].pluck('text')
   end
 
   test 'both sides are settled before they are shown' do
@@ -164,22 +170,41 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
 
     five = { 'text' => '5', 'damageType' => 'bludgeoning' }
-    lines = [{ 'text' => 'The cave troll loses 5 hitpoints due to your attack.',
+    lines = [announcement('You use Attack.'),
+             { 'text' => 'The cave troll loses 5 hitpoints due to your attack.',
                'parts' => [{ 'text' => 'The cave troll loses ' }, five, { 'text' => ' hitpoints due to ' }, { 'text' => 'your attack' }, { 'text' => '.' }] },
              { 'text' => 'You lose 5 hitpoints due to an attack by the cave troll.',
                'parts' => [{ 'text' => 'You lose ' }, five, { 'text' => ' hitpoints due to ' }, { 'text' => 'an attack by the cave troll' }, { 'text' => '.' }] }]
-    assert_equal [lines.first.merge('player' => { 'hp' => 100, 'conditions' => [] }, 'opponent' => { 'hp' => 95, 'conditions' => [] }),
+    assert_equal [lines.first.merge('player' => { 'hp' => 100, 'conditions' => [] }, 'opponent' => { 'hp' => 100, 'conditions' => [] }),
+                  lines.second.merge('player' => { 'hp' => 100, 'conditions' => [] }, 'opponent' => { 'hp' => 95, 'conditions' => [] }),
                   lines.last.merge('player' => { 'hp' => 95, 'conditions' => [] }, 'opponent' => { 'hp' => 95, 'conditions' => [] })], json['events']
     assert_equal [2, 95, 95], [json['battle']['turn'], json['battle']['player']['hp'], json['battle']['opponent']['hp']]
     assert_equal [{ 'turn' => 1, 'lines' => lines }], json['battle']['log']
+  end
+
+  # The client shows it before the answer is there
+  test 'every action announces the line its turn starts with' do
+    @user.gain_item(Item.find_by!(name: 'Health Potion'))
+    actions = lambda do |battle|
+      get "/api/v1/battles/#{battle.id}", headers: generate_headers
+      json['battle']['availableActions']
+    end
+    battle = started_battle
+    actions.call(battle).each do |action|
+      Battle.transaction do
+        act(battle, action['key'], 'miss', 'miss', item: action['inventoryItemId'])
+        assert_equal action['announcement'], json['events'].first.slice('text', 'parts'), action['key']
+        raise ActiveRecord::Rollback
+      end
+    end
   end
 
   test 'the overkill of the last blow is muted' do
     battle = started_battle
     battle.opponent.update_columns(hp: 2)
     act(battle, 'basic_attack', 'hit')
-    assert_equal 'The cave troll loses 5 hitpoints due to your attack. (3 overkill)', json['events'].first['text']
-    assert_equal({ 'text' => '(3 overkill)', 'muted' => true }, json['events'].first['parts'].last)
+    assert_equal 'The cave troll loses 5 hitpoints due to your attack. (3 overkill)', json['events'].second['text']
+    assert_equal({ 'text' => '(3 overkill)', 'muted' => true }, json['events'].second['parts'].last)
     assert_equal json['events'].map { |event| event.slice('text', 'parts') }, json['battle']['log'].last['lines']
   end
 
@@ -272,7 +297,8 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     @user.apply_condition!('test_stun', source: @monster_spawn, battle: battle)
     get "/api/v1/battles/#{battle.id}", headers: generate_headers
     assert_equal [{ 'key' => 'skip', 'name' => 'Continue', 'description' => "You can't act this turn",
-                    'descriptionParts' => [{ 'text' => "You can't act this turn" }], 'inventoryItemId' => nil,
+                    'descriptionParts' => [{ 'text' => "You can't act this turn" }],
+                    'announcement' => announcement("You can't act this turn."), 'inventoryItemId' => nil,
                     'disabled' => false }], json['battle']['availableActions']
     act(battle, 'flee')
     assert_response :unprocessable_entity
