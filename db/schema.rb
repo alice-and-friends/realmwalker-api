@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 715) do
+ActiveRecord::Schema[8.1].define(version: 716) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -114,16 +114,6 @@ ActiveRecord::Schema[8.1].define(version: 715) do
     t.index ["subject_type", "subject_id", "key", "source_type", "source_id"], name: "index_conditions_on_subject_key_and_source", unique: true, where: "(battle_id IS NULL)"
     t.index ["subject_type", "subject_id", "next_tick_at"], name: "index_conditions_on_subject_and_next_tick_at"
     t.index ["subject_type", "subject_id"], name: "index_conditions_on_subject"
-  end
-
-  create_table "events", force: :cascade do |t|
-    t.string "name", null: false
-    t.text "description"
-    t.datetime "start_at"
-    t.datetime "finish_at"
-    t.boolean "announce", default: true, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
   end
 
   create_table "inventories", force: :cascade do |t|
