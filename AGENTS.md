@@ -81,6 +81,13 @@ Learned while debugging the client connection on 2026-12-13.
 - The client has its own cert pair (`localhost+3*.pem` in its repo). Run each mkcert command in the right repo. See `~/code/realmwalker/client/AGENTS.md`.
 - Quick health check: `GET http://localhost:3000/api/v1/users/me` without a token returns 401. That means the server is up.
 
+## Trying the API (Swagger UI)
+
+In development, https://localhost:3001/docs lists every endpoint and can call them. Press Authorize and fill in a
+Bearer token (copy it from a request the app makes) and a location. The calls are real and change the dev database.
+The description is made from the routes (`app/services/openapi_description.rb`), so it has no request fields or
+response shapes. Swagger UI itself loads from jsDelivr.
+
 ## Conventions (from README and rubocop config)
 
 - **Latitude first** in Ruby code. PostGIS SQL is longitude first: `POINT(longitude latitude)`.

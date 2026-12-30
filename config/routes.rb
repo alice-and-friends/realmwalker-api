@@ -17,6 +17,12 @@ Rails.application.routes.draw do
     mount Sidekiq::Web => '/sidekiq'
   end
 
+  # Swagger UI, for trying the API by hand
+  if Rails.env.local?
+    get 'docs', to: 'api_docs#show'
+    get 'docs/openapi.json', to: 'api_docs#openapi'
+  end
+
   namespace :api do
     namespace :v1 do
 
