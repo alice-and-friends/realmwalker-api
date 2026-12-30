@@ -1,141 +1,131 @@
 # frozen_string_literal: true
 
-# Turns what happened in a battle round into text from the player's perspective. The idea comes from
-# Action#to_log_message on the old `turnbased` branch; this one reads ActionResolver outcomes and ConditionTicks.
-# Every line is a TypedText: its numbers and conditions know their damage type.
+# Tells what happened in a battle (BattleFacts) to one viewer: "you" are whoever reads it, and everyone else has a name.
+# The wording is Alice's (2026-12-30), from Action#to_log_message on the old `turnbased` branch, which borrows from Tibia.
+# The same lines are in the client's Storybook: Components / Battle Log.
+# Every line is a TypedText: its numbers and conditions know their damage type, and the overkill is muted.
 class BattleNarrator
-  def initialize(player, opponent)
-    @player = player
-    @opponent = opponent
+  # viewer: a participant, or anyone who watches
+  def initialize(viewer)
+    @viewer_id = viewer.id
   end
 
-  # outcome: ActionResolver#outcome
-  def action(actor, action_type, outcome)
-    sentences = outcome['effects'].filter_map do |result|
-      next immune(result) if result['skipped'] == 'immune'
-
-      effect_sentence(actor, action_type, result) unless result['skipped']
-    end
-    sentences.uniq!(&:text) # Immune to both the damage and the condition
-    sentences << miss(actor) if outcome['effects'].any? { |result| result['skipped'] == 'miss' }
-    sentences << line("#{capitalized(actor)} #{player?(actor) ? 'use' : 'uses'} #{action_type.name}.") if sentences.empty?
-    TypedText.join(sentences)
-  end
-
-  # tick: a ConditionTick
-  def tick(tick)
-    recipient = tick.result['recipient_id'] == @player.id ? @player : @opponent
-    verb = tick.hp_delta.to_i.negative? ? 'hurts' : 'heals'
-    line(*condition_with_owner(tick), " #{verb} #{object(recipient)} for ", amount(tick.result), '.')
-  end
-
-  def expired(subject, condition)
-    line('The ', noun(condition.key), " on #{object(subject)} wears off.")
-  end
-
-  def cannot_act(actor)
-    line("#{capitalized(actor)} can't act this turn.")
-  end
-
-  def flee
-    line('You flee.')
-  end
-
-  def timed_out
-    line('The battle ends, because nobody has made a move for a day.')
-  end
-
-  def won
-    line("You defeat #{object(@opponent)}.")
-  end
-
-  def already_defeated
-    line("#{capitalized(@opponent)} has already been defeated.")
-  end
-
-  def lost
-    line("#{capitalized(@opponent)} defeats you.")
-  end
-
-  def dead
-    line('You are dead.')
+  # The facts of one event as one line, nil if there is nothing in it for this viewer
+  def tell(facts)
+    sentences = facts.filter_map { |fact| sentence(fact) }
+    TypedText.join(sentences) if sentences.any?
   end
 
   private
+
+  def sentence(fact)
+    who, by, condition = fact.values_at('who', 'by', 'condition')
+    case fact['kind']
+    when 'damage' then damage(fact)
+    when 'heal' then heal(fact)
+    when 'miss' then line("#{possessive(by).upcase_first} attack missed.")
+    when 'immune' then line("#{subject(who)} #{are(who)} immune to ", [fact['damage_type'], fact['damage_type']], '.')
+    when 'condition' then line("#{subject(who)} #{are(who)} ", *affected_by(condition), '.')
+    when 'condition_removed' then line("#{subject(who)} #{are(who)} free of ", noun(condition), '.')
+    when 'condition_expired' then line('The ', noun(condition), " on #{name(who)} wears off.")
+    when 'use' then line("#{subject(by)} #{verb(by, 'use')} #{fact['move']}.")
+    when 'cannot_act' then line("#{subject(who)} can't act this turn.")
+    when 'flee' then line("#{subject(who)} #{verb(who, 'flee')}.")
+    when 'timed_out' then line("The battle ends, because nobody has made a move for #{fact['minutes']} minutes.")
+    when 'defeat' then line("#{subject(by)} #{verb(by, 'defeat')} #{name(who)}.")
+    when 'already_defeated' then line("#{subject(who)} #{you?(who) ? 'have' : 'has'} already been defeated.")
+    when 'dead' then (line('You are dead.') if you?(who)) # The others know from the line before
+    else raise ArgumentError, "unknown fact: #{fact.inspect}"
+    end
+  end
+
+  def damage(fact)
+    who = fact['who']
+    critical = 'Critical hit! ' if fact['critical']
+    line("#{critical}#{subject(who)} #{verb(who, 'lose')} ", [fact['amount'].to_s, fact['damage_type']], " #{hitpoints(fact)} due to ",
+         *cause(fact), '.', *too_much(fact, 'overkill'),)
+  end
+
+  def heal(fact)
+    who = fact['who']
+    cause = [' due to ', *condition_with_owner(fact)] if fact['condition']
+    line("#{subject(who)} #{are(who)} healed for ", [fact['amount'].to_s, DamageTypes::HEALING], " #{hitpoints(fact)}",
+         *cause, '.', *too_much(fact, 'overheal'),)
+  end
+
+  def cause(fact)
+    who, by = fact.values_at('who', 'by')
+    return condition_with_owner(fact) if fact['condition']
+    return ["#{own(by)} own attack"] if by['id'] == who['id']
+
+    [you?(by) ? 'your attack' : "an attack by #{name(by)}"]
+  end
+
+  # "your poison", "the cave troll's poison", or just "poison" when nobody we still know caused it
+  def condition_with_owner(fact)
+    by = fact['by']
+    [("#{possessive(by)} " if by), noun(fact['condition'])].compact
+  end
+
+  def too_much(fact, kind)
+    [' ', { text: "(#{fact[kind]} #{kind})", muted: true }] if fact[kind]
+  end
+
+  def hitpoints(fact)
+    'hitpoint'.pluralize(fact['amount'])
+  end
+
+  # 'poisoned', or 'affected by regeneration'
+  def affected_by(condition)
+    condition['adjective'] ? [[condition['adjective'], condition['damage_type']]] : ['affected by ', noun(condition)]
+  end
+
+  # With the type of the damage it does
+  def noun(condition)
+    condition.values_at('name', 'damage_type')
+  end
 
   def line(*pieces)
     TypedText.new(*pieces)
   end
 
-  def effect_sentence(actor, action_type, result)
-    recipient = result['recipient_id'] == @player.id ? @player : @opponent
-    case result['effect']
-    when 'damage' then damage_sentence(actor, recipient, action_type, result)
-    when 'heal' then line("#{capitalized(recipient)} #{player?(recipient) ? 'recover' : 'recovers'} ", amount(result, ' HP'), '.')
-    when 'consume_item' then line("#{capitalized(actor)} #{player?(actor) ? 'use' : 'uses'} a #{result['item_name']}.")
-    when 'apply_condition'
-      line("#{capitalized(recipient)} #{player?(recipient) ? 'are' : 'is'} ", *affected_by(result['condition']), '.')
-    when 'remove_condition'
-      line("#{capitalized(recipient)} #{player?(recipient) ? 'are' : 'is'} free of ", noun(result['condition']), '.')
-    end
+  # --- Who
+
+  def you?(who)
+    who['id'] == @viewer_id
   end
 
-  def damage_sentence(actor, recipient, action_type, result)
-    if actor == recipient
-      return line("#{capitalized(actor)} #{player?(actor) ? 'lose' : 'loses'} ", amount(result, ' HP'), " to #{action_type.name}.")
-    end
+  # In the middle of a sentence: "you", "Jane", "the snake", or "a snake" if there are more of them
+  def name(who)
+    return 'you' if you?(who)
+    return who['name'] unless who['monster']
 
-    with = " with #{action_type.name}" unless action_type.basic?
-    critical = 'Critical hit! ' if result['critical']
-    line("#{critical}#{capitalized(actor)} #{player?(actor) ? 'strike' : 'strikes'} #{object(recipient)} for ", amount(result), "#{with}.")
+    kind = who['name'].downcase
+    return "the #{kind}" unless who['several']
+
+    "#{kind.start_with?(/[aeiou]/) ? 'an' : 'a'} #{kind}"
   end
 
-  def immune(result)
-    recipient = result['recipient_id'] == @player.id ? @player : @opponent
-    line("#{capitalized(recipient)} #{player?(recipient) ? 'are' : 'is'} immune to ", [result['damage_type'], result['damage_type']], '.')
+  # At the start of one
+  def subject(who)
+    name(who).upcase_first
   end
 
-  def miss(actor)
-    line(player?(actor) ? 'You miss.' : "#{capitalized(actor)} misses you.")
+  def possessive(who)
+    you?(who) ? 'your' : "#{name(who)}'s"
   end
 
-  # The HP an effect result changed, with the type of its damage
-  def amount(result, unit = '')
-    ["#{result['hp_delta'].to_i.abs}#{unit}", result['damage_type'] || DamageTypes::HEALING] # Only damage has a type
+  def own(who)
+    return 'your' if you?(who)
+
+    who['monster'] ? 'its' : 'their'
   end
 
-  # "Your poison", "The cave troll's poison", or just "Poison" when nobody (or nobody we still know) caused it
-  def condition_with_owner(tick)
-    condition = noun(tick.condition_key)
-    return ['Your ', condition] if tick.source_id == @player.id
-    return ["#{capitalized(@opponent)}'s ", condition] if tick.source_id == @opponent.id
-
-    source = tick.source
-    return [[condition.first.upcase_first, condition.last]] if source.nil?
-
-    ["#{(source.is_a?(User) ? source.name : "the #{source.name.downcase}").upcase_first}'s ", condition]
+  def verb(who, verb)
+    you?(who) ? verb : "#{verb}s"
   end
 
-  # 'poisoned', or 'affected by regeneration'
-  def affected_by(condition_key)
-    condition = ConditionTypes.find(condition_key)
-    condition.adjective ? [[condition.adjective, condition.damage_type]] : ['affected by ', noun(condition_key)]
-  end
-
-  # With the type of the damage it does
-  def noun(condition_key)
-    [condition_key.humanize.downcase, ConditionTypes.find(condition_key).damage_type]
-  end
-
-  def player?(participant)
-    participant == @player
-  end
-
-  def object(participant)
-    player?(participant) ? 'you' : "the #{participant.name.downcase}"
-  end
-
-  def capitalized(participant)
-    object(participant).upcase_first
+  def are(who)
+    you?(who) ? 'are' : 'is'
   end
 end

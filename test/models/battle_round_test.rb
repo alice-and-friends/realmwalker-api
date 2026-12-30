@@ -32,7 +32,7 @@ class BattleRoundTest < ActiveSupport::TestCase
   end
 
   def texts(round)
-    round.events.pluck('text')
+    round.told_to(round.battle.player).pluck('text')
   end
 
   def hps
@@ -49,7 +49,7 @@ class BattleRoundTest < ActiveSupport::TestCase
   test 'both sides hit' do
     round = play('basic_attack', 'hit', 'hit')
 
-    assert_equal ['You strike the cave troll for 5.', 'The cave troll strikes you for 5.'], texts(round)
+    assert_equal ['The cave troll loses 5 hitpoints due to your attack.', 'You lose 5 hitpoints due to an attack by the cave troll.'], texts(round)
     assert_equal([[100, 95], [95, 95]], round.events.map { |event| [event['player']['hp'], event['opponent']['hp']] })
     assert_equal [95, 95], hps
     assert_equal [1, 2], [round.turn, @battle.next_turn]
@@ -57,10 +57,21 @@ class BattleRoundTest < ActiveSupport::TestCase
     assert @battle.reload.battle_ongoing?
   end
 
+  test 'the round is told to whoever reads it' do
+    @player.update_columns(display_name: 'Jane', hp: 3)
+    round = play('basic_attack', 'hit', 'hit')
+    from_the_other_side = ['You lose 5 hitpoints due to an attack by Jane.', 'Jane loses 5 hitpoints due to your attack. (2 overkill)', 'You defeat Jane.']
+    watching = ['The cave troll loses 5 hitpoints due to an attack by Jane.',
+                'Jane loses 5 hitpoints due to an attack by the cave troll. (2 overkill)', 'The cave troll defeats Jane.',]
+    assert_equal ['You are dead.', from_the_other_side, watching],
+                 [texts(round).last, *[@monster_spawn, @other_player].map { |viewer| round.told_to(viewer).pluck('text') }]
+    assert_equal [3, 0, 0], round.told_to(@other_player).map { |event| event['player']['hp'] }.values_at(0, 1, 2)
+  end
+
   test 'misses and critical hits' do
-    assert_equal ['You miss.', 'The cave troll misses you.'], texts(play('basic_attack', 'miss', 'miss'))
+    assert_equal ['Your attack missed.', "The cave troll's attack missed."], texts(play('basic_attack', 'miss', 'miss'))
     assert_equal [100, 100], hps
-    assert_equal 'Critical hit! You strike the cave troll for 10.', texts(play('basic_attack', 'crit', 'miss')).first
+    assert_equal 'Critical hit! The cave troll loses 10 hitpoints due to your attack.', texts(play('basic_attack', 'crit', 'miss')).first
     assert_equal [100, 90], hps
   end
 
@@ -76,8 +87,8 @@ class BattleRoundTest < ActiveSupport::TestCase
   test 'a monster with Bite does its normal damage with it, and poisons' do
     round = play_against_ability(1, 'miss', 'hit')
 
-    assert_equal ['You miss.', 'The cave troll strikes you for 5 with Bite. You are poisoned.',
-                  "The cave troll's poison hurts you for 3.",], texts(round)
+    assert_equal ['Your attack missed.', 'You lose 5 hitpoints due to an attack by the cave troll. You are poisoned.',
+                  "You lose 3 hitpoints due to the cave troll's poison.",], texts(round)
     assert_equal [92, 100], hps
     assert_equal %w[basic_attack bite_poison], @battle.actions.order(:id).pluck(:action_type_key)
   end
@@ -91,13 +102,13 @@ class BattleRoundTest < ActiveSupport::TestCase
   end
 
   test 'a Bite that misses does nothing' do
-    assert_equal ['You miss.', 'The cave troll misses you.'], texts(play_against_ability(1, 'miss', 'miss'))
+    assert_equal ['Your attack missed.', "The cave troll's attack missed."], texts(play_against_ability(1, 'miss', 'miss'))
     assert_equal [100, 100], hps
     assert_empty @player.conditions.reload
   end
 
   test 'a monster with Bite uses its basic attack in its other turns' do
-    assert_equal ['You miss.', 'The cave troll strikes you for 5.'], texts(play_against_ability(0, 'miss', 'hit'))
+    assert_equal ['Your attack missed.', 'You lose 5 hitpoints due to an attack by the cave troll.'], texts(play_against_ability(0, 'miss', 'hit'))
     assert_equal [95, 100], hps
   end
 
@@ -119,7 +130,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     potion = @player.gain_item(Item.find_by!(name: 'Health Potion'))
     round = play('health_potion', 'hit', 'miss', item: potion) # A potion never rolls
 
-    assert_equal ['You use a Health Potion. You recover 25 HP.', 'The cave troll misses you.'], texts(round)
+    assert_equal ['You are healed for 25 hitpoints.', "The cave troll's attack missed."], texts(round)
     assert_not InventoryItem.exists?(potion.id)
   end
 
@@ -137,8 +148,8 @@ class BattleRoundTest < ActiveSupport::TestCase
 
   test 'poison from this battle ticks once per turn, whatever the time' do
     round = play('venom_strike', 'hit', 'miss')
-    assert_equal 'You strike the cave troll for 4 with Venom Strike. The cave troll is poisoned.', texts(round).first
-    assert_equal 'Your poison hurts the cave troll for 3.', texts(round).last
+    assert_equal 'The cave troll loses 4 hitpoints due to your attack. The cave troll is poisoned.', texts(round).first
+    assert_equal 'The cave troll loses 3 hitpoints due to your poison.', texts(round).last
     assert_equal [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'damage_type' => 'poison', 'stacks' => 1, 'expires_in_seconds' => nil,
                     'next_tick_in_seconds' => nil, 'damage_per_tick' => 3, 'blocks_regeneration' => false, 'turns_left' => 10 }], round.events.first['opponent']['conditions']
     assert_equal 9, round.events.last['opponent']['conditions'].first['turns_left']
@@ -158,7 +169,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     assert_equal 100, @monster_spawn.reload.hp
 
     round = play('basic_attack', 'miss', 'miss', battle: other_battle, turn: 1)
-    assert_match(/\AYour poison hurts/, texts(round).last)
+    assert_match(/due to your poison\.\z/, texts(round).last)
     assert_equal 97, @monster_spawn.reload.hp
 
     Timecop.freeze(@t0 + 1.minute)
@@ -173,7 +184,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     @battle = Battle.start!(@player, @monster_spawn)
 
     round = play('basic_attack', 'miss', 'miss')
-    assert_equal ["The cave troll's poison hurts you for 3.", 'The poison on you wears off.'], texts(round).last(2)
+    assert_equal ["You lose 3 hitpoints due to the cave troll's poison.", 'The poison on you wears off.'], texts(round).last(2)
     assert_empty round.events.last['player']['conditions']
     assert_equal 97, @player.reload.hp
   end
@@ -188,8 +199,8 @@ class BattleRoundTest < ActiveSupport::TestCase
     Timecop.freeze(@t0 + 10.seconds)
   end
 
-  YOUR_POISON = 'Your poison hurts the cave troll for 3.'
-  ITS_POISON = "The cave troll's poison hurts you for 3."
+  YOUR_POISON = 'The cave troll loses 3 hitpoints due to your poison.'
+  ITS_POISON = "You lose 3 hitpoints due to the cave troll's poison."
 
   test 'the older condition ticks first, whichever side it is on' do
     poison_both(player_at: 2, monster_spawn_at: 1)
@@ -257,7 +268,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     @monster_spawn.apply_condition!('poison', source: @player, battle: @battle, stacks: 2)
     round = play('basic_attack', 'miss', 'miss')
 
-    assert_equal ['Your poison hurts the cave troll for 9.', ITS_POISON], texts(round).last(2)
+    assert_equal ['The cave troll loses 9 hitpoints due to your poison.', ITS_POISON], texts(round).last(2)
     assert_equal 1, @monster_spawn.condition_ticks.count
   end
 
@@ -277,8 +288,8 @@ class BattleRoundTest < ActiveSupport::TestCase
     %w[basic_attack flee].each { |key| assert_raises(Battle::InvalidMove, key) { play(key, 'hit', 'hit') } }
 
     round = play('skip', 'hit')
-    assert_equal ["You can't act this turn.", 'The cave troll strikes you for 5.', 'The test stun on you wears off.',
-                  "The cave troll's poison hurts you for 3."], texts(round)
+    assert_equal ["You can't act this turn.", 'You lose 5 hitpoints due to an attack by the cave troll.', 'The test stun on you wears off.',
+                  "You lose 3 hitpoints due to the cave troll's poison."], texts(round)
     assert_equal [92, 100], hps
 
     assert_raises(Battle::InvalidMove) { play('skip', 'hit') }
@@ -292,12 +303,12 @@ class BattleRoundTest < ActiveSupport::TestCase
     assert_equal([-2, 0, 0], [@battle, other_battle, nil].map { |battle| @monster_spawn.condition_modifier(:defense, battle: battle) })
 
     other_round = play('basic_attack', 'miss', 'hit', battle: other_battle, turn: 1)
-    assert_equal 'The cave troll strikes you for 5.', texts(other_round).last
+    assert_equal 'You lose 5 hitpoints due to an attack by the cave troll.', texts(other_round).last
     assert_empty other_round.events.last['opponent']['conditions']
 
     round = play('basic_attack', 'miss')
     assert_equal "The cave troll can't act this turn.", texts(round).second
-    assert_equal ['You miss.', 'The cave troll strikes you for 5.'], texts(play('basic_attack', 'miss', 'hit')).first(2)
+    assert_equal ['Your attack missed.', 'You lose 5 hitpoints due to an attack by the cave troll.'], texts(play('basic_attack', 'miss', 'hit')).first(2)
   end
 
   # --- Endings
@@ -320,7 +331,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     items = @player.inventory.inventory_items.pluck(:item_id)
     round = play('basic_attack', 'hit')
 
-    assert_equal ['You strike the cave troll for 5.', 'You defeat the cave troll.'], texts(round)
+    assert_equal ['The cave troll loses 5 hitpoints due to your attack.', 'You defeat the cave troll.'], texts(round)
     @battle.reload
     assert_equal ['completed', 'won', @player], [@battle.status, @battle.end_reason, @battle.winner]
     assert_not @player.reload.conditions_paused?
@@ -402,7 +413,7 @@ class BattleRoundTest < ActiveSupport::TestCase
     @player.update_columns(hp: 5)
     @monster_spawn.update_columns(hp: 12)
     round = play('blood_maledict', 'hit')
-    assert_equal ['You lose 5 HP to Blood Maledict.', 'The cave troll defeats you.', 'You are dead.'], texts(round)
+    assert_equal ['You lose 5 hitpoints due to your own attack.', 'The cave troll defeats you.', 'You are dead.'], texts(round)
     assert_equal ['lost', @monster_spawn], [@battle.reload.end_reason, @battle.winner]
     assert_equal [0, 12], hps
     assert_equal 1, Action.deaths_of(@player).count
@@ -483,7 +494,7 @@ class BattleRoundTest < ActiveSupport::TestCase
   test 'a tick can end the battle, either way' do
     @monster_spawn.update_columns(hp: 7)
     round = play('venom_strike', 'hit', 'miss')
-    assert_equal ['Your poison hurts the cave troll for 3.', 'You defeat the cave troll.'], texts(round).last(2)
+    assert_equal ['The cave troll loses 3 hitpoints due to your poison.', 'You defeat the cave troll.'], texts(round).last(2)
     assert @monster_spawn.reload.defeated?
 
     @monster_spawn.update_columns(hp: 100, status: 'active', defeated_at: nil)

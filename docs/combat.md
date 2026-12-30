@@ -18,7 +18,7 @@ Combat has been attempted three times. Each branch builds on the one before.
 | `turnbased` (pushed) | 2025-07-27 | Same create and show endpoints, a code-defined `ActionRegistry`, `Battle#handle_new_action!` storing turns in a JSON `turn_log`, `Action#resolve!` and `apply!`, a `battlesim` rake task, and controller tests. `BattlesController#submit_action` exists, but **its route is commented out** and the method refers to an undefined `action`, so it can't work as written. |
 | `turnbased-take2` (local) and `wip/turnbased-combat` | 2025-08 to 2026-12 | **`wip/turnbased-combat` is what `main` has now**; it started from `turnbased-take2`. A rewrite towards data-driven `ActionType`s and the `ActionResolver` with effects. It **removed** `BattlesController`, `BattleTurnsController`, the battle serializers, `LockedTransaction`, `battlesim.rake` and the old action tests, and later got a new `BattlesController`. Merged into `main` on 2026-12-26, with this branch's version kept in every conflict. |
 
-`turnbased` stays for `Action#to_log_message`, the old battle narrator, which is the starting point for a later battle log (see [battles.md](battles.md)).
+`turnbased` stays for `Action#to_log_message`, the old battle narrator. The battle log is written in its style since 2026-12-30 (see [battles.md](battles.md)).
 
 ## Design input from Alice (2026-12-13)
 
@@ -219,4 +219,4 @@ Claude inferred this from both repos on 2026-12-13: `wip/turnbased-combat`, the 
 - **Moves from gear and level.** Everyone has the same placeholder moves. Only the basic attack depends on level, gear and abilities; the damage of the others is fixed.
 - **Monster move lists.** The system is there ([battles.md](battles.md), Monsters' abilities), with Bite as the only ability so far.
 - **PvP and group fights.** The API refuses battles against players.
-- **A battle log from any viewer's perspective**, see [battles.md](battles.md).
+- **Showing a battle to others than its player.** The log can already be told from anyone's side, see [battles.md](battles.md).

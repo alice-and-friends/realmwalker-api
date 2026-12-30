@@ -166,13 +166,13 @@ class DamageResistancesTest < ActiveSupport::TestCase
 
   def lines(monster_roll: 'miss', **options)
     battle = Battle.start!(@player, @monster_spawn)
-    battle.take_turn!(action_type_key: options.fetch(:key), turn: 1, rng: FixedRolls.new('hit', monster_roll)).events
+    battle.take_turn!(action_type_key: options.fetch(:key), turn: 1, rng: FixedRolls.new('hit', monster_roll)).told_to(@player)
   end
 
   test 'the log says who is immune to what, in its color' do
     monster(immunities: %w[poison])
     event = lines(key: 'venom_strike').first
-    assert_equal 'You strike the snake for 4 with Venom Strike. The snake is immune to poison.', event['text']
+    assert_equal 'The snake loses 4 hitpoints due to your attack. The snake is immune to poison.', event['text']
     assert_includes event['parts'], { 'text' => 'poison', 'damage_type' => 'poison' }
   end
 

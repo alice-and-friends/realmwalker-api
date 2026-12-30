@@ -77,7 +77,7 @@ class BattleSimulator
   end
 
   def describe_turn(round, battle)
-    events = round.events.map(&:deep_symbolize_keys)
+    events = round.told_to(@player).map(&:deep_symbolize_keys)
     # When the monster is down, not after it: a win can give a level, and HP with it
     last = events.find { |event| event[:opponent][:hp].zero? } || events.last
     Turn.new(number: round.turn, lines: describe_lines(events, battle), player_hp: last[:player][:hp], opponent_hp: last[:opponent][:hp])

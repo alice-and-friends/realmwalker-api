@@ -45,7 +45,7 @@ class BattleRoundResolver
 
     @battle.player = @player
     @battle.opponent = @opponent
-    @narrator = BattleNarrator.new(@player, @opponent)
+    @facts = BattleFacts.new(@player, @opponent)
     Battle.settle_locked!([@player, @opponent], Time.current)
     must_be_a_possible_move!
     play_steps!
@@ -53,7 +53,7 @@ class BattleRoundResolver
   end
 
   def play_steps!
-    return if finish_if_down!(@narrator.already_defeated) # E.g. in another player's battle, since the last turn
+    return if finish_if_down!(@facts.already_defeated(@opponent)) # E.g. in another player's battle, since the last turn
     return flee! if @action_type_key == 'flee'
 
     player_move!
@@ -97,7 +97,7 @@ class BattleRoundResolver
       actor: actor, action_type: action_type, target: target, inventory_item: inventory_item, battle: @battle, rng_seed: @rng.rand(2**31),
     )
     resolver.execute!
-    add_event(@narrator.action(actor, action_type, resolver.outcome))
+    add_event(@facts.action(actor, action_type, resolver.outcome))
   rescue ActionResolverError => e
     raise Battle::InvalidMove, e.message
   end
@@ -111,13 +111,13 @@ class BattleRoundResolver
   # Recorded as an action too, so whose turn it is (Battle#next_actor) stays right
   def skip!(actor, target)
     @battle.actions.create!(actor: actor, target: target, action_type_key: 'skip', executed_at: Time.current)
-    add_event(@narrator.cannot_act(actor))
+    add_event(@facts.cannot_act(actor))
   end
 
   def flee!
     @battle.actions.create!(actor: @player, target: @opponent, action_type_key: 'flee', executed_at: Time.current)
     @battle.end!(reason: @leaving_as || 'fled')
-    add_event(@leaving_as == 'timed_out' ? @narrator.timed_out : @narrator.flee)
+    add_event(@leaving_as == 'timed_out' ? @facts.timed_out : @facts.flee(@player))
   end
 
   # The conditions that tick this turn: everything the player has, whatever its source, and what this battle put on the
@@ -139,28 +139,28 @@ class BattleRoundResolver
     refresh_hp!
     result.ticks.each do |tick|
       hp[tick.result['recipient_id']] = tick.hp_after if tick.hp_after
-      add_event(@narrator.tick(tick), hp: hp)
+      add_event(@facts.tick(tick), hp: hp)
     end
     return if hp.value?(0) # Decided. A used up condition is still gone, but that isn't worth a line now
 
-    result.expired.each { |expired| add_event(@narrator.expired(subject, expired)) }
+    result.expired.each { |expired| add_event(@facts.expired(subject, expired)) }
   end
 
   # True if the battle ended. Only one side can go down in a battle. If both are at
   # 0 HP anyway (set by hand), the player wins, but dies too.
-  def finish_if_down!(won_line = @narrator.won)
+  def finish_if_down!(won_facts = @facts.defeat(@opponent, by: @player))
     refresh_hp!
     if @opponent[:hp].zero? || @opponent.defeated?
       hp = hp_now # The client shows a new level's HP only with its new maximum, after the events
       end_battle!('won', @player)
-      add_event(won_line, hp: hp)
+      add_event(won_facts, hp: hp)
     elsif @player[:hp].zero?
       end_battle!('lost', @opponent)
-      add_event(@narrator.lost)
+      add_event(@facts.defeat(@player, by: @opponent))
     else
       return false
     end
-    add_event(@narrator.dead) if @player.dead?
+    add_event(@facts.dead(@player)) if @player.dead?
     true
   end
 
@@ -171,14 +171,14 @@ class BattleRoundResolver
     @battle.end!(reason: reason, winner: winner)
   end
 
-  # line: a TypedText
-  def add_event(line, hp: nil)
+  # facts: what happened, from BattleFacts
+  def add_event(facts, hp: nil)
     refresh_hp! # Actions work on their own locked copies
     hp ||= hp_now
     state = { player: @player, opponent: @opponent }.transform_values do |participant|
       { hp: hp.fetch(participant.id), conditions: BattleReport.conditions_of(participant, @battle) }
     end
-    @events << { **line.to_h, **state }
+    @events << { facts: facts, **state }
   end
 
   def hp_now

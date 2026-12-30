@@ -102,8 +102,8 @@ class BattleSimulatorTest < ActiveSupport::TestCase
     @snake.update_columns(name: 'Snake')
     lines = first_turn('hit', 'miss').lines
     assert_equal ['Alice used Attack (Shortsword, strength)', 'The Snake used Attack'], lines.map(&:move)
-    assert_match(/\AYou strike the snake for \d+\.\z/, lines.first.text)
-    assert_equal 'The snake misses you.', lines.last.text
+    assert_match(/\AThe snake loses \d+ hitpoints due to your attack\.\z/, lines.first.text)
+    assert_equal "The snake's attack missed.", lines.last.text
   end
 
   test 'names the ability of the weapon, and the bare fists without one' do
@@ -119,18 +119,18 @@ class BattleSimulatorTest < ActiveSupport::TestCase
     played = ->(actor) { ActionTypes.find(actor.is_a?(User) ? 'venom_strike' : 'basic_attack') }
     lines = ActionTypes.stub(:basic_attack_of, played) { first_turn('hit', 'miss').lines }
     assert_equal ['Alice used Venom Strike', 'The Snake used Attack', nil], lines.map(&:move)
-    assert_match(/poison hurts the snake/, lines.last.text)
+    assert_match(/\AThe snake loses \d+ hitpoints due to your poison\./, lines.last.text)
   end
 
   test 'says when defense absorbed a hit, and not when it is a normal miss' do
     @snake.update_columns(name: 'Snake', defense: 10_000)
-    assert_equal "You miss. (the Snake's defense of 10000 absorbed it)", first_turn('hit', 'miss').lines.first.text
-    assert_equal 'You miss.', first_turn('miss', 'miss').lines.first.text
+    assert_equal "Your attack missed. (the Snake's defense of 10000 absorbed it)", first_turn('hit', 'miss').lines.first.text
+    assert_equal 'Your attack missed.', first_turn('miss', 'miss').lines.first.text
 
     @snake.update_columns(defense: 0, min_damage: 1, max_damage: 1)
     defense = fighter.items.sum(&:defense)
     assert_operator defense, :>=, 1
-    assert_equal "The snake misses you. (Alice's defense of #{defense} absorbed it)", first_turn('miss', 'hit').lines.last.text
+    assert_equal "The snake's attack missed. (Alice's defense of #{defense} absorbed it)", first_turn('miss', 'hit').lines.last.text
   end
 
   test 'a fight that nobody can win stops' do
@@ -154,7 +154,7 @@ class BattleSimulatorTest < ActiveSupport::TestCase
     assert_leaves_nothing { output = run_console(number, @snake.name, 'n') }
     assert_match(/✅ Picked, level 5, with .*Shortsword/, output)
     assert_match(/⚔️  Picked vs #{@snake.name}/, output)
-    assert_match(%r{Turn 1\n➡️  Picked used Attack \(Shortsword, strength\)\n   You .+\n(.+\n)*   Picked ❤️  \d+/200}, output)
+    assert_match(%r{Turn 1\n➡️  Picked used Attack \(Shortsword, strength\)\n   The snake loses .+\n(.+\n)*   Picked ❤️  \d+/200}, output)
     assert_match(/🏆 .* wins in \d+ turns?/, output)
     assert_match(/Until next time/, output)
   end

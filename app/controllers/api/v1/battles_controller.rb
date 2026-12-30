@@ -34,7 +34,7 @@ class Api::V1::BattlesController < Api::V1::ApiController
     raise Battle::InvalidMove, 'turn must be a whole number.' if turn.nil?
 
     round = @battle.take_turn!(**action_intent, turn: turn)
-    render json: { battle: current_report, events: round.events }
+    render json: { battle: current_report, events: round.told_to(@current_user) }
   rescue Battle::InvalidMove => e
     render json: { error: 'invalid_move', message: e.message }, status: :unprocessable_entity
   rescue Battle::NotOngoing

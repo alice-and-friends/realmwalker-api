@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-# A battle as the API shows it to its player (BattlesController). Both sides must have been settled; it writes nothing.
+# A battle as the API shows it to its player (BattlesController), whose side the log is told from. Both sides must have
+# been settled; it writes nothing.
 class BattleReport
   # The conditions that count in this battle, as in GET /users/me (HasConditions#conditions_report), plus turns_left:
   # the ticks left, one per battle turn, nil if permanent. What a monster spawn has from outside this battle ticks by real
@@ -39,7 +40,7 @@ class BattleReport
 
   def log
     @battle.rounds.chronological.map do |round|
-      { turn: round.turn, lines: round.events.map { |event| event.slice('text', 'parts') } }
+      { turn: round.turn, lines: round.told_to(@battle.player).map { |event| event.slice('text', 'parts') } }
     end
   end
 

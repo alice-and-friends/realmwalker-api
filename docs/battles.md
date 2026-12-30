@@ -26,9 +26,22 @@ The battle ends as soon as someone is at 0 HP, see the outcome rule below.
 - **Every answer shows one moment.** `BattlesController#current_report` reads the battle and both sides under the lock a round takes, so requests that arrive at the same time never mix the state before and after a round. `ConditionLocks` also clears the request's query cache once it has its locks: what was read before waiting can be outdated.
 - **Moves are placeholders:** no gear grants any yet, so everyone has every move in `ActionTypes` that needs no item, and `health_potion` while they carry one. Of the two basic attacks, only the one that goes with their gear is offered and allowed (`Definition#gear_problem`): Attack with a weapon equipped, Unarmed Strike without.
 - **`POST /actions` is only for what players do to themselves outside battle**, like Health Potion and Cleanse. It refuses every action with an enemy as its target (`ActionTypes::Definition#hostile?`), against monster spawns and players alike (Alice, 2026-12-26): nothing would hit back, and a condition put on a monster spawn that way would tick by the clock and outlast every battle. The answer is 422 `{ success: false, error: "not_in_battle", message }`, and `GET /actions` leaves those actions out. It also refuses a player who is in battle, because it would skip the reply and the tick. `ActionResolver` itself still allows attacks without a battle, for tests and the console.
-- Text comes from `BattleNarrator`, from the player's perspective.
-- **Text in parts, for the colors** (Alice, 2026-12-26). The narrator and the move descriptions build a `TypedText`: pieces of text, of which some belong to a damage type. `text` is always the parts joined, so there is one source for both. The parts are stored in the round's events next to `text`. Rounds played before this have no `parts`, and are shown without colors. The API only says which type a piece has. The colors are the client's.
+- **The battle log** says who lost what and why, to whoever reads it: see The battle log below.
+- **Text in parts, for the colors** (Alice, 2026-12-26). The narrator and the move descriptions build a `TypedText`: pieces of text, of which some belong to a damage type. `text` is always the parts joined, so there is one source for both. Rounds played before this have no `parts`, and are shown without colors. The API only says which type a piece has. The colors are the client's.
 - Only battles against monster spawns. PvP has no rounds, and the API refuses it.
+
+## The battle log
+
+In the style of `Action#to_log_message` on the old `turnbased` branch, which borrows from Tibia. The wording is Alice's (2026-12-30). The client's Storybook shows whole battles in it: Components / Battle Log.
+
+- **Each event is stored as facts** (`BattleFacts`): who, by whom, how much, damage type, overkill, condition. Names are in them, so telling them later needs no database and never works out an earlier turn again, which made the old narrator heavy.
+- **They are told when someone reads them** (`BattleRound#told_to(viewer)`, `BattleNarrator`): "The snake loses 12 hitpoints due to your attack." for the attacker, "You lose 12 hitpoints due to an attack by Jane." for the target, and "The snake loses 12 hitpoints due to an attack by Jane." for anyone else. So a change of wording also changes the log of battles already played. For now only the player who started a battle can see it.
+- **No move names.** A line says "your attack", whatever the move was. A potion only shows as "You are healed for 25 hitpoints."
+- **A miss** is "Your attack missed." or "The snake's attack missed.", and doesn't say who the target was.
+- **The number is the whole blow or healing.** What was too much of it follows, muted (grey): "(3 overkill)", "(15 overheal)". The blow is what is left after defense and resistance.
+- **"the snake"**, or "a snake" if there is another one of the same name in the battle, also when that one is down. Battles have one monster for now.
+- **The end:** "You defeat the snake.", or "The snake defeats you." and then "You are dead.", which only the dead player reads.
+- Rounds from before this have only the player's text, and are shown as they are.
 
 ## Monsters' abilities
 
@@ -58,7 +71,7 @@ The combat baseline (Alice, 2026-12-26), migration 711. The player's numbers are
 
 `attack` and the ability come from the equipped weapon, unless the move has its own: `attack: 3, ability: 'STR'` in the effect's definition. Attack on other gear, and its bonus against this kind of monster, is always added. **Attack** (`basic_attack`) uses the weapon: 12-14 for a new player with a Shortsword. **Unarmed Strike** counts as a weak weapon with attack 3: 4-6 for a new player.
 
-**A hit:** roll the damage, double it on a critical hit, then subtract the target's defense. If nothing is left, it is a **miss**: no damage, the log says "You miss.", and what the move would do after a hit doesn't happen (no poison from Venom Strike). The action's result says `absorbed: true`, with `damage_before_defense` and `defense`. If a future move hits twice, a hit that is absorbed also makes the rest of that move miss.
+**A hit:** roll the damage, double it on a critical hit, then subtract the target's defense. If nothing is left, it is a **miss**: no damage, the log says "Your attack missed.", and what the move would do after a hit doesn't happen (no poison from Venom Strike). The action's result says `absorbed: true`, with `damage_before_defense` and `defense`. If a future move hits twice, a hit that is absorbed also makes the rest of that move miss.
 
 - Defense applies to every damage effect on the target of a hostile move, also those with fixed numbers (Venom Strike, Blood Maledict), and between players.
 - What a move costs its user (Blood Maledict) and everything conditions do ignore defense.
@@ -101,18 +114,11 @@ Each failed step is undone (savepoint) and logged as an error with the battle, t
 - `battle` in the table: `id`, `status`, `endReason`, `endedAt` (null while ongoing), `turn` (the next one), `winner` (`player`, `opponent` or null), `death` (what it cost the player, or null, see [death.md](death.md)), `rewards` (`{ xpGained, levelBefore, levelAfter, loot }` with `loot` as `{ empty, gold, items }`, each item as `ItemSerializer` has it, or null if it isn't won, or was won before 2026-12-26), `player`, `opponent`, `availableActions`, `log` (`[{ turn, lines }]`, each line `{ text, parts }`, the same as in `events`).
 - `player` and `opponent`: `id`, `name`, `level`, `hp`, `maxHp`, `conditions` (the same entries as in `GET /users/me`, see [conditions.md](conditions.md), plus `turnsLeft`: null if permanent), and for a monster spawn `icon`, the client's icon file name without `.svg`.
 - `events`: `[{ text, parts, player: { hp, conditions }, opponent: { hp, conditions } }]`, each with the state right after it, also for each condition that ticks.
-- `parts`: `[{ text, damageType }]`, in order. Joined they are exactly the text next to them. `damageType` (a `DamageTypes` key, such as `poison`, or `healing`) is only there on the words and numbers that get a color. Missing for rounds from before 2026-12-26.
+- `parts`: `[{ text, damageType }]`, in order. Joined they are exactly the text next to them. `damageType` (a `DamageTypes` key, such as `poison`, or `healing`) is only there on the words and numbers that get a color, and `muted: true` on what is less important, such as "(3 overkill)". Missing for rounds from before 2026-12-26.
 - `availableActions`: each move has `description` and its `descriptionParts`, in the same shape.
 
 Tests: `test/models/battle_round_test.rb`, `test/controllers/api/v1/battles_controller_test.rb`.
 
 ## To do
 
-- **Overkill and overheal in battle events.** They are computed (`HpLedger#change`) and stored in `actions.result_data` and `condition_ticks`, but the round's events and texts leave them out.
-- **Narrator in the style of the old one.** `Action#to_log_message` on the `turnbased` branch renders from any viewer's perspective ("John loses 7 hitpoints due to your attack. (3 overkill)"). `BattleNarrator` only knows the player's. Alice wants to keep it in some version, perhaps in the client (2026-12-25). Since 2026-12-26 the numbers and type words carry their damage type in `parts`, but not the rest. For that, each event needs its facts next to `text` (who, whom, amount, damage type, overkill, condition), stored with the round so that earlier turns are never interpreted again.
-  The old one is the spec for how the log should look and feel, but the code can be written from scratch (Alice, 2026-12-25). Its wording:
-  - You are hit: "You lose 7 hitpoints due to an attack by Jane."
-  - You hit: "John loses 7 hitpoints due to your attack."
-  - You watch: "John loses 7 hitpoints due to an attack by Jane."
-  - You hurt yourself: "You lose 7 hitpoints due to your own attack."
-  - Overkill is added at the end: "(3 overkill)". If you die, the last line is "You are dead."
+- **A battle log for others than its player.** It can be told from anyone's side, but the API only shows a battle to the player who started it.

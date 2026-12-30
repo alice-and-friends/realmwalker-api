@@ -151,6 +151,11 @@ class CombatNumbersTest < ActiveSupport::TestCase
     [normal, critical].each { |result| assert_equal [3, 3 - result['damage_before_defense']], result.values_at('defense', 'hp_delta') }
   end
 
+  # What the player reads about it
+  def told(actor, action_type, outcome)
+    BattleNarrator.new(@player).tell(BattleFacts.new(@player, @monster_spawn).action(actor, action_type, outcome)).text
+  end
+
   test 'if defense takes everything it is a miss, for the poison too' do
     @monster_spawn.monster.update_columns(defense: 4)
     resolver = resolver('venom_strike')
@@ -159,7 +164,7 @@ class CombatNumbersTest < ActiveSupport::TestCase
     assert_equal ['miss', true, 4, 4], first.values_at('skipped', 'absorbed', 'damage_before_defense', 'defense')
     assert_equal 'miss', second['skipped']
     assert_equal [1000, false], [@monster_spawn.reload.hp, @monster_spawn.affected_by?('poison')]
-    assert_equal 'You miss.', BattleNarrator.new(@player, @monster_spawn).action(@player, resolver.action_type, resolver.outcome).text
+    assert_equal 'Your attack missed.', told(@player, resolver.action_type, resolver.outcome)
 
     resolver('venom_strike', roll: 'crit').execute!
     assert_equal [996, true], [@monster_spawn.reload.hp, @monster_spawn.affected_by?('poison')]
@@ -169,8 +174,7 @@ class CombatNumbersTest < ActiveSupport::TestCase
     @monster_spawn.monster.update_columns(min_damage: 1, max_damage: 3) # Leather Armor and Brass Helmet: 3
     outcome = resolver('basic_attack', actor: @monster_spawn, target: @player).resolve!
     assert_equal 3, @player.defense
-    line = BattleNarrator.new(@player, @monster_spawn).action(@monster_spawn, ActionTypes.find('basic_attack'), outcome)
-    assert_equal 'The snake misses you.', line.text
+    assert_equal "The snake's attack missed.", told(@monster_spawn, ActionTypes.find('basic_attack'), outcome)
   end
 
   test 'a cost you pay yourself ignores your defense, and is paid when the hit is absorbed' do

@@ -134,7 +134,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     act(battle, 'basic_attack', 'hit', 'hit')
     assert_equal({ 'error' => 'invalid_move', 'message' => 'Attack needs a weapon. Equip one first.' }, json)
     act(battle, 'unarmed_strike', 'hit', 'hit')
-    assert_equal ['You strike the cave troll for 5.', 'The cave troll strikes you for 5.'], json['events'].pluck('text')
+    assert_equal ['The cave troll loses 5 hitpoints due to your attack.', 'You lose 5 hitpoints due to an attack by the cave troll.'], json['events'].pluck('text')
   end
 
   test 'both sides are settled before they are shown' do
@@ -164,13 +164,23 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
 
     five = { 'text' => '5', 'damageType' => 'bludgeoning' }
-    lines = [{ 'text' => 'You strike the cave troll for 5.',
-               'parts' => [{ 'text' => 'You strike the cave troll for ' }, five, { 'text' => '.' }] },
-             { 'text' => 'The cave troll strikes you for 5.', 'parts' => [{ 'text' => 'The cave troll strikes you for ' }, five, { 'text' => '.' }] }]
+    lines = [{ 'text' => 'The cave troll loses 5 hitpoints due to your attack.',
+               'parts' => [{ 'text' => 'The cave troll loses ' }, five, { 'text' => ' hitpoints due to ' }, { 'text' => 'your attack' }, { 'text' => '.' }] },
+             { 'text' => 'You lose 5 hitpoints due to an attack by the cave troll.',
+               'parts' => [{ 'text' => 'You lose ' }, five, { 'text' => ' hitpoints due to ' }, { 'text' => 'an attack by the cave troll' }, { 'text' => '.' }] }]
     assert_equal [lines.first.merge('player' => { 'hp' => 100, 'conditions' => [] }, 'opponent' => { 'hp' => 95, 'conditions' => [] }),
                   lines.last.merge('player' => { 'hp' => 95, 'conditions' => [] }, 'opponent' => { 'hp' => 95, 'conditions' => [] })], json['events']
     assert_equal [2, 95, 95], [json['battle']['turn'], json['battle']['player']['hp'], json['battle']['opponent']['hp']]
     assert_equal [{ 'turn' => 1, 'lines' => lines }], json['battle']['log']
+  end
+
+  test 'the overkill of the last blow is muted' do
+    battle = started_battle
+    battle.opponent.update_columns(hp: 2)
+    act(battle, 'basic_attack', 'hit')
+    assert_equal 'The cave troll loses 5 hitpoints due to your attack. (3 overkill)', json['events'].first['text']
+    assert_equal({ 'text' => '(3 overkill)', 'muted' => true }, json['events'].first['parts'].last)
+    assert_equal json['events'].map { |event| event.slice('text', 'parts') }, json['battle']['log'].last['lines']
   end
 
   test 'a round stored without parts still has its text in the log' do
@@ -269,7 +279,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
     act(battle, 'skip', 'hit')
     assert_response :ok
-    assert_equal ["You can't act this turn.", 'The cave troll strikes you for 5.'], json['events'].pluck('text').first(2)
+    assert_equal ["You can't act this turn.", 'You lose 5 hitpoints due to an attack by the cave troll.'], json['events'].pluck('text').first(2)
     assert_includes json['battle']['availableActions'].pluck('key'), 'flee'
   end
 
