@@ -31,7 +31,7 @@ class Api::V1::AuthorizationTest < ActionDispatch::IntegrationTest
   # jwks and userinfo: what Auth0 answers, or the error that connecting to it raises
   def get_me(authorization, jwks: key_set, userinfo: -> { flunk 'asked Auth0 who a rejected token belongs to' })
     answer = ->(result) { ->(*_args, **_options) { result.respond_to?(:call) ? result.call : result } }
-    Rails.stub(:env, ActiveSupport::StringInquirer.new('development')) do
+    Rails.stub(:env, ActiveSupport::EnvironmentInquirer.new('development')) do
       Net::HTTP.stub(:get_response, answer.call(jwks)) do
         Net::HTTP.stub(:start, answer.call(userinfo)) do
           capture_io { get '/api/v1/users/me', headers: generate_headers.merge('Authorization' => authorization).compact }
