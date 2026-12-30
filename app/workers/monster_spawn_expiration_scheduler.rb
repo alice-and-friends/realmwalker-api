@@ -20,21 +20,16 @@ class MonsterSpawnExpirationScheduler
            .find_each(&:schedule_expiration!)
 
     # Expire night time monsters when it's day
-    night_zones = MonsterSpawn.night_time_zones
-    night_monsters = Monster.night_only
     MonsterSpawn.active
-           .where(expiry_job_id: nil)
-           .where(timezone: night_zones, monster: night_monsters)
-           .find_each(&:schedule_expiration!)
+                .where(expiry_job_id: nil)
+                .where(timezone: MonsterSpawn.day_time_zones, monster: Monster.night_only)
+                .find_each(&:schedule_expiration!)
 
     # Expire day time monsters when it's night
-    day_zones = MonsterSpawn.day_time_zones
-    day_monsters = Monster.day_only
     MonsterSpawn.active
-           .where(expiry_job_id: nil)
-           .where(timezone: day_zones, monster: day_monsters)
-           .find_each(&:schedule_expiration!)
-
+                .where(expiry_job_id: nil)
+                .where(timezone: MonsterSpawn.night_time_zones, monster: Monster.day_only)
+                .find_each(&:schedule_expiration!)
 
     new_count = MonsterSpawn.where(expiry_job_id: nil).count
 

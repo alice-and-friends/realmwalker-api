@@ -42,9 +42,6 @@ class ActivePlayerArea
       missing = layer[:target] - monster_spawns_in_range
       next if missing <= 0
 
-      @monster_pool ||= Monster.weighted_pool_for_timezone DateTimeHelper.timezone_at_coordinates(geolocation.latitude, geolocation.longitude)
-      @level_appropriate_pool = nil
-
       potential_locations_ids = RealWorldLocation.available
                                                  .near(geolocation.latitude, geolocation.longitude, layer[:distance])
                                                  .order('RANDOM()')
@@ -55,19 +52,22 @@ class ActivePlayerArea
       planned_attempts.times do |layer_attempt_nr|
         # Create a new monster spawn
         location = RealWorldLocation.find(potential_locations_ids.pop)
+        next if location.timezone.nil? # The lookup failed. The map must still load
+
         monster_spawn = MonsterSpawn.new(
           real_world_location: location,
           timezone: location.timezone,
         )
         if layer[:level_range].present?
-          @level_appropriate_pool ||= @monster_pool.select { |o| o[:level].in? layer[:level_range] }
-          monster_spawn.monster = Monster.find(@level_appropriate_pool.sample[:id])
+          # Where the spawn is and not where the player is, as MonsterSpawnExpirationScheduler does
+          pool = Monster.weighted_pool_for_timezone(location.timezone).select { |o| o[:level].in? layer[:level_range] }
+          monster_spawn.monster = Monster.find(pool.sample[:id])
         end
         monster_spawn.save!
         new_monster_spawns << monster_spawn
 
         return new_monster_spawns if new_monster_spawns.size >= max_new_monster_spawns_per_activation
-        break if (layer_attempt_nr + 1) == layer[:stop_after]
+        break if layer[:stop_after] && layer_attempt_nr + 1 >= layer[:stop_after]
       end
     end
     new_monster_spawns
