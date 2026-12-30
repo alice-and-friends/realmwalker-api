@@ -5,6 +5,6 @@ class MonsterSpawnExpirationWorker
   sidekiq_options queue: 'environment-normal'
 
   def perform(monster_spawn_id)
-    puts '🟠 Expired 1 monster spawns.' if MonsterSpawn.expire_as_scheduled!(monster_spawn_id, jid)
+    puts '🟠 Expired 1 monster spawn.' if MonsterSpawn.expire_as_scheduled!(monster_spawn_id, jid)
   end
 end

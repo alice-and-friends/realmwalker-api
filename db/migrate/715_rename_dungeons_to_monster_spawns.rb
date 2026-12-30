@@ -8,19 +8,24 @@ class RenameDungeonsToMonsterSpawns < ActiveRecord::Migration[7.0]
   PREFERENCES = { from: 'dungeon_levels', to: 'monster_spawn_levels' }.freeze
   # The jsonb columns that record who an effect landed on
   HISTORY = { actions: :result_data, battle_rounds: :events, condition_ticks: :result }.freeze
-  CRON_JOBS = ['Create new dungeons', 'Schedule dungeon expirations', 'Destroy expired dungeons'].freeze
+  WORKERS = %w[CreateWorker DestroyWorker ExpirationScheduler ExpirationWorker].freeze
+  CRON_JOBS = {
+    from: ['Create new dungeons', 'Schedule dungeon expirations', 'Destroy expired dungeons'],
+    to: ['Create new monster spawns', 'Schedule monster spawn expirations', 'Destroy expired monster spawns'],
+  }.freeze
 
   def up
     rename_table :dungeon_searches, :monster_spawn_searches
     rename_column :spooks, :dungeon_id, :monster_spawn_id
     rename_saved_rows(CLASSES[:from], CLASSES[:to], PREFERENCES[:from], PREFERENCES[:to])
-    rename_waiting_jobs
+    rename_waiting_jobs(:from, :to)
   end
 
   def down
     rename_table :monster_spawn_searches, :dungeon_searches
     rename_column :spooks, :monster_spawn_id, :dungeon_id
     rename_saved_rows(CLASSES[:to], CLASSES[:from], PREFERENCES[:to], PREFERENCES[:from])
+    rename_waiting_jobs(:to, :from)
   end
 
   private
@@ -45,17 +50,18 @@ class RenameDungeonsToMonsterSpawns < ActiveRecord::Migration[7.0]
     SQL
   end
 
-  # A planned expiry keeps its job id, which the spawn has saved. The other old jobs are timed ones, which the new
-  # schedule (config/schedule.yml) brings back under their new names.
-  def rename_waiting_jobs
+  # A planned expiry keeps its job id, which the spawn has saved. The other jobs are timed ones, which the schedule
+  # (config/schedule.yml) brings back under the names the code has.
+  def rename_waiting_jobs(old, new)
+    old_workers = WORKERS.map { |worker| "#{CLASSES[old]}#{worker}" }
     [Sidekiq::ScheduledSet.new, Sidekiq::RetrySet.new].each do |set|
-      set.select { |job| job.klass == 'DungeonExpirationWorker' }.each do |job|
-        Sidekiq::Client.push(job.item.merge('class' => 'MonsterSpawnExpirationWorker', 'at' => job.score))
+      set.select { |job| job.klass == "#{CLASSES[old]}ExpirationWorker" }.each do |job|
+        Sidekiq::Client.push(job.item.merge('class' => "#{CLASSES[new]}ExpirationWorker", 'at' => job.score))
         job.delete
       end
-      set.select { |job| job.klass.start_with?('Dungeon') }.each(&:delete)
+      set.select { |job| old_workers.include?(job.klass) }.each(&:delete)
     end
-    Sidekiq::Queue.all.each { |queue| queue.select { |job| job.klass.start_with?('Dungeon') }.each(&:delete) }
-    CRON_JOBS.each { |name| Sidekiq::Cron::Job.destroy(name) }
+    Sidekiq::Queue.all.each { |queue| queue.select { |job| old_workers.include?(job.klass) }.each(&:delete) }
+    CRON_JOBS[old].each { |name| Sidekiq::Cron::Job.destroy(name) }
   end
 end

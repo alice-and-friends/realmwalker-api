@@ -85,6 +85,18 @@ class MonsterSpawnRenameMigrationTest < ActiveSupport::TestCase
     assert_in_delta at, job.at.to_f, 1
   end
 
+  test 'rolling back hands a planned expiry to the old worker' do
+    Sidekiq::Testing.disable! do
+      migrate(:up)
+      Sidekiq::Client.push('class' => 'MonsterSpawnExpirationWorker', 'args' => [@spawn.id], 'jid' => 'abc123',
+                           'queue' => 'environment-normal', 'at' => 5.minutes.from_now.to_f,)
+      migrate(:down)
+    end
+
+    job = Sidekiq::ScheduledSet.new.sole
+    assert_equal %w[DungeonExpirationWorker abc123], [job.klass, job.jid]
+  end
+
   test 'the old timed jobs are removed, so only the new ones run' do
     Sidekiq::Cron::Job.create(name: 'Create new dungeons', cron: '0/2 * * * *', class: 'DungeonCreateWorker')
     migrate(:up)
