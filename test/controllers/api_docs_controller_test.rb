@@ -18,6 +18,13 @@ class ApiDocsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'remembers what was authorized and starts with a location filled in' do
+    get '/docs'
+
+    assert_includes response.body, 'persistAuthorization: true'
+    assert_includes response.body, "preauthorizeApiKey('geolocation', '59.926097 10.702654')"
+  end
+
   test 'describes every API route' do
     get '/docs/openapi.json'
 

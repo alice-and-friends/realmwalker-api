@@ -10,8 +10,18 @@
   <div id="swagger-ui"></div>
   <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui-bundle.js" integrity="sha256-sWTFoiU15A2uCMACcWdKZ+Q37BlQmMVfzt+P+sesPIg=" crossorigin="anonymous"></script>
   <script>
-    // No validator badge: it would send the description's address to swagger.io
-    SwaggerUIBundle({ url: '/docs/openapi.json', dom_id: '#swagger-ui', validatorUrl: null })
+    const ui = SwaggerUIBundle({
+      url: '/docs/openapi.json',
+      dom_id: '#swagger-ui',
+      validatorUrl: null, // No validator badge: it would send the description's address to swagger.io
+      persistAuthorization: true, // Keeps the token and location in this browser's storage, across reloads
+      onComplete: () => {
+        // The location that ?debug uses, unless another one was filled in before
+        if (!ui.authSelectors.authorized().get('geolocation')) {
+          ui.preauthorizeApiKey('geolocation', '59.926097 10.702654')
+        }
+      },
+    })
   </script>
 </body>
 </html>

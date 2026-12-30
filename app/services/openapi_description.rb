@@ -16,8 +16,8 @@ class OpenapiDescription
       info: {
         title: 'RealmWalker API',
         version: 'v1',
-        description: 'Press Authorize and fill in a token (the Bearer token from a request the app makes) and ' \
-                     'a location, as "latitude longitude". Request bodies use camelCase keys.',
+        description: 'Press Authorize and fill in a token (the Bearer token from a request the app makes). ' \
+                     'The location is filled in already, as "latitude longitude". Request bodies use camelCase keys.',
       },
       paths: paths,
       components: {

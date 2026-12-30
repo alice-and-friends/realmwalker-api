@@ -84,7 +84,8 @@ Learned while debugging the client connection on 2026-12-13.
 ## Trying the API (Swagger UI)
 
 In development, https://localhost:3001/docs lists every endpoint and can call them. Press Authorize and fill in a
-Bearer token (copy it from a request the app makes) and a location. The calls are real and change the dev database.
+Bearer token (copy it from a request the app makes). The browser remembers it until you log it out there. The
+location starts as the one `?debug` uses, and can be changed. The calls are real and change the dev database.
 The description is made from the routes (`app/services/openapi_description.rb`), so it has no request fields or
 response shapes. Swagger UI itself loads from jsDelivr.
 
