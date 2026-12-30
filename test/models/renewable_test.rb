@@ -27,15 +27,24 @@ class RenewableTest < ActiveSupport::TestCase
   end
 
   # The full moon item is picked half of the time (rand(0..1)). roll: what every rand answers
-  def during_full_moon(roll:)
+  def during_full_moon(roll:, type: 'flower_forest')
     Event.full_moon.update!(start_at: 1.hour.ago, finish_at: 1.hour.from_now)
     renewable = generate_test_renewable
+    renewable.update_columns(sub_type: type) # A new one gets a random type
     renewable.stub(:rand, ->(range) { roll.clamp(range.min, range.max) }) { yield renewable }
   end
 
   test 'grows the full moon item half of the time during a full moon' do
     during_full_moon(roll: 1) do |renewable|
       assert_equal ['Nightshade Blossom'], renewable.grow!
+    end
+  end
+
+  test 'mines never grow the full moon item' do
+    during_full_moon(roll: 1, type: 'mine') do |renewable|
+      grown = renewable.grow!
+      assert_equal 1, grown.size
+      assert_includes Renewable::RENEWABLE_ITEMS['mine'], grown.first
     end
   end
 
@@ -58,6 +67,7 @@ class RenewableTest < ActiveSupport::TestCase
   test 'does not grow the full moon item when there is no full moon' do
     Event.full_moon.update!(start_at: nil, finish_at: nil)
     renewable = generate_test_renewable
+    renewable.update_columns(sub_type: 'flower_forest')
     renewable.stub(:rand, ->(range) { range.max }) { renewable.fill! }
     assert_not_includes renewable.inventory_items.map { |inventory_item| inventory_item.item.name }, 'Nightshade Blossom'
   end

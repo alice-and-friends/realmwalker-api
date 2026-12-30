@@ -97,8 +97,8 @@ class Renewable < RealmLocation
 
   # Return id of the item that should be added to the inventory
   def select_item
-    # Bias toward event item if Full Moon event is active
-    if Event.full_moon.active? && rand(0..1).positive?
+    # Bias toward event item if Full Moon event is active. Only in flower forests (Alice, 2026-12-30)
+    if renewable_type == 'flower_forest' && Event.full_moon.active? && rand(0..1).positive?
       return Item.find_by!(name: FULL_MOON_ITEM).id
     end
 
