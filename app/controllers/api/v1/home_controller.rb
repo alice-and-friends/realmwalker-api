@@ -15,18 +15,30 @@ class Api::V1::HomeController < Api::V1::ApiController
   private
 
   def events
-    timezone = DateTimeHelper.timezone_at_coordinates(@current_user_geolocation.latitude, @current_user_geolocation.longitude)
+    timezone = player_timezone
     {
-      events_timezone: timezone,
-      active: ActiveModelSerializers::SerializableResource.new(Event.active(timezone), each_serializer: EventSerializer),
-      upcoming: ActiveModelSerializers::SerializableResource.new(Event.upcoming, each_serializer: EventSerializer),
+      events_timezone: timezone || 'error',
+      active: Event.active(timezone).map { |event| event_json(event, timezone) },
+      upcoming: Event.upcoming(timezone).map { |event| event_json(event, timezone) },
     }
+  end
+
+  # nil if the lookup failed. The events on server time are still there then.
+  def player_timezone
+    DateTimeHelper.timezone_at_coordinates(@current_user_geolocation.latitude, @current_user_geolocation.longitude)
   rescue StandardError => e
     Rails.logger.error(e)
+    nil
+  end
+
+  def event_json(event, timezone)
     {
-      events_timezone: 'error',
-      active: [],
-      upcoming: [],
+      id: event.key,
+      name: event.name,
+      description: event.description,
+      start_at: event.starts_at(timezone),
+      finish_at: event.finishes_at(timezone),
+      active: event.active?(timezone),
     }
   end
 

@@ -8,7 +8,7 @@ Monsters, items and trade offers are edited in Google Sheets, exported as CSV fi
 |---|---|
 | `rake content:preview` | Shows every problem, and what would be created, changed and removed. Writes nothing |
 | `rake content:apply` | Does it, or nothing at all if there is a single problem |
-| `rake db:seed globals=yes` | Runs the same import, then seeds portraits and events |
+| `rake db:seed globals=yes` | Runs the same import, then seeds portraits |
 
 The preview does the whole import in a transaction and rolls it back, so it shows exactly what `apply` would do. While it runs (a second or so) it holds locks like a real import.
 
@@ -68,7 +68,7 @@ Notes don't stop an import. Besides outdated names, they point out items that pl
 ## Next steps (agreed with Alice, 2026-12-26)
 
 1. **`actions` column:** fill it with keys from `ActionTypes`, such as `venom_strike`, and refuse unknown ones. The sheet says which item has which move, the code says what the move does. The design is Alice's. Claude may add one or two moves for testing.
-2. **Portraits and events:** `rake db:seed globals=yes` still adds a second set of portraits each time it runs.
+2. **Portraits:** `rake db:seed globals=yes` still adds a second set of portraits each time it runs.
 3. **Getting the sheets into the repo:** by hand for now (File → Download → CSV). The sheets are only visible to Alice, so a download command would need a Google service account that she shares them with.
 4. **Geography** needs its own import. Known problems:
    - About 33,000 of the 3.8 million places are in more than one file, and the last file imported decides their region.

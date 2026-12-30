@@ -19,12 +19,6 @@ Destroy expired monster spawns:
   queue: slow
   timezone: "UTC"
 
-Schedule events:
-  cron: "0 0 * * *"
-  class: "EventsScheduler"
-  queue: environment-normal
-  timezone: "UTC"
-
 Time out battles:
   cron: "*/5 * * * *"
   class: "BattleTimeoutWorker"

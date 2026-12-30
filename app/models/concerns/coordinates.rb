@@ -21,19 +21,13 @@ module Coordinates
     }
 
     def self.night_time_zones
-      time_zones = select(:timezone).pluck(:timezone).uniq.compact
-      time_zones.filter_map do |tz|
-        current_hour = Time.current.in_time_zone(tz).hour
-        tz if current_hour.in? Event::NIGHT_TIME[:hours]
-      end
+      time_zones = select(:timezone).distinct.pluck(:timezone).compact
+      time_zones.select { |timezone| DateTimeHelper.night_time_in_zone?(timezone) }
     end
 
     def self.day_time_zones
       time_zones = select(:timezone).distinct.pluck(:timezone).compact
-      time_zones.filter_map do |tz|
-        current_hour = Time.current.in_time_zone(tz).hour
-        tz unless current_hour.in? Event::NIGHT_TIME[:hours]
-      end
+      time_zones.select { |timezone| DateTimeHelper.day_time_in_zone?(timezone) }
     end
 
     # Method to return the current local time for the location

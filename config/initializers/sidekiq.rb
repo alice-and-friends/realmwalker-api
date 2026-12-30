@@ -23,7 +23,8 @@ Sidekiq.configure_server do |config|
 
   schedule_file = 'config/schedule.yml'
   if File.exist?(schedule_file) && Sidekiq.server?
-    Sidekiq::Cron::Job.load_from_hash YAML.load_file(schedule_file)
+    # With the !, jobs that are no longer in the file are removed from Redis too
+    Sidekiq::Cron::Job.load_from_hash! YAML.load_file(schedule_file)
   end
 end
 

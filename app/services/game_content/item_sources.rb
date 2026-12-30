@@ -37,7 +37,7 @@ module GameContent
     end
 
     def spawns?(monster)
-      monster.auto_spawn || monster.name.in?(NamesInCode::EVENT_MONSTERS)
+      monster.auto_spawn || monster.name.in?(Event.monster_names)
     end
   end
 end

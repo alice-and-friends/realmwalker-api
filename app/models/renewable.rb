@@ -35,7 +35,7 @@ class Renewable < RealmLocation
       'Golem Repair Toolkit',
     ],
   }.freeze
-  FULL_MOON_ITEM = 'Nightshade Blossom'
+  MAX_ITEMS = 6
 
   alias_attribute :renewable_type, :sub_type
 
@@ -48,8 +48,9 @@ class Renewable < RealmLocation
   scope :flower_forests, -> { where(renewable_type: 'flower_forest') }
   scope :mines, -> { where(renewable_type: 'mine') }
 
-  def self.max_items
-    Event.full_moon.active? ? 7 : 6
+  # The time zone is that of the real place, which looks it up the first time an event needs it
+  def max_items
+    MAX_ITEMS + Event.effects(:extra_renewable_items, real_world_location).sum
   end
 
   def item_table
@@ -62,7 +63,7 @@ class Renewable < RealmLocation
   end
 
   def grow!
-    return false if inventory_items.count >= Renewable.max_items
+    return false if full?
 
     item_id = select_item
 
@@ -74,7 +75,7 @@ class Renewable < RealmLocation
   end
 
   def full?
-    inventory_items.count >= Renewable.max_items
+    inventory_items.count >= max_items
   end
 
   def fill!
@@ -97,10 +98,8 @@ class Renewable < RealmLocation
 
   # Return id of the item that should be added to the inventory
   def select_item
-    # Bias toward event item if Full Moon event is active. Only in flower forests (Alice, 2026-12-30)
-    if renewable_type == 'flower_forest' && Event.full_moon.active? && rand(0..1).positive?
-      return Item.find_by!(name: FULL_MOON_ITEM).id
-    end
+    event_item_id = select_event_item
+    return event_item_id if event_item_id
 
     # Bias toward stacking existing items, instead of adding more items
     if rand(0..3).positive?
@@ -125,6 +124,13 @@ class Renewable < RealmLocation
     end
 
     nil
+  end
+
+  def select_event_item
+    growing = Event.effects(:growing_item, real_world_location).find do |effect|
+      effect[:renewable_type] == renewable_type && rand < effect[:chance]
+    end
+    Item.find_by(name: growing[:name])&.id if growing
   end
 
   def set_renewable_type!

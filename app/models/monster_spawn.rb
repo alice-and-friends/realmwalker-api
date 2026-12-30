@@ -80,7 +80,7 @@ class MonsterSpawn < RealmLocation
     target = count / 100
 
     # Event modifiers
-    target *= 1.2 if Event.full_moon.active?
+    target *= Event.effects(:spawn_rate).reduce(1, :*)
 
     [10, target.round].max
   end
@@ -304,11 +304,9 @@ class MonsterSpawn < RealmLocation
 
     # Event
     # NB: level parameter will be ignored if event block executes
-    full_moon_event = Event.find_by(name: 'Full moon')
-    if full_moon_event&.active? && rand(0..3).zero? # 1/4 chance to spawn a Werecreature
-      werewolf = Monster.find_by(name: 'Werewolf')
-      return commit.call werewolf
-    end
+    special = Event.effects(:special_monster, self).find { |effect| rand < effect[:chance] }
+    special_monster = Monster.find_by(name: special[:name]) if special
+    return commit.call special_monster if special_monster
 
     if level.present?
       monster_pool = Monster.pool_for_timezone(timezone).select { |o| o[:level] == level }

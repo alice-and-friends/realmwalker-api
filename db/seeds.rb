@@ -50,7 +50,6 @@ To update only monsters, items and trade offers, use rake content:preview and ra
       if ENV['globals']
         seed(:game_content)
         seed(:portraits)
-        seed(:events)
       end
       if ENV['geographies']
         geographies.each_with_index do |geography, index|
@@ -210,19 +209,6 @@ To update only monsters, items and trade offers, use rake content:preview and ra
       end
     end
     count
-  end
-
-  def events
-    full_moon_event = Event.find_or_create_by(name: 'Full moon')
-    full_moon_event.update!(
-      description: 'The moon is full! Beware, traveler, for werewolves roam the lands beneath the silvered light. Sages search for a cure for the were-sickness.',
-    )
-    night_time_event = Event.find_or_create_by(name: 'Night time')
-    night_time_event.update!(
-      description: "As night falls, the undead rise. Brave the darkness to encounter unique monsters only found under the moon's gaze. Will you prevail against the night's shadows?",
-      start_at: 100.years.ago,
-    )
-    Event.count
   end
 
   def npcs

@@ -34,9 +34,7 @@ class DateTimeHelper
   def self.night_time_in_zone?(timezone)
     return false if timezone.blank? # Gracefully handle error
 
-    current_hour = time_in_zone(timezone)&.hour
-    night_hours = Event::NIGHT_TIME[:hours]
-    night_hours.include?(current_hour)
+    Event.find('night_time').active?(timezone)
   rescue StandardError => e
     raise "Failed to determine if it's night: #{e.message}"
   end

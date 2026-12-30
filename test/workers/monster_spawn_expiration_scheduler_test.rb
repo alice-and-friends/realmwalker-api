@@ -2,7 +2,8 @@
 
 require 'test_helper'
 
-# Which monsters leave the map when day turns to night, and the other way around (Event::NIGHT_TIME: 21:00 to 08:00)
+# Which monsters leave the map when day turns to night, and the other way around (21:00 to 08:00)
+# or an event ends
 class MonsterSpawnExpirationSchedulerTest < ActiveSupport::TestCase
   DAY = '12:00'
   NIGHT = '23:00'
@@ -39,5 +40,49 @@ class MonsterSpawnExpirationSchedulerTest < ActiveSupport::TestCase
     MonsterSpawn.update_all(expires_at: nil, expiry_job_id: nil)
     @day_only.update_columns(timezone: 'America/New_York') # 17:00 there
     assert_empty leaving_at(NIGHT)
+  end
+
+  # The monsters of an event, here the full moon's Werewolf
+
+  def leaving_werewolves(time, *spawns)
+    Timecop.freeze(time)
+    MonsterSpawn.update_all(created_at: 1.hour.ago)
+    capture_io { MonsterSpawnExpirationScheduler.new.perform }
+    spawns.select { |spawn| spawn.reload.expires_at }
+  end
+
+  def spawn_werewolves(count)
+    Array.new(count) { MonsterSpawn.create!(monster: Monster.find_by!(name: 'Werewolf')) }.sort_by(&:id)
+  end
+
+  test 'the monsters of an event stay while it lasts and leave afterwards, defeated ones too' do
+    active, defeated = werewolves = spawn_werewolves(2)
+    defeated.defeated!
+    defeated.update_columns(defeated_at: Time.utc(2027, 1, 15, 12))
+    assert_empty leaving_werewolves(Time.utc(2027, 1, 15, 23, 59), *werewolves)
+    assert_equal [active, defeated], leaving_werewolves(Time.utc(2027, 1, 16), *werewolves)
+    assert_equal Time.utc(2027, 1, 16, 0, 10), active.expires_at
+  end
+
+  test 'one that is already leaving keeps its job, and an expired one is left alone' do
+    leaving, expired = werewolves = spawn_werewolves(2)
+    leaving.schedule_expiration!
+    expired.expired!
+    before = werewolves.map { |spawn| spawn.reload.attributes.slice('expiry_job_id', 'expires_at') }
+    leaving_werewolves(Time.utc(2027, 1, 16), *werewolves)
+    assert_equal(before, werewolves.map { |spawn| spawn.reload.attributes.slice('expiry_job_id', 'expires_at') })
+  end
+
+  test 'a monster that also spawns without the event stays' do
+    werewolves = spawn_werewolves(1)
+    werewolves.first.monster.update_columns(auto_spawn: true)
+    assert_empty leaving_werewolves(Time.utc(2027, 1, 16), *werewolves)
+  end
+
+  test 'one that fails does not stop the others' do
+    broken, *others = werewolves = spawn_werewolves(3)
+    broken.update_columns(level: 0) # Invalid
+    @night_only.update_columns(level: 0)
+    assert_equal others, leaving_werewolves(Time.utc(2027, 1, 16, 12), *werewolves)
   end
 end
