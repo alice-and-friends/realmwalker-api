@@ -118,7 +118,7 @@ class EffectsTest < ActiveSupport::TestCase
   end
 
   test 'condition effects scale with stacks, never roll, and land on the subject, not the source' do
-    source = Dungeon.create!
+    source = MonsterSpawn.create!
     source.update_columns(hp: 50, max_hp: 50)
     context = EffectContext.new(roles: { 'self' => @target, 'source' => source }, trigger: 'on_tick', stacks: 4)
     Effects.run([damage(on: 'self', amount: 3)], context)

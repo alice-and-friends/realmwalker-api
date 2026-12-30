@@ -1,21 +1,21 @@
 # frozen_string_literal: true
 
-# Plays one round of a battle between a player and a dungeon, under one lock (Battle#take_turn! is the way in):
+# Plays one round of a battle between a player and a monster spawn, under one lock (Battle#take_turn! is the way in):
 #
 #  1. the player's move ('skip' if a condition prevents acting)
-#  2. the dungeon's reply: one of its monster's abilities or a basic attack (Monster#choose_move)
-#  3. one turn tick: the player's conditions and what this battle put on the dungeon, first applied first
+#  2. the monster spawn's reply: one of its monster's abilities or a basic attack (Monster#choose_move)
+#  3. one turn tick: the player's conditions and what this battle put on the monster spawn, first applied first
 #
 # The battle is decided the moment an effect takes someone to 0 HP: Effects.run lets nothing after it happen, and
 # finish_if_down! ends the battle after the step (a move, the reply or one condition's tick) it was in.
-# A win defeats the dungeon (HpLedger) and gives XP and loot (BattleRewards). A player at 0 HP dies in Battle#end!
+# A win defeats the monster spawn (HpLedger) and gives XP and loot (BattleRewards). A player at 0 HP dies in Battle#end!
 # (Mortal). 'flee' ends the battle at once, without a reply or a tick. See docs/battles.md.
 class BattleRoundResolver
   # rng: makes the hit rolls reproducible
   # leaving_as: only for BattleEscape, with 'flee'. The end reason, and nothing can prevent this move.
   def initialize(battle, action_type_key:, turn:, inventory_item_id: nil, rng: Random.new, leaving_as: nil)
     @battle_id = battle.id
-    @participants = battle.participants.compact # The opponent can be gone (a deleted dungeon)
+    @participants = battle.participants.compact # The opponent can be gone (a deleted monster spawn)
     @action_type_key = action_type_key.to_s
     @inventory_item_id = inventory_item_id
     @turn = turn
@@ -41,7 +41,7 @@ class BattleRoundResolver
 
     @player, @opponent = @participants.map { |participant| locked.fetch(ConditionLocks.sort_key(participant)) }
     raise Battle::InvalidMove, 'Your opponent is gone.' if @opponent.nil?
-    raise ArgumentError, 'only battles against a dungeon have rounds' unless @opponent.is_a?(Dungeon)
+    raise ArgumentError, 'only battles against a monster spawn have rounds' unless @opponent.is_a?(MonsterSpawn)
 
     @battle.player = @player
     @battle.opponent = @opponent
@@ -59,7 +59,7 @@ class BattleRoundResolver
     player_move!
     return if finish_if_down!
 
-    dungeon_reply!
+    monster_spawn_reply!
     return if finish_if_down!
 
     turn_queue.each do |evaluator, subject, condition|
@@ -86,7 +86,7 @@ class BattleRoundResolver
     execute!(@player, action_type, target, inventory_item: inventory_item_for(action_type))
   end
 
-  def dungeon_reply!
+  def monster_spawn_reply!
     return skip!(@opponent, @player) if @opponent.conditions_prevent_action?(battle: @battle)
 
     execute!(@opponent, @opponent.monster.choose_move(@rng), @player)
@@ -121,7 +121,7 @@ class BattleRoundResolver
   end
 
   # The conditions that tick this turn: everything the player has, whatever its source, and what this battle put on the
-  # dungeon. Both sides share one queue, first applied first (Alice, 2026-12-25).
+  # monster spawn. Both sides share one queue, first applied first (Alice, 2026-12-25).
   def turn_queue
     now = Time.current
     queue = [@player, @opponent].flat_map do |subject|

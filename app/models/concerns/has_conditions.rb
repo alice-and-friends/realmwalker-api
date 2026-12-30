@@ -22,7 +22,7 @@ module HasConditions
   # Runs the type's on_apply effects with the stacks just added. Returns the condition.
   # max_stacks: a lower maximum than the type's. It adds nothing above it, but takes no stacks away (Alice, 2026-12-27).
   # battle: the ongoing battle it is applied in. It decides what happens when that battle ends (ConditionTypes battle_end).
-  # A dungeon's clock keeps running in battle, so there a battle's conditions are separate instances that start paused.
+  # A monster spawn's clock keeps running in battle, so there a battle's conditions are separate instances that start paused.
   # overrides: tick_interval_seconds, duration_seconds (for tests and special cases; new instances only use the interval).
   # It uses the current time, like the other public methods that settle or change conditions (Alice, 2026-12-20).
   def apply_condition!(key, source: nil, source_action: nil, stacks: 1, max_stacks: nil, battle: nil, **overrides)
@@ -49,7 +49,7 @@ module HasConditions
 
       scope = locked.conditions.where(key: definition.key)
       # A player in battle has one paused clock, so reapplying finds conditions from before the battle too (they stay
-      # "from before", unless the type is removed at the end, see below). A dungeon's real-time conditions and those
+      # "from before", unless the type is removed at the end, see below). A monster spawn's real-time conditions and those
       # of each battle run on different clocks: keep them apart.
       scope = scope.where(battle_id: battle&.id) unless locked.conditions_paused?
       condition =
@@ -174,7 +174,7 @@ module HasConditions
   # - next_tick_in_seconds: the soonest tick of any source, rounded up. nil if none is left or the clock is paused
   # - damage_per_tick: what that tick takes from the subject, only the sources that tick then. In battle, where every
   #   source ticks once per turn, what they take together in one turn. 0 if it does no damage.
-  #   A dungeon can have the same type from this battle and from outside it. Then both describe only this battle's.
+  #   A monster spawn can have the same type from this battle and from outside it. Then both describe only this battle's.
   # - active: the conditions to report, by default all that are active (a battle passes those that count in it)
   def conditions_report(active = conditions_active_at(hp_regen_settled_at || Time.current))
     known = active.select(&:usable?).sort_by(&:id)
@@ -194,8 +194,8 @@ module HasConditions
     end
   end
 
-  # Read-only: the active conditions that count in a battle (nil: outside any battle). What a player put on a dungeon
-  # in a battle only counts in that battle, not for others who fight the same dungeon. All of a player's conditions
+  # Read-only: the active conditions that count in a battle (nil: outside any battle). What a player put on a monster spawn
+  # in a battle only counts in that battle, not for others who fight the same monster spawn. All of a player's conditions
   # count, because a player is in one battle at a time.
   # WORKING ASSUMPTION, not Alice's decision (docs/conditions.md). To let them count for everyone, drop the filter.
   def conditions_counting_in(battle, now = Time.current)
@@ -267,7 +267,7 @@ module HasConditions
   end
 
   # --- Battle: the condition clock pauses while the subject is in battle, and each turn counts as one tick.
-  # Battle.start! and Battle#end! pause and resume (only players: a dungeon's clock keeps running).
+  # Battle.start! and Battle#end! pause and resume (only players: a monster spawn's clock keeps running).
   # A skipped turn (turn timer) should still call tick_conditions_for_turn!.
 
   def conditions_paused?
@@ -312,7 +312,7 @@ module HasConditions
     ConditionEvaluator.new(self, now: now).evaluate_without_lock!
   end
 
-  # One battle turn: one tick of every paused condition, or on a dungeon (whose own clock runs on) of those applied
+  # One battle turn: one tick of every paused condition, or on a monster spawn (whose own clock runs on) of those applied
   # in the given battle. Returns a ConditionEvaluator::Result.
   def tick_conditions_for_turn!(battle: nil)
     ConditionEvaluator.tick_turn!(self, now: Time.current, battle: battle)

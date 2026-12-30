@@ -7,10 +7,10 @@
 #   BattleSimulator.new(player: player, monster: Monster.find_by!(name: 'Snake')).play # => Result
 #
 # The fight is between copies, made in a transaction that is always rolled back: a new player with the same level,
-# ability scores and equipped gear, and a new dungeon in the middle of the Pacific. The real rows are only read.
+# ability scores and equipped gear, and a new monster spawn in the middle of the Pacific. The real rows are only read.
 #
 # A rollback doesn't take back jobs (Redis), so nothing here may enqueue one. That is why the copies are inserted
-# without callbacks: a new dungeon would also drive away and spook what is near it.
+# without callbacks: a new monster spawn would also drive away and spook what is near it.
 class BattleSimulator
   MAX_TURNS = 500 # If neither side gets through the other's defense, it would never end
 
@@ -41,7 +41,7 @@ class BattleSimulator
 
     result = nil
     ActiveRecord::Base.transaction(requires_new: true) do
-      result = fight(create_player, create_dungeon)
+      result = fight(create_player, create_monster_spawn)
       raise ActiveRecord::Rollback
     end
     result
@@ -49,13 +49,13 @@ class BattleSimulator
 
   private
 
-  def fight(player, dungeon)
+  def fight(player, monster_spawn)
     move = ActionTypes.basic_attack_of(player)
-    result = Result.new(player: describe(player, dungeon), opponent: describe(dungeon, player), move: move.name, turns: [])
+    result = Result.new(player: describe(player, monster_spawn), opponent: describe(monster_spawn, player), move: move.name, turns: [])
     @player = player
-    @dungeon = dungeon
+    @monster_spawn = monster_spawn
     @weapon = player.weapon&.item # Before the fight: dying can cost it
-    battle = Battle.start!(player, dungeon)
+    battle = Battle.start!(player, monster_spawn)
     while battle.battle_ongoing? && result.turns.size < @max_turns
       number = result.turns.size + 1
       round = battle.take_turn!(action_type_key: move.key, turn: number, rng: @rng)
@@ -121,7 +121,7 @@ class BattleSimulator
   end
 
   def name_of(id)
-    id == @player.id ? @player.name : "The #{@dungeon.name}"
+    id == @player.id ? @player.name : "The #{@monster_spawn.name}"
   end
 
   def create_player
@@ -141,7 +141,7 @@ class BattleSimulator
     player
   end
 
-  def create_dungeon
+  def create_monster_spawn
     latitude = rand(-50.0..-40.0)
     longitude = rand(-130.0..-110.0)
     place = {
@@ -149,15 +149,15 @@ class BattleSimulator
       region: RegionValidator::REALMWALKER_REGIONS.first,
       timezone: 'Etc/UTC',
     }
-    # user_owned: other types are checked against every place in the region when the dungeon is saved
+    # user_owned: other types are checked against every place in the region when the monster spawn is saved
     location_id = insert(RealWorldLocation, **place, type: 'user_owned', latitude: latitude, longitude: longitude)
     id = insert(
-      Dungeon,
+      MonsterSpawn,
       **place,
-      type: Dungeon.sti_name, real_world_location_id: location_id, monster_id: @monster.id, name: @monster.name,
+      type: MonsterSpawn.sti_name, real_world_location_id: location_id, monster_id: @monster.id, name: @monster.name,
       level: @monster.level, hp: @monster.hp, max_hp: @monster.hp, status: 'active',
     )
-    Dungeon.find(id)
+    MonsterSpawn.find(id)
   end
 
   # Without validations and callbacks, unlike create!

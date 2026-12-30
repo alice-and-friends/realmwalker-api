@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Every ACTION has an ACTOR and a TARGET, each referencing a player or dungeon object.
+# Every ACTION has an ACTOR and a TARGET, each referencing a player or monster spawn object.
 # They are usually separate objects, but they can sometimes be the same object.
 # In an attack, the ACTOR attempts to deal damage to the TARGET.
 # If the ACTOR heals itself, they are considered the both ACTOR and TARGET of the healing ACTION.

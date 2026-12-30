@@ -15,7 +15,7 @@ class HpSettlementTest < ActiveSupport::TestCase
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @player = generate_test_user
     @player.update_columns(hp: 50, max_hp: 100) # rubocop:disable Rails/SkipsModelValidations
-    @dragon = Dungeon.create!
+    @dragon = MonsterSpawn.create!
   end
 
   teardown do
@@ -139,7 +139,7 @@ class HpSettlementTest < ActiveSupport::TestCase
       resolver = ActionResolver.new(actor: @player, action_type: 'basic_attack', target: @dragon, roll: 'hit')
       assert_raises(ActionResolverError) { resolver.execute! }
 
-      target = Dungeon.find(@dragon.id)
+      target = MonsterSpawn.find(@dragon.id)
       assert_equal 100, target[:hp], 'the poison tick was rolled back'
       assert_raises(HpSettlement::UnsettledRead) { target.hp }
       assert_equal 97, target.settle!.value
@@ -191,19 +191,19 @@ class HpSettlementTest < ActiveSupport::TestCase
     end
   end
 
-  test 'settle_all settles many dungeons without a query per dungeon, and skips those that cannot change' do
-    poisoned = Dungeon.create!
+  test 'settle_all settles many monster spawns without a query per monster spawn, and skips those that cannot change' do
+    poisoned = MonsterSpawn.create!
     poisoned.apply_condition!('poison', source: @player)
-    quiet = Array.new(5) { Dungeon.create! }
-    few = Dungeon.where(id: [poisoned.id] + quiet.first(1).map(&:id)).to_a
-    many = Dungeon.where(id: [poisoned.id] + quiet.map(&:id)).to_a
+    quiet = Array.new(5) { MonsterSpawn.create! }
+    few = MonsterSpawn.where(id: [poisoned.id] + quiet.first(1).map(&:id)).to_a
+    many = MonsterSpawn.where(id: [poisoned.id] + quiet.map(&:id)).to_a
 
     HpSettlement.track do
       queries_for_few = count_queries { HpSettlement.settle_all(few) }
       queries_for_many = count_queries { HpSettlement.settle_all(many) }
-      assert_equal queries_for_few.size, queries_for_many.size, 'four more quiet dungeons add no queries'
+      assert_equal queries_for_few.size, queries_for_many.size, 'four more quiet monster spawns add no queries'
       assert_equal 1, queries_for_many.count { |sql| sql.include?('FOR UPDATE') && sql.include?('realm_locations') },
-                   'only the dungeon with a condition is evaluated (and locked)'
+                   'only the monster spawn with a condition is evaluated (and locked)'
       many.each(&:hp) # None raise: all are settled
     end
   end

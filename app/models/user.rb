@@ -17,8 +17,8 @@ class User < ApplicationRecord
   has_one :inventory, dependent: :destroy
   has_one :base, inverse_of: :owner, foreign_key: 'owner_id', dependent: :destroy
   has_many :writings, foreign_key: :author_id, inverse_of: :author, dependent: :nullify
-  has_many :dungeon_searches, dependent: :delete_all
-  has_many :searched_dungeons, through: :dungeon_searches, source: :dungeon
+  has_many :monster_spawn_searches, dependent: :delete_all
+  has_many :searched_monster_spawns, through: :monster_spawn_searches, source: :monster_spawn
   has_many :battles_as_player, class_name: 'Battle', foreign_key: :player_id, inverse_of: :player, dependent: nil
   belongs_to :portrait, optional: true
 
@@ -244,8 +244,8 @@ class User < ApplicationRecord
   end
 
   # All or nothing: what it returns as lost is really gone from the player.
-  def handle_death(dungeon = nil)
-    transaction { apply_death(dungeon && Dungeon.lock.find_by(id: dungeon.id)) }
+  def handle_death(monster_spawn = nil)
+    transaction { apply_death(monster_spawn && MonsterSpawn.lock.find_by(id: monster_spawn.id)) }
   end
 
   def give_starting_equipment
@@ -364,11 +364,11 @@ class User < ApplicationRecord
     end
   end
 
-  # Check if the user has searched a specific dungeon
-  def searched_dungeon?(dungeon)
-    raise ArgumentError, 'Expected a Dungeon object' unless dungeon.is_a?(Dungeon)
+  # Check if the user has searched a specific monster spawn
+  def searched_monster_spawn?(monster_spawn)
+    raise ArgumentError, 'Expected a MonsterSpawn object' unless monster_spawn.is_a?(MonsterSpawn)
 
-    dungeon_searches.exists?(dungeon: dungeon)
+    monster_spawn_searches.exists?(monster_spawn: monster_spawn)
   end
 
   protected
@@ -410,9 +410,9 @@ class User < ApplicationRecord
     }
   end
 
-  # dungeon: freshly loaded and locked, before anything is written to the player (the order of ConditionLocks), so two
+  # monster_spawn: freshly loaded and locked, before anything is written to the player (the order of ConditionLocks), so two
   # players who die there at once don't both create an inventory for it
-  def apply_death(dungeon)
+  def apply_death(monster_spawn)
     inventory_changes = {
       inventory_lost: false,
       equipment_lost: false,
@@ -433,11 +433,11 @@ class User < ApplicationRecord
         inventory_changes[:amulet_of_loss_consumed] = true
       else
         inventory_changes[:items_lost] += inventory_items.where(is_equipped: false).includes(:item).flat_map { |row| [row.name] * row.quantity }
-        if dungeon
-          # Move inventory contents to the dungeon's inventory. It gets one when it is created, but searching it or a
+        if monster_spawn
+          # Move inventory contents to the monster spawn's inventory. It gets one when it is created, but searching it or a
           # win in the old battle removes that. update! because the items are reported as lost: never keep them silently.
-          dungeon_inventory = dungeon.inventory || dungeon.create_inventory!
-          inventory_items.where(is_equipped: false).each { |item| item.update!(inventory: dungeon_inventory) }
+          monster_spawn_inventory = monster_spawn.inventory || monster_spawn.create_inventory!
+          inventory_items.where(is_equipped: false).each { |item| item.update!(inventory: monster_spawn_inventory) }
         else
           inventory_items.where(is_equipped: false).destroy_all
         end
@@ -447,9 +447,9 @@ class User < ApplicationRecord
         if equipped_items.empty? == false && rand(1..10) == 1
           lost_equipment = equipped_items.sample
           inventory_changes[:items_lost] << lost_equipment.name
-          if dungeon
-            # Move a random equipment piece to the dungeon's inventory
-            lost_equipment.update!(inventory: dungeon_inventory, is_equipped: false)
+          if monster_spawn
+            # Move a random equipment piece to the monster spawn's inventory
+            lost_equipment.update!(inventory: monster_spawn_inventory, is_equipped: false)
           else
             lost_equipment.destroy! # TODO: Should use InventoryTransaction
           end
@@ -466,7 +466,7 @@ class User < ApplicationRecord
     self.preferences['sound'] ||= true if self.preferences['sound'].nil?
     self.preferences['music'] ||= false if self.preferences['music'].nil?
     self.preferences['item_frames'] ||= 'None'
-    self.preferences['dungeon_levels'] ||= Rails.env.development? if self.preferences['dungeon_levels'].nil?
+    self.preferences['monster_spawn_levels'] ||= Rails.env.development? if self.preferences['monster_spawn_levels'].nil?
     self.preferences['developer'] ||= Rails.env.development? if self.preferences['developer'].nil?
   end
 

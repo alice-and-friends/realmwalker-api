@@ -14,7 +14,7 @@ class ActionResolverTest < ActiveSupport::TestCase
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @actor = generate_test_user
     @actor.update_columns(hp: 100, max_hp: 100)
-    @dragon = Dungeon.create!
+    @dragon = MonsterSpawn.create!
     @dragon.update_columns(hp: 200, max_hp: 200)
   end
 

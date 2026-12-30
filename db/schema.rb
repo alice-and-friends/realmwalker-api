@@ -10,10 +10,10 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 714) do
+ActiveRecord::Schema[8.1].define(version: 715) do
   # These are extensions that must be enabled in order to support this database
+  enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
-  enable_extension "plpgsql"
   enable_extension "postgis"
 
   create_table "actions", force: :cascade do |t|
@@ -116,16 +116,6 @@ ActiveRecord::Schema[7.0].define(version: 714) do
     t.index ["subject_type", "subject_id"], name: "index_conditions_on_subject"
   end
 
-  create_table "dungeon_searches", force: :cascade do |t|
-    t.uuid "user_id", null: false
-    t.uuid "realm_location_id", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["realm_location_id"], name: "index_dungeon_searches_on_realm_location_id"
-    t.index ["user_id", "realm_location_id"], name: "index_dungeon_searches_on_user_id_and_realm_location_id", unique: true
-    t.index ["user_id"], name: "index_dungeon_searches_on_user_id"
-  end
-
   create_table "events", force: :cascade do |t|
     t.string "name", null: false
     t.text "description"
@@ -208,6 +198,16 @@ ActiveRecord::Schema[7.0].define(version: 714) do
     t.index ["monster_id"], name: "index_monster_items_on_monster_id"
   end
 
+  create_table "monster_spawn_searches", force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.uuid "realm_location_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["realm_location_id"], name: "index_monster_spawn_searches_on_realm_location_id"
+    t.index ["user_id", "realm_location_id"], name: "index_monster_spawn_searches_on_user_id_and_realm_location_id", unique: true
+    t.index ["user_id"], name: "index_monster_spawn_searches_on_user_id"
+  end
+
   create_table "monsters", force: :cascade do |t|
     t.string "name", null: false
     t.string "description", null: false
@@ -248,7 +248,7 @@ ActiveRecord::Schema[7.0].define(version: 714) do
   create_table "real_world_locations", force: :cascade do |t|
     t.string "type", null: false
     t.string "ext_id"
-    t.geography "coordinates", limit: {:srid=>4326, :type=>"st_point", :geographic=>true}
+    t.geography "coordinates", limit: {srid: 4326, type: "st_point", geographic: true}
     t.string "region", null: false
     t.float "latitude", null: false
     t.float "longitude", null: false
@@ -269,7 +269,7 @@ ActiveRecord::Schema[7.0].define(version: 714) do
     t.string "type"
     t.string "sub_type"
     t.bigint "real_world_location_id", null: false
-    t.geography "coordinates", limit: {:srid=>4326, :type=>"st_point", :geographic=>true}
+    t.geography "coordinates", limit: {srid: 4326, type: "st_point", geographic: true}
     t.string "timezone"
     t.string "region", null: false
     t.string "name"
@@ -308,10 +308,10 @@ ActiveRecord::Schema[7.0].define(version: 714) do
 
   create_table "spooks", force: :cascade do |t|
     t.uuid "npc_id", null: false
-    t.uuid "dungeon_id", null: false
+    t.uuid "monster_spawn_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["dungeon_id"], name: "index_spooks_on_dungeon_id"
+    t.index ["monster_spawn_id"], name: "index_spooks_on_monster_spawn_id"
     t.index ["npc_id"], name: "index_spooks_on_npc_id"
   end
 
@@ -374,18 +374,18 @@ ActiveRecord::Schema[7.0].define(version: 714) do
   add_foreign_key "battle_rounds", "battles"
   add_foreign_key "battles", "users", column: "player_id"
   add_foreign_key "conditions", "battles"
-  add_foreign_key "dungeon_searches", "realm_locations"
-  add_foreign_key "dungeon_searches", "users"
   add_foreign_key "inventory_items", "inventories"
   add_foreign_key "inventory_items", "items"
   add_foreign_key "inventory_items", "writings"
   add_foreign_key "monster_items", "items"
   add_foreign_key "monster_items", "monsters"
+  add_foreign_key "monster_spawn_searches", "realm_locations"
+  add_foreign_key "monster_spawn_searches", "users"
   add_foreign_key "npcs_trade_offer_lists", "realm_locations", column: "npc_id"
   add_foreign_key "realm_locations", "portraits"
   add_foreign_key "realm_locations", "users", column: "owner_id"
   add_foreign_key "realm_locations", "writings"
-  add_foreign_key "spooks", "realm_locations", column: "dungeon_id"
+  add_foreign_key "spooks", "realm_locations", column: "monster_spawn_id"
   add_foreign_key "spooks", "realm_locations", column: "npc_id"
   add_foreign_key "trade_offers", "items"
   add_foreign_key "users", "portraits"

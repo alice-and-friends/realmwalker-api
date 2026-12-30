@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Definitions of the condition types a player or dungeon can have, built on the effects engine (docs/effects.md).
+# Definitions of the condition types a player or monster spawn can have, built on the effects engine (docs/effects.md).
 # All numbers are PLACEHOLDERS for development and testing, not designed values.
 #
 # - effects: effect definitions grouped by trigger. on_apply / on_tick / on_expire run through the engine
@@ -14,13 +14,13 @@
 # - tick_interval_seconds / duration_seconds: real time outside battle. In battle each turn is one tick,
 #   so duration / interval is also the number of turns it lasts. duration nil = permanent.
 # - battle_end: what happens to a condition applied during a battle when that battle ends (Alice, 2026-12-24), for a
-#   player and for a dungeon holding it: 'keep' or 'remove'. Types that omit it use DEFAULT_BATTLE_END.
+#   player and for a monster spawn holding it: 'keep' or 'remove'. Types that omit it use DEFAULT_BATTLE_END.
 #   Conditions from before the battle are not affected.
 module ConditionTypes
   STACKING = %w[stack refresh unique].freeze
   BATTLE_END_RULES = %w[keep remove].freeze
-  # Players carry conditions out of battle, dungeons don't
-  DEFAULT_BATTLE_END = { player: 'keep', dungeon: 'remove' }.freeze
+  # Players carry conditions out of battle, monster spawns don't
+  DEFAULT_BATTLE_END = { player: 'keep', monster_spawn: 'remove' }.freeze
 
   class UnknownConditionType < ArgumentError; end
 
@@ -43,7 +43,7 @@ module ConditionTypes
       DamageTypes::HEALING if all.any? { |effect| effect['type'] == 'heal' }
     end
 
-    # 'keep' or 'remove', for the player or dungeon holding the condition
+    # 'keep' or 'remove', for the player or monster spawn holding the condition
     def battle_end_rule(subject)
       battle_end.fetch(ConditionTypes.battle_side(subject))
     end
@@ -59,7 +59,7 @@ module ConditionTypes
         raise Effects::DefinitionError, "#{key}: duration_seconds must be nil or a positive integer"
       end
       unless battle_end.is_a?(Hash) && battle_end.keys.sort == DEFAULT_BATTLE_END.keys.sort && (battle_end.values - BATTLE_END_RULES).empty?
-        raise Effects::DefinitionError, "#{key}: battle_end must have the keys player and dungeon, each #{BATTLE_END_RULES.join(' or ')}"
+        raise Effects::DefinitionError, "#{key}: battle_end must have the keys player and monster_spawn, each #{BATTLE_END_RULES.join(' or ')}"
       end
 
       effects.each do |trigger, list|
@@ -137,7 +137,7 @@ module ConditionTypes
   def self.battle_side(subject)
     case subject
     when User then :player
-    when Dungeon then :dungeon
+    when MonsterSpawn then :monster_spawn
     else raise ArgumentError, "no battle_end rule for #{subject.class.name}"
     end
   end

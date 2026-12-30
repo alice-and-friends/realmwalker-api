@@ -13,14 +13,14 @@ class DamageResistancesTest < ActiveSupport::TestCase
 
   setup do
     @player = generate_test_user
-    @dungeon = Dungeon.create!
-    @dungeon.update_columns(name: 'Snake')
-    [@player, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
+    @monster_spawn = MonsterSpawn.create!
+    @monster_spawn.update_columns(name: 'Snake')
+    [@player, @monster_spawn].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
   end
 
   def monster(**attributes)
-    @dungeon.monster.update!(abilities: [], **attributes)
-    @dungeon.reload
+    @monster_spawn.monster.update!(abilities: [], **attributes)
+    @monster_spawn.reload
   end
 
   def armor(**attributes)
@@ -28,12 +28,12 @@ class DamageResistancesTest < ActiveSupport::TestCase
     @player = User.find(@player.id)
   end
 
-  def use(key, actor: @player, target: @dungeon, roll: 'hit')
+  def use(key, actor: @player, target: @monster_spawn, roll: 'hit')
     ActionResolver.new(actor: actor, action_type: key, target: target, roll: roll).execute!
   end
 
   def hps
-    [@player.reload[:hp], @dungeon.reload[:hp]]
+    [@player.reload[:hp], @monster_spawn.reload[:hp]]
   end
 
   # --- Damage
@@ -62,7 +62,7 @@ class DamageResistancesTest < ActiveSupport::TestCase
 
     monster(resistances: [], immunities: %w[piercing], defense: 4)
     use('venom_strike')
-    assert_empty @dungeon.conditions.reload
+    assert_empty @monster_spawn.conditions.reload
   end
 
   test 'what a move costs its user is not reduced' do
@@ -77,19 +77,19 @@ class DamageResistancesTest < ActiveSupport::TestCase
     monster(immunities: %w[poison])
     use('venom_strike')
     assert_equal [100, 96], hps
-    assert_empty @dungeon.conditions.reload
+    assert_empty @monster_spawn.conditions.reload
   end
 
   test 'immunity to another part of a hit does not keep the condition away' do
     monster(immunities: %w[piercing])
     use('venom_strike')
-    assert_equal 1, @dungeon.conditions.reload.count
+    assert_equal 1, @monster_spawn.conditions.reload.count
   end
 
   test 'a condition does half damage to who resists it, and is reported like that' do
     armor(resistances: %w[poison])
     Timecop.freeze(Time.current) do
-      poison = @player.apply_condition!('poison', source: @dungeon, stacks: 3)
+      poison = @player.apply_condition!('poison', source: @monster_spawn, stacks: 3)
       assert_equal 4, poison.damage_per_tick, 'half of 9'
       assert_equal(4, @player.conditions_report.find { |entry| entry[:key] == 'poison' }[:damage_per_tick])
       Timecop.travel(poison.next_tick_at)
@@ -100,7 +100,7 @@ class DamageResistancesTest < ActiveSupport::TestCase
 
   test 'armor that is put on after the poison stops its damage' do
     Timecop.freeze(Time.current) do
-      poison = @player.apply_condition!('poison', source: @dungeon)
+      poison = @player.apply_condition!('poison', source: @monster_spawn)
       armor(immunities: %w[poison])
       assert_equal 0, Condition.find(poison.id).damage_per_tick
       Timecop.travel(poison.next_tick_at)
@@ -114,7 +114,7 @@ class DamageResistancesTest < ActiveSupport::TestCase
   end
 
   test 'the gear is read once, however many ticks are due' do
-    poison = @player.apply_condition!('poison', source: @dungeon)
+    poison = @player.apply_condition!('poison', source: @monster_spawn)
     reads = 0
     count = ->(*, payload) { reads += 1 if payload[:sql].include?('immunities') && payload[:sql].include?('inventory_items') }
     ActiveSupport::Notifications.subscribed(count, 'sql.active_record') do
@@ -165,7 +165,7 @@ class DamageResistancesTest < ActiveSupport::TestCase
   # --- The battle log
 
   def lines(monster_roll: 'miss', **options)
-    battle = Battle.start!(@player, @dungeon)
+    battle = Battle.start!(@player, @monster_spawn)
     battle.take_turn!(action_type_key: options.fetch(:key), turn: 1, rng: FixedRolls.new('hit', monster_roll)).events
   end
 

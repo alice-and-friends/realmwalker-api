@@ -20,7 +20,7 @@ class ConditionEventOrderTest < ActiveSupport::TestCase
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @player = generate_test_user
     @player.update_columns(hp: 50, max_hp: 100, hp_regen_progress: 0.9)
-    @dragon = Dungeon.create!
+    @dragon = MonsterSpawn.create!
   end
 
   teardown do

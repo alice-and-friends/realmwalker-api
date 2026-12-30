@@ -69,9 +69,9 @@ class MortalTest < ActiveSupport::TestCase
   end
 
   test 'an action outside battle can kill too' do
-    dungeon = Dungeon.create!
+    monster_spawn = MonsterSpawn.create!
     @player.update_columns(hp: 5)
-    ActionResolver.new(actor: @player, action_type: 'blood_maledict', target: dungeon, roll: 'miss').execute!
+    ActionResolver.new(actor: @player, action_type: 'blood_maledict', target: monster_spawn, roll: 'miss').execute!
     assert @player.reload.dead?
     assert_equal [486, 1], [@player.xp, deaths]
   end
@@ -123,14 +123,14 @@ class MortalTest < ActiveSupport::TestCase
   end
 
   test 'no respawn during a battle, and 0 HP is not dead until it ends' do
-    dungeon = Dungeon.create!
-    battle = Battle.start!(@player, dungeon)
+    monster_spawn = MonsterSpawn.create!
+    battle = Battle.start!(@player, monster_spawn)
     @player.update_columns(hp: 0)
     assert_not @player.dead?
     assert_raises(Mortal::InBattle) { @player.respawn! }
 
     battle.abandon!
     assert_equal [true, 1], [@player.reload.dead?, deaths]
-    assert_equal dungeon.inventory, @shortsword.reload.inventory
+    assert_equal monster_spawn.inventory, @shortsword.reload.inventory
   end
 end

@@ -29,7 +29,7 @@ class RealWorldLocation < ApplicationRecord
 
   scope :available, -> { where.not(id: RealmLocation.select(:real_world_location_id)) }
   scope :for_castle, -> { where(type: RealWorldLocation.types[:castle]) }
-  scope :for_dungeon, -> { where(type: RealWorldLocation.types[:unassigned]) }
+  scope :for_monster_spawn, -> { where(type: RealWorldLocation.types[:unassigned]) }
   scope :for_ley_line, -> { where(type: RealWorldLocation.types[:ley_line]) }
   scope :for_observatory, -> { where(type: RealWorldLocation.types[:observatory]) }
   scope :for_shop, -> { where(type: RealWorldLocation.types[:shop]) }

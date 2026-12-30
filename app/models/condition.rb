@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# One active condition instance on a subject (User or Dungeon), e.g. "poisoned by Bob".
+# One active condition instance on a subject (User or Monster spawn), e.g. "poisoned by Bob".
 # Conditions are time-based: they tick every tick_interval_seconds until expires_at (nil = permanent).
 # What a tick does comes from the condition type's effects (ConditionTypes, docs/effects.md), scaled by stacks.
 # Ticks are applied lazily by ConditionEvaluator and every effect result is logged as a ConditionTick.

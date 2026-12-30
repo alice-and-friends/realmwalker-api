@@ -1,44 +1,44 @@
 # frozen_string_literal: true
 
-class DungeonExpirationScheduler
+class MonsterSpawnExpirationScheduler
   include Sidekiq::Job
   sidekiq_options queue: 'slow'
 
   def perform
-    initial_count = Dungeon.where(expiry_job_id: nil).count
+    initial_count = MonsterSpawn.where(expiry_job_id: nil).count
 
-    # Expire dungeons that have been active for too long
-    Dungeon.active
+    # Expire monster spawns that have been active for too long
+    MonsterSpawn.active
            .where(expiry_job_id: nil)
-           .where('created_at < ?', Dungeon::ACTIVE_DURATION.ago)
+           .where('created_at < ?', MonsterSpawn::ACTIVE_DURATION.ago)
            .find_each(&:schedule_expiration!)
 
-    # Expire dungeons that have been defeated for too long
-    Dungeon.defeated
+    # Expire monster spawns that have been defeated for too long
+    MonsterSpawn.defeated
            .where(expiry_job_id: nil)
-           .where('defeated_at < ?', Dungeon::DEFEATED_DURATION.ago)
+           .where('defeated_at < ?', MonsterSpawn::DEFEATED_DURATION.ago)
            .find_each(&:schedule_expiration!)
 
     # Expire night time monsters when it's day
-    night_zones = Dungeon.night_time_zones
+    night_zones = MonsterSpawn.night_time_zones
     night_monsters = Monster.night_only
-    Dungeon.active
+    MonsterSpawn.active
            .where(expiry_job_id: nil)
            .where(timezone: night_zones, monster: night_monsters)
            .find_each(&:schedule_expiration!)
 
     # Expire day time monsters when it's night
-    day_zones = Dungeon.day_time_zones
+    day_zones = MonsterSpawn.day_time_zones
     day_monsters = Monster.day_only
-    Dungeon.active
+    MonsterSpawn.active
            .where(expiry_job_id: nil)
            .where(timezone: day_zones, monster: day_monsters)
            .find_each(&:schedule_expiration!)
 
 
-    new_count = Dungeon.where(expiry_job_id: nil).count
+    new_count = MonsterSpawn.where(expiry_job_id: nil).count
 
     total = initial_count - new_count
-    puts "⏰ Scheduled #{total} dungeon expirations." if total.positive?
+    puts "⏰ Scheduled #{total} monster spawn expirations." if total.positive?
   end
 end

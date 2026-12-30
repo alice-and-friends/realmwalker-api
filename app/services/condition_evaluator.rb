@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Applies every condition tick that is due for one subject (User or Dungeon), lazily.
+# Applies every condition tick that is due for one subject (User or Monster spawn), lazily.
 #
 # Conditions are time-based, so instead of a background job ticking every player, we evaluate a subject
 # whenever it is read or acts. Due ticks and expiries from all of its conditions form one queue, handled in
@@ -86,7 +86,7 @@ class ConditionEvaluator
   # of every paused, time-based condition that has ticks left, in the order they were applied.
   # Ticks are logged with trigger 'turn' and due_at = now. A condition expires right after its last tick.
   # Running (unpaused) conditions are not touched, so calling this outside battle does nothing.
-  # A dungeon's own clock doesn't pause and several players can fight it, so there only the conditions applied in the
+  # A monster spawn's own clock doesn't pause and several players can fight it, so there only the conditions applied in the
   # given battle tick (approach C, Alice 2026-12-24).
   def tick_turn_without_lock!(battle: nil)
     start!

@@ -64,6 +64,6 @@ class Api::V1::UsersController < Api::V1::ApiController
   end
 
   def preference_params
-    params.require(:preferences).permit(:sound, :music, :developer, :item_frames, :dungeon_levels)
+    params.require(:preferences).permit(:sound, :music, :developer, :item_frames, :monster_spawn_levels)
   end
 end

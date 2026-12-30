@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# What a player's level, gear and ability scores are worth in a fight. Dungeon answers the same two questions with the
+# What a player's level, gear and ability scores are worth in a fight. Monster spawn answers the same two questions with the
 # numbers of its monster. See docs/battles.md.
 module PlayerCombat
   extend ActiveSupport::Concern
@@ -40,6 +40,6 @@ module PlayerCombat
 
   # Gear can have a bonus against a kind of monster. Players have none.
   def monster_classification(opponent)
-    opponent.monster.classification if opponent.is_a?(Dungeon)
+    opponent.monster.classification if opponent.is_a?(MonsterSpawn)
   end
 end

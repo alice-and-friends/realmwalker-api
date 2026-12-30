@@ -1,21 +1,21 @@
 # Cron expression generator:
 # https://crontab.cronhub.io/
 
-Create new dungeons:
+Create new monster spawns:
   cron: "0/2 * * * *"
-  class: "DungeonCreateWorker"
+  class: "MonsterSpawnCreateWorker"
   queue: environment-normal
   timezone: "UTC"
 
-Schedule dungeon expirations:
+Schedule monster spawn expirations:
   cron: "1/2 * * * *"
-  class: "DungeonExpirationScheduler"
+  class: "MonsterSpawnExpirationScheduler"
   queue: environment-normal
   timezone: "UTC"
 
-Destroy expired dungeons:
+Destroy expired monster spawns:
   cron: "0 * * * *"
-  class: "DungeonDestroyWorker"
+  class: "MonsterSpawnDestroyWorker"
   queue: slow
   timezone: "UTC"
 

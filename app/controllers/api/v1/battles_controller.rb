@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The current user's battles against dungeons. Moves are idempotent per turn number (BattleRound). See docs/battles.md.
+# The current user's battles against monster spawns. Moves are idempotent per turn number (BattleRound). See docs/battles.md.
 class Api::V1::BattlesController < Api::V1::ApiController
   skip_settling_for :show # current_report settles both sides
 
@@ -83,7 +83,7 @@ class Api::V1::BattlesController < Api::V1::ApiController
   rescue ActiveRecord::RecordNotFound
     raise if retried
 
-    # The dungeon was deleted while this waited for its lock. Now the battle is shown without an opponent.
+    # The monster spawn was deleted while this waited for its lock. Now the battle is shown without an opponent.
     retried = true
     ActiveRecord::Base.connection.clear_query_cache
     @battle = @current_user.battles_as_player.find(@battle.id)
@@ -122,12 +122,12 @@ class Api::V1::BattlesController < Api::V1::ApiController
     render json: { error: 'not_found' }, status: :not_found if @battle.nil?
   end
 
-  # Only dungeons: there is no way yet for another player to take their turn, or to agree to a battle
+  # Only monster spawns: there is no way yet for another player to take their turn, or to agree to a battle
   def find_opponent
     type, id = params.require(:battle).permit(:opponent_type, :opponent_id).values_at(:opponent_type, :opponent_id)
-    return render json: { error: 'invalid_opponent_type' }, status: :unprocessable_entity unless type == 'Dungeon'
+    return render json: { error: 'invalid_opponent_type' }, status: :unprocessable_entity unless type == 'MonsterSpawn'
 
-    @opponent = Dungeon.find_by(id: id)
+    @opponent = MonsterSpawn.find_by(id: id)
     render json: { error: 'not_found' }, status: :not_found if @opponent.nil?
   end
 end

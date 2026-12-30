@@ -102,8 +102,8 @@ class LevelHealthTest < ActiveSupport::TestCase
   # --- Winning
 
   def battle_against(level)
-    @dungeon = Dungeon.create!(level: level)
-    Battle.start!(@player, @dungeon)
+    @monster_spawn = MonsterSpawn.create!(level: level)
+    Battle.start!(@player, @monster_spawn)
   end
 
   def play(battle, *rolls)
@@ -113,7 +113,7 @@ class LevelHealthTest < ActiveSupport::TestCase
   test 'levelling up after a win' do
     battle = battle_against(3)
     @player.update_columns(hp: 50)
-    @dungeon.update_columns(hp: 1)
+    @monster_spawn.update_columns(hp: 1)
     play(battle, 'hit')
     level = @player.reload.level
     assert_operator level, :>, 1
@@ -122,9 +122,9 @@ class LevelHealthTest < ActiveSupport::TestCase
 
   test 'poison that is due right after the win does not kill twice or take the XP back' do
     battle = battle_against(3)
-    @player.apply_condition!('poison', source: @dungeon)
+    @player.apply_condition!('poison', source: @monster_spawn)
     @player.update_columns(hp: 3)
-    @dungeon.update_columns(hp: 1)
+    @monster_spawn.update_columns(hp: 1)
     play(battle, 'hit')
     xp = @player.reload.xp
     level = @player.level
@@ -139,7 +139,7 @@ class LevelHealthTest < ActiveSupport::TestCase
     @player.update_columns(hp: 3)
     Timecop.freeze(@t0 + 59.5)
     battle = battle_against(3)
-    @dungeon.update_columns(hp: 1)
+    @monster_spawn.update_columns(hp: 1)
     clock = Time.current
     Time.stub(:current, -> { clock += 1.second }) { play(battle, 'hit') } # Every read of the clock is a second later
     assert_equal [1200, 0], [@player.reload.xp, deaths]
@@ -170,7 +170,7 @@ class LevelHealthTest < ActiveSupport::TestCase
   test 'dying of poison on the map with a level loss' do
     @player.gains_or_loses_xp(xp_for(5))
     @player.update_columns(hp: 3)
-    2.times { |i| @player.apply_condition!('poison', source: (Dungeon.first if i.zero?)) } # Both are due at once
+    2.times { |i| @player.apply_condition!('poison', source: (MonsterSpawn.first if i.zero?)) } # Both are due at once
     copy = User.find(@player.id)
     Timecop.freeze(@t0 + 60)
     @player.settle!
@@ -188,12 +188,12 @@ class LevelHealthTest < ActiveSupport::TestCase
   test 'dying of the cost of a move, while the target is hit by nothing' do
     @player.gains_or_loses_xp(xp_for(5))
     @player.update_columns(hp: 5)
-    dungeon = Dungeon.create!
-    ActionResolver.new(actor: @player, action_type: 'blood_maledict', target: dungeon, roll: 'hit').execute!
+    monster_spawn = MonsterSpawn.create!
+    ActionResolver.new(actor: @player, action_type: 'blood_maledict', target: monster_spawn, roll: 'hit').execute!
     level = @player.reload.level
     assert_equal [level, 0, 100 + (20 * level), 1], health + [deaths]
     assert_operator level, :<, 5
-    assert_equal dungeon.max_hp, dungeon.reload.hp
+    assert_equal monster_spawn.max_hp, monster_spawn.reload.hp
   end
 
   test 'a rolled back death takes the level and the maximum back' do

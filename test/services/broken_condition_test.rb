@@ -23,8 +23,8 @@ class BrokenConditionTest < ActionDispatch::IntegrationTest
     Timecop.freeze(@t0)
     @player = User.first # The API user in tests
     equip_shortsword(@player)
-    @dungeon = Dungeon.create!
-    [@player, @dungeon].each { |entity| entity.update_columns(hp: 50, max_hp: 100, hp_regen_settled_at: @t0, hp_regen_progress: 0) }
+    @monster_spawn = MonsterSpawn.create!
+    [@player, @monster_spawn].each { |entity| entity.update_columns(hp: 50, max_hp: 100, hp_regen_settled_at: @t0, hp_regen_progress: 0) }
     StoredProblems.reported.clear
   end
 
@@ -59,13 +59,13 @@ class BrokenConditionTest < ActionDispatch::IntegrationTest
     end
     StoredProblems.reported.clear
     @player.reload
-    @dungeon.reload
+    @monster_spawn.reload
   end
 
   test 'impossible numbers are skipped, kept and reported once, and the others tick' do
     IMPOSSIBLE.each do |values|
       undone do
-        broken = @player.apply_condition!('poison', source: @dungeon)
+        broken = @player.apply_condition!('poison', source: @monster_spawn)
         @player.apply_condition!('poison')
         break!(broken, values)
         errors = logged_errors do
@@ -88,7 +88,7 @@ class BrokenConditionTest < ActionDispatch::IntegrationTest
   end
 
   test 'the damage of a healthy condition next to a broken one still kills' do
-    break!(@player.apply_condition!('poison', source: @dungeon), { tick_interval_seconds: -5 })
+    break!(@player.apply_condition!('poison', source: @monster_spawn), { tick_interval_seconds: -5 })
     @player.apply_condition!('poison')
     @player.update_columns(hp: 3)
     Timecop.freeze(@t0 + 1.minute)
@@ -97,12 +97,12 @@ class BrokenConditionTest < ActionDispatch::IntegrationTest
   end
 
   test 'more stacks than the maximum all tick, until the condition wears off' do
-    broken = break!(@player.apply_condition!('poison', source: @dungeon), { stacks: 7 })
+    broken = break!(@player.apply_condition!('poison', source: @monster_spawn), { stacks: 7 })
     errors = logged_errors do
       Timecop.freeze(@t0 + 1.minute)
       shown = me
       assert_equal [29, 7, 21], [shown['hp']['current'], *shown['conditions'].first.values_at('stacks', 'damagePerTick')]
-      @player.reload.apply_condition!('poison', source: @dungeon)
+      @player.reload.apply_condition!('poison', source: @monster_spawn)
       assert_equal 7, broken.reload.stacks, 'reapplying neither adds nor removes any'
       Timecop.freeze(@t0 + 3.minutes)
       assert me['dead']
@@ -116,7 +116,7 @@ class BrokenConditionTest < ActionDispatch::IntegrationTest
   test 'a source of an unknown class counts as gone' do
     %w[Nonsense String].each do |type|
       undone do
-        break!(@player.apply_condition!('poison', source: @dungeon), { source_type: type })
+        break!(@player.apply_condition!('poison', source: @monster_spawn), { source_type: type })
         errors = logged_errors do
           Timecop.freeze(@t0 + 1.minute)
           assert_equal 47, me['hp']['current']
@@ -130,9 +130,9 @@ class BrokenConditionTest < ActionDispatch::IntegrationTest
   test 'a battle with any of these conditions can be played and ends normally' do
     (IMPOSSIBLE + [{ stacks: 7 }, { source_type: 'Nonsense' }]).each do |values|
       undone do
-        battle = Battle.start!(@player, @dungeon)
-        [@player, @dungeon].each do |subject|
-          break!(subject.apply_condition!('poison', source: @dungeon, battle: battle), values)
+        battle = Battle.start!(@player, @monster_spawn)
+        [@player, @monster_spawn].each do |subject|
+          break!(subject.apply_condition!('poison', source: @monster_spawn, battle: battle), values)
         end
         errors = logged_errors do
           battle.take_turn!(action_type_key: 'basic_attack', turn: 1, rng: FixedRolls.new('miss', 'miss'))
@@ -151,8 +151,8 @@ class BrokenConditionTest < ActionDispatch::IntegrationTest
   end
 
   test 'a new condition replaces a broken one instead of adding to it' do
-    broken = break!(@player.apply_condition!('poison', source: @dungeon), { tick_interval_seconds: -5 })
-    logged_errors { @player.apply_condition!('poison', source: @dungeon, stacks: 2) }
+    broken = break!(@player.apply_condition!('poison', source: @monster_spawn), { tick_interval_seconds: -5 })
+    logged_errors { @player.apply_condition!('poison', source: @monster_spawn, stacks: 2) }
     assert_not Condition.exists?(broken.id)
     Timecop.freeze(@t0 + 1.minute)
     assert_equal 44, me['hp']['current']
@@ -161,8 +161,8 @@ class BrokenConditionTest < ActionDispatch::IntegrationTest
   test 'after a battle, a healthy condition replaces the broken one from before it' do
     { @player => 44, nil => 50 }.each do |healthy_in_battle, expected|
       undone do
-        old = @player.apply_condition!('poison', source: @dungeon)
-        battle = Battle.start!(@player, @dungeon)
+        old = @player.apply_condition!('poison', source: @monster_spawn)
+        battle = Battle.start!(@player, @monster_spawn)
         copy = old.dup.tap { |condition| condition.update!(battle: battle, stacks: 2, paused_at: @t0) }
         break!(healthy_in_battle ? old : copy, { tick_interval_seconds: -5 })
         break!(old, { stacks: 1 })

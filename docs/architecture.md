@@ -8,7 +8,7 @@
 2. Location-aware endpoints call `geolocate`, which reads the `Geolocation: "<latitude> <longitude>"` header into `@current_user_geolocation`, an RGeo point.
 3. Controllers live in `app/controllers/api/v1/` and render through serializers in `app/serializers/`.
 
-`GET /api/v1/home` is the main loop endpoint. It calls `ActivePlayerArea.activate`, which tops up dungeons near the player and enqueues `AreaActivationWorker` to place shop and castle NPCs nearby. It then returns everything within `RealmLocation::PLAYER_VISION_RADIUS` (10 km), plus active and upcoming events. Returned locations are marked "seen" asynchronously.
+`GET /api/v1/home` is the main loop endpoint. It calls `ActivePlayerArea.activate`, which tops up monster spawns near the player and enqueues `AreaActivationWorker` to place shop and castle NPCs nearby. It then returns everything within `RealmLocation::PLAYER_VISION_RADIUS` (10 km), plus active and upcoming events. Returned locations are marked "seen" asynchronously.
 
 ## World model
 
@@ -16,8 +16,8 @@
 |---|---|---|
 | Real-world points | `RealWorldLocation` | Imported OSM points of interest, each with `type` (unassigned, shop, castle, ley_line, runestone, renewable, ...), `region`, `timezone` and `relevance_grade` |
 | Game objects on the map | `RealmLocation` (STI base, UUID keys) | Each sits on one `RealWorldLocation` |
-| | `Dungeon` | A monster encounter. Has `hp`, `max_hp`, `conditions`, `level` and `status` (active, defeated, expired), plus its own `Inventory` that holds loot and gear dropped by dead players |
-| | `Npc` | Shopkeepers and castles with `TradeOfferList`s. Can be "spooked" (closed) by nearby dungeons (`Spook`) |
+| | `MonsterSpawn` | A monster encounter. Has `hp`, `max_hp`, `conditions`, `level` and `status` (active, defeated, expired), plus its own `Inventory` that holds loot and gear dropped by dead players |
+| | `Npc` | Shopkeepers and castles with `TradeOfferList`s. Can be "spooked" (closed) by nearby monster spawns (`Spook`) |
 | | `LeyLine`, `Runestone`, `Renewable`, `Base` | Capturable, collectible, regrowing and player-built locations |
 | Player | `User` | `hp`, `max_hp`, `conditions`, xp and level, ability scores (`AbilityScores` concern), `Inventory`, equipment, achievements, discovered runestones |
 | Content | `Monster`, `Item`, `MonsterItem`, `TradeOffer`, `Writing`, `Portrait`, `Event` | Seeded from `lib/seeds/*.csv` and `db/seeds.rb`, see [seeding.md](seeding.md) |
@@ -26,11 +26,11 @@
 ## Background jobs (Sidekiq)
 
 Scheduled in `config/schedule.yml`:
-- `DungeonCreateWorker` (every 2 minutes) keeps each region at `Dungeon.min_active_dungeons`.
-- `DungeonExpirationScheduler` (every 2 minutes) schedules expiry for old, defeated or wrong-time-of-day dungeons. `DungeonExpirationWorker` then expires each one 10 minutes later, unless that was cancelled in the meantime (a defeat does that): it only acts if the dungeon's `expiry_job_id` is its own.
-- A battle site (a defeated dungeon) has `goneAt` in its JSON: when it leaves the map, 2 days and 10 minutes after the defeat (`Dungeon#gone_at`). Because the scheduler runs every 2 minutes, it can be up to 2 minutes later; once the job is planned, `goneAt` is its exact time.
-- `POST /dungeons/:id/search` answers `{ dungeon, loot }`, with `loot` as in a won battle ([battles.md](battles.md)). It locks the dungeon, so requests at the same moment can't give the finds twice.
-- `DungeonDestroyWorker` (hourly) deletes long-expired dungeons, except those in an ongoing battle.
+- `MonsterSpawnCreateWorker` (every 2 minutes) keeps each region at `MonsterSpawn.min_active_monster_spawns`.
+- `MonsterSpawnExpirationScheduler` (every 2 minutes) schedules expiry for old, defeated or wrong-time-of-day monster spawns. `MonsterSpawnExpirationWorker` then expires each one 10 minutes later, unless that was cancelled in the meantime (a defeat does that): it only acts if the monster spawn's `expiry_job_id` is its own.
+- A battle site (a defeated monster spawn) has `goneAt` in its JSON: when it leaves the map, 2 days and 10 minutes after the defeat (`MonsterSpawn#gone_at`). Because the scheduler runs every 2 minutes, it can be up to 2 minutes later; once the job is planned, `goneAt` is its exact time.
+- `POST /monster_spawns/:id/search` answers `{ monster_spawn, loot }`, with `loot` as in a won battle ([battles.md](battles.md)). It locks the monster spawn, so requests at the same moment can't give the finds twice.
+- `MonsterSpawnDestroyWorker` (hourly) deletes long-expired monster spawns, except those in an ongoing battle.
 - `EventsScheduler` (daily) schedules the full-moon event, which spawns werecreatures.
 
 Ad hoc jobs: `AreaActivationWorker`, `LocationRelevanceWorker`, `RenewableGrowthWorker` (reschedules itself, and only one is ever scheduled), `LycanthropeExpirationWorker`.

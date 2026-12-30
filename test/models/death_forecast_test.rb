@@ -68,7 +68,7 @@ class DeathForecastTest < ActiveSupport::TestCase
 
     set_hp(3)
     @player.apply_condition!('poison')
-    battle = Battle.start!(@player, Dungeon.create!)
+    battle = Battle.start!(@player, MonsterSpawn.create!)
     assert_nil forecast
     battle.end!(reason: 'fled')
     assert_equal 60, forecast
@@ -99,7 +99,7 @@ class DeathForecastTest < ActiveSupport::TestCase
 
   # What the database gives them in depends on where the rows are, and the error only came when the broken one was last
   test 'a condition with impossible numbers is left out, in whatever order they are loaded' do
-    broken = @player.apply_condition!('poison', source: Dungeon.create!)
+    broken = @player.apply_condition!('poison', source: MonsterSpawn.create!)
     healthy = @player.apply_condition!('poison')
     set_hp(6)
     Condition.where(id: broken.id).update_all(expires_at: 'infinity')

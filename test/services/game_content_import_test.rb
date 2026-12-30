@@ -141,13 +141,13 @@ class GameContentImportTest < ActiveSupport::TestCase
     assert_not_empty TradeOffer.where(item_id: PEBBLE)
   end
 
-  test 'a retired monster stops spawning, but its dungeons stay' do
-    dungeon = Dungeon.create!(monster: Monster.find(RAT))
+  test 'a retired monster stops spawning, but its monster spawns stay' do
+    monster_spawn = MonsterSpawn.create!(monster: Monster.find(RAT))
     edit('monsters.csv', RAT, 'retired' => 'TRUE')
     apply!
 
     assert_not Monster.find(RAT).auto_spawn
-    assert_equal RAT, dungeon.reload.monster_id
+    assert_equal RAT, monster_spawn.reload.monster_id
   end
 
   test 'something retired is not created in an empty database' do
@@ -212,13 +212,13 @@ class GameContentImportTest < ActiveSupport::TestCase
     assert_equal [50, 1, 20, 30], numbers(RAT)
   end
 
-  test 'a changed monster reaches its living dungeons, except for their HP' do
-    dungeon = Dungeon.create!(monster: Monster.find(RAT))
+  test 'a changed monster reaches its living monster spawns, except for their HP' do
+    monster_spawn = MonsterSpawn.create!(monster: Monster.find(RAT))
     edit('monsters.csv', RAT, 'health' => '99', 'defense' => '7')
     edit('monsters.csv', RAT, 'damage_min' => '8', 'damage_max' => '9')
     apply!
-    dungeon = Dungeon.find(dungeon.id)
-    assert_equal [10, 7, 8..9], [dungeon.max_hp, dungeon.defense_against(nil), dungeon.damage_range_against(nil)]
+    monster_spawn = MonsterSpawn.find(monster_spawn.id)
+    assert_equal [10, 7, 8..9], [monster_spawn.max_hp, monster_spawn.defense_against(nil), monster_spawn.damage_range_against(nil)]
   end
 
   test 'refuses monster numbers that are missing, broken or impossible' do

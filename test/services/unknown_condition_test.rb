@@ -13,7 +13,7 @@ class UnknownConditionTest < ActiveSupport::TestCase
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @player = User.first # The API user in tests
     @player.update_columns(hp: 50, max_hp: 100, hp_regen_settled_at: @t0, hp_regen_progress: 0) # rubocop:disable Rails/SkipsModelValidations
-    @dragon = Dungeon.create!
+    @dragon = MonsterSpawn.create!
     Timecop.freeze(@t0)
     @poison = @player.apply_condition!('poison', source: @dragon)
     @removed = @player.apply_condition!('test_sunder', source: @dragon)

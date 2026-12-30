@@ -19,7 +19,7 @@ class Api::V1::InventoryItemControllerTest < ActionDispatch::IntegrationTest
     item = user.gain_item Item.find_by(name: 'Leather Armor')
     mine = item.inventory_id
 
-    [users(:john_doe).inventory.id, Dungeon.create!.inventory.id, 0].each do |destination|
+    [users(:john_doe).inventory.id, MonsterSpawn.create!.inventory.id, 0].each do |destination|
       patch "/api/v1/inventory_items/#{item.id}", params: { inventory_item: { inventory_id: destination } }, headers: generate_headers
       assert_equal 403, status, "moved to inventory #{destination}"
     end

@@ -4,7 +4,7 @@
 # - flee!: the player leaves (POST /battles/:id/abandon)
 # - time_out!: nobody has played a turn for Battle::TIMEOUT (BattleTimeoutWorker)
 #
-# It must never be better than fleeing, so it is fleeing: same HP, no XP or loot of its own, the dungeon stays, and the
+# It must never be better than fleeing, so it is fleeing: same HP, no XP or loot of its own, the monster spawn stays, and the
 # carry-over rules apply. If that raises, it ends the battle in a simpler way, and then in the simplest one:
 #   1. 'flee' as a move, through BattleRoundResolver
 #   2. Battle#end!, without a round
@@ -59,7 +59,7 @@ class BattleEscape
   # In the order of ConditionLocks, but without reading any condition: one of those may be what is broken
   def lock!
     battle = Battle.find(@battle_id)
-    @dungeon = RealmLocation.lock.find_by(id: battle.opponent_id) unless battle.opponent_type == User.polymorphic_name
+    @monster_spawn = RealmLocation.lock.find_by(id: battle.opponent_id) unless battle.opponent_type == User.polymorphic_name
     @users = User.where(id: user_ids(battle)).order(:id).lock.to_a
     @battle = Battle.lock.find(@battle_id)
     ActiveRecord::Base.connection.clear_query_cache # See ConditionLocks.lock_sorted
@@ -70,7 +70,7 @@ class BattleEscape
   end
 
   def end_locked!
-    return if @dungeon.is_a?(Dungeon) && attempt('flee') { flee_as_a_move! }
+    return if @monster_spawn.is_a?(MonsterSpawn) && attempt('flee') { flee_as_a_move! }
     return if attempt('Battle#end!') { must_have_ended { Battle.find(@battle_id).end!(reason: reason) } }
 
     end_by_force!
@@ -101,9 +101,9 @@ class BattleEscape
     @battle.update_columns(status: @timed_out ? 'completed' : 'abandoned', end_reason: reason, ended_at: now, updated_at: now)
 
     @users.each { |user| release_user!(user, now) }
-    release_dungeon!(now) if @dungeon
-    down.each { |user| attempt("the death of user #{user.id}") { user.die_without_lock!(battle: @battle, dungeon: @dungeon) } }
-    attempt('defeating the dungeon') { @dungeon.defeated_if_down! } if @dungeon.is_a?(Dungeon)
+    release_monster_spawn!(now) if @monster_spawn
+    down.each { |user| attempt("the death of user #{user.id}") { user.die_without_lock!(battle: @battle, monster_spawn: @monster_spawn) } }
+    attempt('defeating the monster spawn') { @monster_spawn.defeated_if_down! } if @monster_spawn.is_a?(MonsterSpawn)
   end
 
   def release_user!(user, now)
@@ -128,11 +128,11 @@ class BattleEscape
     user.update_columns(conditions_paused_at: nil, hp_regen_settled_at: now)
   end
 
-  def release_dungeon!(now)
-    return if attempt('the conditions of the dungeon') { @battle.release_conditions_of!(@dungeon, now) }
+  def release_monster_spawn!(now)
+    return if attempt('the conditions of the monster spawn') { @battle.release_conditions_of!(@monster_spawn, now) }
 
-    # The default rule for a dungeon: what a battle put on it goes when that battle ends
-    Condition.where(subject: @dungeon, battle_id: @battle_id).delete_all
+    # The default rule for a monster spawn: what a battle put on it goes when that battle ends
+    Condition.where(subject: @monster_spawn, battle_id: @battle_id).delete_all
   end
   # rubocop:enable Rails/SkipsModelValidations
 

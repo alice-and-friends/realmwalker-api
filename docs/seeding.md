@@ -21,7 +21,7 @@ The tests load the seeds through the same import, so a broken CSV file fails the
 - **Draft** (items): `draft` = TRUE leaves the row out. An item that is already in the game can't go back to being a draft.
 - **Retired** (items and monsters): add a `retired` column to the sheet when it's first needed, with TRUE for what leaves the game. The record stays.
   - A retired item is no longer dropped or traded. Players keep the ones they have. Whether they should is still open (Alice, 2026-12-26), so the import doesn't touch them.
-  - A retired monster no longer spawns. Its current dungeons stay until they expire.
+  - A retired monster no longer spawns. Its current monster spawns stay until they expire.
 - **A row that is gone** is a problem, because it could be a bad export. Retire it instead. Trade offers are the exception: players don't own them, so they are deleted.
 - **Names used in code**, such as the starting equipment and what grows in mines, can't be renamed (`GameContent::NamesInCode`). Add a name there when new code looks something up by name.
 - **Infinite money:** no shop may buy an item for more than another sells it for.
@@ -42,7 +42,7 @@ The average is 8 × (level / 5)^1.23, rounded, and at least 2. Halves are rounde
 - **The monster's own number wins** when it is filled in, also with 0. Otherwise the game uses the one on the curve. So `health` can be empty in the sheet, while `monsters.hp` in the database always has a value: the one the game uses.
 - All eight columns must be there, and the ones on the curve can't be empty, even next to a number of the monster's own. HP and damage are at least 1, and the minimum damage can't be higher than the maximum.
 - The import doesn't check the calculation, so a formula can be changed in the sheet alone.
-- **Dungeons that already exist** use the new defense and damage at once. They keep the HP they were created with.
+- **Monster spawns that already exist** use the new defense and damage at once. They keep the HP they were created with.
 - The columns were added to `monsters.csv` in the repo first. They must be in the Google Sheet too before it is exported again.
 
 ## The monsters' abilities
@@ -72,6 +72,6 @@ Notes don't stop an import. Besides outdated names, they point out items that pl
 3. **Getting the sheets into the repo:** by hand for now (File → Download → CSV). The sheets are only visible to Alice, so a download command would need a Google service account that she shares them with.
 4. **Geography** needs its own import. Known problems:
    - About 33,000 of the 3.8 million places are in more than one file, and the last file imported decides their region.
-   - Each import adds 10 dungeons per region. That is probably unnecessary now that `DungeonCreateWorker` keeps every region at its minimum (Alice), but the tests use those dungeons.
+   - Each import adds 10 monster spawns per region. That is probably unnecessary now that `MonsterSpawnCreateWorker` keeps every region at its minimum (Alice), but the tests use those monster spawns.
    - Places that are gone from a file are never removed. Those with something built on them should never be.
    - `SeedHelper#import` in `db/seeds.rb` was meant for bulk imports, but most models had to go one record at a time (`bulk: false`), because their validation depends on records saved before them (Alice, 2026-12-26). The main case: real world locations may not be within 40 m of each other. NPCs have a similar rule per shop type. Proposal: check such rules for the whole file at once, with places already in the database going first, and then insert what's left in bulk.

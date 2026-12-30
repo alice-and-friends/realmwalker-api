@@ -20,7 +20,7 @@ module FixedCombatNumbers
     attr_accessor :active
   end
 
-  [User, Dungeon].each { |fighter| fighter.prepend(Pinned) }
+  [User, MonsterSpawn].each { |fighter| fighter.prepend(Pinned) }
 
   def before_setup
     FixedCombatNumbers.active = true

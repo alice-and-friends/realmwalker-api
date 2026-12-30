@@ -59,7 +59,7 @@ To update only monsters, items and trade offers, use rake content:preview and ra
           seed(:real_world_locations)
           seed(:ley_lines)
           seed(:npcs)
-          seed(:dungeons)
+          seed(:monster_spawns)
           seed(:renewables)
           seed(:runestones)
         end
@@ -310,19 +310,19 @@ To update only monsters, items and trade offers, use rake content:preview and ra
     import(LeyLine, ley_lines, bulk: false, recycle_locations: 'ley_line')
   end
 
-  def dungeons
-    dungeons = []
-    locations = RealWorldLocation.available.for_dungeon.where(region: @geography).pluck(:id).shuffle
-    dungeon_target_count = 10 # Dungeon.min_active_dungeons(@geography)
-    dungeon_target_count.times do |counter|
-      dungeon = Dungeon.new(
-        status: Dungeon.statuses[:active],
+  def monster_spawns
+    monster_spawns = []
+    locations = RealWorldLocation.available.for_monster_spawn.where(region: @geography).pluck(:id).shuffle
+    monster_spawn_target_count = 10 # MonsterSpawn.min_active_monster_spawns(@geography)
+    monster_spawn_target_count.times do |counter|
+      monster_spawn = MonsterSpawn.new(
+        status: MonsterSpawn.statuses[:active],
         real_world_location_id: locations.pop,
         created_at: (counter.hours + rand(0..59).minutes).ago,
       )
-      dungeons << dungeon
+      monster_spawns << monster_spawn
     end
-    import(Dungeon, dungeons, bulk: false, pre_validate: true, validate: false)
+    import(MonsterSpawn, monster_spawns, bulk: false, pre_validate: true, validate: false)
   end
 
   def renewables

@@ -17,35 +17,35 @@ class BattleEscapeTest < ActiveSupport::TestCase
     Timecop.freeze(@t0)
     @player = generate_test_user
     @other_player = generate_test_user
-    @dungeon = Dungeon.create!
-    [@player, @other_player, @dungeon].each { |entity| entity.update_columns(hp: 80, max_hp: 100) }
+    @monster_spawn = MonsterSpawn.create!
+    [@player, @other_player, @monster_spawn].each { |entity| entity.update_columns(hp: 80, max_hp: 100) }
   end
 
   teardown do
     Timecop.return
   end
 
-  # A player poisoned before the battle and in it, who poisoned the dungeon; one minute has passed
-  def poisoned_battle(player = @player, dungeon = @dungeon)
+  # A player poisoned before the battle and in it, who poisoned the monster spawn; one minute has passed
+  def poisoned_battle(player = @player, monster_spawn = @monster_spawn)
     player.apply_condition!('poison')
     Timecop.freeze(@t0 + 20.seconds)
-    battle = Battle.start!(player, dungeon)
-    player.apply_condition!('poison', source: dungeon, battle: battle, stacks: 2)
-    dungeon.apply_condition!('poison', source: player, battle: battle)
+    battle = Battle.start!(player, monster_spawn)
+    player.apply_condition!('poison', source: monster_spawn, battle: battle, stacks: 2)
+    monster_spawn.apply_condition!('poison', source: player, battle: battle)
     Timecop.freeze(@t0 + 80.seconds)
     battle
   end
 
   def conditions_of(subject)
     subject.conditions.reload.order(:id).map do |condition|
-      [condition.key, condition.stacks, condition.source_id == @dungeon.id, condition.next_tick_at, condition.expires_at, condition.paused_at, condition.battle_id]
+      [condition.key, condition.stacks, condition.source_id == @monster_spawn.id, condition.next_tick_at, condition.expires_at, condition.paused_at, condition.battle_id]
     end
   end
 
   def state_after(battle)
     player = User.find(battle.player_id)
     { player: [player.hp, player.xp, player.conditions_paused_at, player.hp_regen_settled_at], conditions: conditions_of(player),
-      dungeon: [@dungeon.reload.hp, @dungeon.status], dungeon_conditions: conditions_of(@dungeon) }
+      monster_spawn: [@monster_spawn.reload.hp, @monster_spawn.status], monster_spawn_conditions: conditions_of(@monster_spawn) }
   end
 
   def logged_errors(&block)
@@ -103,7 +103,7 @@ class BattleEscapeTest < ActiveSupport::TestCase
     assert_empty(logged_errors { assert_equal %w[completed fled], BattleEscape.flee!(battle).values_at(:status, :end_reason) })
     assert_equal fled, state_after(battle)
     assert_equal [80, 0], fled[:player].first(2)
-    assert_equal [[80, 'active'], []], fled.values_at(:dungeon, :dungeon_conditions)
+    assert_equal [[80, 'active'], []], fled.values_at(:monster_spawn, :monster_spawn_conditions)
     assert_equal 1, battle.rounds.count
 
     BattleEscape.flee!(battle)
@@ -142,14 +142,14 @@ class BattleEscapeTest < ActiveSupport::TestCase
     assert_includes failed_steps(errors), "resuming condition #{broken.id}"
     assert_equal [false, true], [healthy, broken].map { |condition| condition.reload.paused? }
     assert_equal @t0 + 2.minutes, healthy.next_tick_at, '40 seconds after the battle, as when it began'
-    assert_empty @dungeon.conditions.reload
+    assert_empty @monster_spawn.conditions.reload
     Timecop.freeze(@t0 + 2.minutes)
     assert_equal 77, @player.reload.settle!.value
   end
 
   test 'a condition that cannot be merged into the one from before the battle still runs' do
-    old = @player.apply_condition!('poison', source: @dungeon)
-    battle = Battle.start!(@player, @dungeon)
+    old = @player.apply_condition!('poison', source: @monster_spawn)
+    battle = Battle.start!(@player, @monster_spawn)
     copy = old.dup.tap { |condition| condition.update!(battle: battle, stacks: 2, paused_at: @t0) }
 
     logged_errors { with_unsaveable(old) { BattleEscape.flee!(battle) } }
@@ -167,7 +167,7 @@ class BattleEscapeTest < ActiveSupport::TestCase
 
     assert @player.reload.dead?
     assert_equal [battle.id], Action.deaths_of(@player).pluck(:battle_id)
-    assert_includes @dungeon.reload.inventory.inventory_items.map(&:name), 'Shortsword'
+    assert_includes @monster_spawn.reload.inventory.inventory_items.map(&:name), 'Shortsword'
   end
 
   test 'a death that cannot be applied does not keep the battle going' do
@@ -179,14 +179,14 @@ class BattleEscapeTest < ActiveSupport::TestCase
     assert @player.reload.dead?
   end
 
-  test 'a dungeon that someone else has defeated is won, as with any move' do
-    battle = Battle.start!(@player, @dungeon)
-    @dungeon.defeated!
+  test 'a monster spawn that someone else has defeated is won, as with any move' do
+    battle = Battle.start!(@player, @monster_spawn)
+    @monster_spawn.defeated!
     assert_equal 'won', BattleEscape.flee!(battle).end_reason
   end
 
-  test 'without a dungeon, or against a player, it ends without a round' do
-    gone = Battle.start!(@player, @dungeon)
+  test 'without a monster spawn, or against a player, it ends without a round' do
+    gone = Battle.start!(@player, @monster_spawn)
     gone.update_columns(opponent_id: SecureRandom.uuid)
     assert_empty(logged_errors { assert_equal 'abandoned', BattleEscape.flee!(gone).end_reason })
 
@@ -210,7 +210,7 @@ class BattleEscapeTest < ActiveSupport::TestCase
     fled = rolled_back do
       Timecop.freeze(@t0 + 80.seconds + 60.minutes) { battle.take_turn!(action_type_key: 'flee', turn: 1) && state_after(battle) }
     end
-    fresh = Battle.start!(@other_player, Dungeon.create!)
+    fresh = Battle.start!(@other_player, MonsterSpawn.create!)
     fresh.update_columns(updated_at: @t0 + 10.minutes)
 
     Timecop.freeze(@t0 + 80.seconds + 60.minutes)
@@ -221,7 +221,7 @@ class BattleEscapeTest < ActiveSupport::TestCase
   end
 
   test 'each turn restarts the hour, also one played just before the timeout' do
-    battle = Battle.start!(@player, @dungeon)
+    battle = Battle.start!(@player, @monster_spawn)
     Timecop.freeze(@t0 + 61.minutes)
     assert Battle.stale.exists?(battle.id)
     battle.take_turn!(action_type_key: 'basic_attack', turn: 1, rng: FixedRolls.new('miss', 'miss'))
@@ -229,15 +229,15 @@ class BattleEscapeTest < ActiveSupport::TestCase
   end
 
   test 'the time counts from the last turn or the start, whatever conditions do and however often it is looked at' do
-    @player.apply_condition!('poison', source: @dungeon)
+    @player.apply_condition!('poison', source: @monster_spawn)
     Timecop.freeze(@t0 + 5.minutes)
-    battle = Battle.start!(@player.reload, @dungeon)
+    battle = Battle.start!(@player.reload, @monster_spawn)
     Timecop.freeze(@t0 + 64.minutes)
     assert_not Battle.stale.exists?(battle.id), 'the poison is older than an hour, the battle is not'
 
     battle.take_turn!(action_type_key: 'basic_attack', turn: 1, rng: FixedRolls.new('miss', 'miss'))
     Timecop.freeze(@t0 + 123.minutes)
-    @player.reload.apply_condition!('poison', source: @dungeon, battle: battle)
+    @player.reload.apply_condition!('poison', source: @monster_spawn, battle: battle)
     BattleReport.new(battle.reload).as_json
     assert_not Battle.stale.exists?(battle.id)
     Timecop.freeze(@t0 + 125.minutes)
@@ -245,7 +245,7 @@ class BattleEscapeTest < ActiveSupport::TestCase
   end
 
   test 'one battle that cannot be timed out does not stop the others' do
-    battles = [Battle.start!(@player, @dungeon), Battle.start!(@other_player, Dungeon.create!)]
+    battles = [Battle.start!(@player, @monster_spawn), Battle.start!(@other_player, MonsterSpawn.create!)]
     Timecop.freeze(@t0 + 61.minutes)
     original = BattleEscape.method(:time_out!)
     failing = ->(battle) { battle.id == battles.first.id ? raise('broken') : original.call(battle) }

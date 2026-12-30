@@ -11,7 +11,7 @@ class Npc < RealmLocation
   has_and_belongs_to_many :trade_offer_lists, join_table: 'npcs_trade_offer_lists'
   has_many :trade_offers, through: :trade_offer_lists
   has_many :spooks, dependent: :destroy
-  has_many :dungeons, through: :spooks
+  has_many :monster_spawns, through: :spooks
 
   alias_attribute :shop_type, :sub_type
 

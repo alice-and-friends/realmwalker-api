@@ -41,14 +41,14 @@ class Api::V1::ActionControllerTest < ActionDispatch::IntegrationTest
     ActionTypes.all.select(&:hostile?)
   end
 
-  test 'every attack is refused outside battle, on a dungeon and on a player' do
-    dungeon = Dungeon.create!
+  test 'every attack is refused outside battle, on a monster spawn and on a player' do
+    monster_spawn = MonsterSpawn.create!
     other = User.where.not(id: @user.id).first!
-    [dungeon, other].each { |target| target.update_columns(hp: 100, max_hp: 100) }
+    [monster_spawn, other].each { |target| target.update_columns(hp: 100, max_hp: 100) }
     assert_includes attacks.map(&:key), 'venom_strike'
 
     assert_no_difference(-> { Action.count }) do
-      attacks.product([['Dungeon', dungeon], ['User', other]]).each do |attack, (type, target)|
+      attacks.product([['MonsterSpawn', monster_spawn], ['User', other]]).each do |attack, (type, target)|
         answer = act(attack.key, targetType: type, targetId: target.id)
         assert_response :unprocessable_entity
         assert_equal({ 'success' => false, 'error' => 'not_in_battle', 'message' => "#{attack.name} is only possible in battle." }, answer)
@@ -60,13 +60,13 @@ class Api::V1::ActionControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'attacks are refused in battle too: those are played as turns' do
-    dungeon = Dungeon.create!.tap { |entity| entity.update_columns(hp: 100, max_hp: 100) }
-    Battle.start!(@user, dungeon)
+    monster_spawn = MonsterSpawn.create!.tap { |entity| entity.update_columns(hp: 100, max_hp: 100) }
+    Battle.start!(@user, monster_spawn)
     attacks.each do |attack|
-      assert_equal({ 'success' => false, 'error' => 'You are in a battle.' }, act(attack.key, targetType: 'Dungeon', targetId: dungeon.id))
+      assert_equal({ 'success' => false, 'error' => 'You are in a battle.' }, act(attack.key, targetType: 'MonsterSpawn', targetId: monster_spawn.id))
       assert_response :unprocessable_entity
     end
-    assert_equal 100, dungeon.reload[:hp]
+    assert_equal 100, monster_spawn.reload[:hp]
   end
 
   test 'what a player does to themselves still works' do

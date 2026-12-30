@@ -7,7 +7,7 @@ module TestConditionTypes
   STUN = ConditionTypes::Definition.new(
     key: 'test_stun', name: 'Test Stun', harmful: true, stacking: 'unique', max_stacks: 1,
     tick_interval_seconds: 60, duration_seconds: 60, # One turn in battle
-    battle_end: { player: 'remove', dungeon: 'remove' }.freeze,
+    battle_end: { player: 'remove', monster_spawn: 'remove' }.freeze,
     effects: { 'while_active' => [{ 'type' => 'prevent_action' }.freeze].freeze }.freeze,
   ).freeze
 

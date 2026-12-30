@@ -13,7 +13,7 @@ class Api::V1::SkipSettlingTest < ActionDispatch::IntegrationTest
     base#show
     battles#show
     daily_rewards#show
-    dungeons#show
+    monster_spawns#show
     home#home
     journal#runestones
     ley_lines#show
@@ -40,8 +40,8 @@ class Api::V1::SkipSettlingTest < ActionDispatch::IntegrationTest
     @user = User.first # The API user in tests
     @user.settle!
     @user.gain_item(Item.find_by!(name: 'Shortsword'))
-    @dungeon = Dungeon.create!(level: 1)
-    battle = Battle.start!(@user, Dungeon.create!)
+    @monster_spawn = MonsterSpawn.create!(level: 1)
+    battle = Battle.start!(@user, MonsterSpawn.create!)
     battle.abandon!
     @user.construct_base_at(generate_test_user_location) if @user.base.nil?
     @paths = {
@@ -49,7 +49,7 @@ class Api::V1::SkipSettlingTest < ActionDispatch::IntegrationTest
       'base#show' => 'base',
       'battles#show' => "battles/#{battle.id}",
       'daily_rewards#show' => 'daily_rewards',
-      'dungeons#show' => "dungeons/#{@dungeon.id}",
+      'monster_spawns#show' => "monster_spawns/#{@monster_spawn.id}",
       'home#home' => 'home',
       'inventory#show' => 'inventory',
       'journal#runestones' => 'journal/runestones',
@@ -69,7 +69,7 @@ class Api::V1::SkipSettlingTest < ActionDispatch::IntegrationTest
 
   # At 1 HP, with a poison tick due that kills
   def fatal_tick_waiting!
-    @user.reload.apply_condition!('poison', source: @dungeon)
+    @user.reload.apply_condition!('poison', source: @monster_spawn)
     @user.update_columns(hp: 1)
     Timecop.freeze(@t0 + 60.seconds)
   end

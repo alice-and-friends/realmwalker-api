@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-class DungeonSerializer < RealmLocationSerializer
+class MonsterSpawnSerializer < RealmLocationSerializer
   attributes :hp, :defeated_by, :monster
   attribute :gone_at, if: :defeated?
   attribute :searchable, if: :user
@@ -23,7 +23,7 @@ class DungeonSerializer < RealmLocationSerializer
   end
 
   def already_searched
-    user.searched_dungeon? object
+    user.searched_monster_spawn? object
   end
 
   def user

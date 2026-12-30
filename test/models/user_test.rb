@@ -5,7 +5,7 @@ require 'minitest/mock'
 
 class UserTest < ActiveSupport::TestCase
   setup do
-    diversify_dungeons
+    diversify_monster_spawns
   end
   test 'user fixtures loaded' do
     assert_operator User.count, :>, 0
@@ -201,29 +201,29 @@ class UserTest < ActiveSupport::TestCase
     u = generate_test_user
     assert_not u.discovered_runestone? runestone.id
   end
-  test 'user inventory is captured by dungeon upon death' do
+  test 'user inventory is captured by monster spawn upon death' do
     # User has item
     user = generate_test_user
     particular_item = user.gain_item Item.find_by(type: 'valuable')
 
-    # User dies at dungeon
-    dungeon = Dungeon.create!
-    user.handle_death(dungeon)
+    # User dies at monster spawn
+    monster_spawn = MonsterSpawn.create!
+    user.handle_death(monster_spawn)
 
-    # Dungeon has item
-    assert_includes dungeon.inventory_items, particular_item
+    # Monster spawn has item
+    assert_includes monster_spawn.inventory_items, particular_item
   end
-  test 'a dungeon without an inventory gets one for the items and the piece of equipment a dead user loses' do
+  test 'a monster spawn without an inventory gets one for the items and the piece of equipment a dead user loses' do
     user = generate_test_user
     user.gain_item(Item.find_by!(name: 'Shortsword'))
     user = User.find(user.id) # Equipped items are memoized
     user.define_singleton_method(:rand) { |*| 1 } # 1 in 10: loses equipment too
-    dungeon = Dungeon.create!
-    dungeon.inventory # Loaded, then removed by someone else, e.g. a search
-    Inventory.find_by!(realm_location: dungeon).destroy!
+    monster_spawn = MonsterSpawn.create!
+    monster_spawn.inventory # Loaded, then removed by someone else, e.g. a search
+    Inventory.find_by!(realm_location: monster_spawn).destroy!
 
-    _, changes = user.handle_death(dungeon)
-    taken = Dungeon.find(dungeon.id).inventory.inventory_items
+    _, changes = user.handle_death(monster_spawn)
+    taken = MonsterSpawn.find(monster_spawn.id).inventory.inventory_items
     assert changes[:equipment_lost]
     assert_equal changes[:items_lost].sort, taken.map(&:name).sort
     assert_equal 2, taken.size
@@ -233,17 +233,17 @@ class UserTest < ActiveSupport::TestCase
     user = generate_test_user
     user.gains_or_loses_xp(700)
     2.times { user.gain_item(Item.find_by!(name: 'Shortsword')) }
-    dungeon = Dungeon.create!
-    dungeon.inventory # Loaded, then removed by someone else
-    Inventory.find_by!(realm_location: dungeon).destroy!
+    monster_spawn = MonsterSpawn.create!
+    monster_spawn.inventory # Loaded, then removed by someone else
+    Inventory.find_by!(realm_location: monster_spawn).destroy!
     moved = 0
     InventoryItem.define_method(:refuse_second) { throw :abort if (moved += 1) == 2 }
     InventoryItem.before_save(:refuse_second)
-    assert_raises(ActiveRecord::RecordNotSaved) { user.handle_death(dungeon) }
+    assert_raises(ActiveRecord::RecordNotSaved) { user.handle_death(monster_spawn) }
 
     assert_equal 700, user.reload.xp
     assert_equal 2, user.inventory.inventory_items.where(is_equipped: false).count
-    assert_nil Dungeon.find(dungeon.id).inventory
+    assert_nil MonsterSpawn.find(monster_spawn.id).inventory
   ensure
     InventoryItem.skip_callback(:save, :before, :refuse_second)
     InventoryItem.remove_method(:refuse_second)
@@ -261,33 +261,33 @@ class UserTest < ActiveSupport::TestCase
     user.update!(display_name: 'Alice%✨🙅‍♀️')
     assert_equal 'Alice', user.reload.display_name
   end
-  test 'searched_dungeon? returns true if the user has searched the dungeon' do
+  test 'searched_monster_spawn? returns true if the user has searched the monster spawn' do
     user = generate_test_user
-    dungeon = Dungeon.defeated.first
-    DungeonSearch.create!(user: user, dungeon: dungeon)
+    monster_spawn = MonsterSpawn.defeated.first
+    MonsterSpawnSearch.create!(user: user, monster_spawn: monster_spawn)
 
-    assert user.searched_dungeon?(dungeon)
+    assert user.searched_monster_spawn?(monster_spawn)
   end
-  test 'searched_dungeon? returns false if the user has not searched the dungeon' do
+  test 'searched_monster_spawn? returns false if the user has not searched the monster spawn' do
     user = generate_test_user
-    dungeon = Dungeon.defeated.first
+    monster_spawn = MonsterSpawn.defeated.first
 
-    assert_not user.searched_dungeon?(dungeon)
+    assert_not user.searched_monster_spawn?(monster_spawn)
   end
-  test 'raises an error if parameter is not a Dungeon object' do
+  test 'raises an error if parameter is not a Monster spawn object' do
     user = generate_test_user
     invalid_param = 123
 
-    assert_raises(ArgumentError, 'Expected a Dungeon object') do
-      user.searched_dungeon?(invalid_param)
+    assert_raises(ArgumentError, 'Expected a Monster spawn object') do
+      user.searched_monster_spawn?(invalid_param)
     end
   end
-  test 'does not raise an error for valid Dungeon objects' do
+  test 'does not raise an error for valid Monster spawn objects' do
     user = generate_test_user
-    dungeon = Dungeon.defeated.first
+    monster_spawn = MonsterSpawn.defeated.first
 
     assert_nothing_raised do
-      user.searched_dungeon?(dungeon)
+      user.searched_monster_spawn?(monster_spawn)
     end
   end
   test 'give_assorted_loot gives the listed items in development, duplicates included' do

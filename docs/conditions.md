@@ -5,7 +5,7 @@ Status (2026-12-13): **steps 1, 2, the effects part of step 5 and basic HP regen
 Alice proposed this as the first piece of work: build a really good condition system and HP, and postpone battles. Design background is in [combat.md](combat.md), under "Design input from Alice" and "Conditions".
 
 **What was built, and the defaults chosen for open decisions** (simple and reversible, flagged for Alice):
-- `Condition`, `ConditionTick`, `ConditionTypes` (in code, with effects by trigger: `poison` 3 damage per stack every 4 s for 40 s, stacks to 5; `regeneration` +1 HP every 60 s, permanent, now only *bonus* regeneration; `bleeding` 2 damage (type `bleeding`) per stack every 4 s for 20 s, stacks to 3, blocks basic regeneration; **placeholder numbers**; `stunned` and `sundered` were removed from the game for now, Alice 2026-12-25), the `HasConditions` concern on `User` and `Dungeon`, and `ConditionEvaluator`. Migrations 702, 703, 705.
+- `Condition`, `ConditionTick`, `ConditionTypes` (in code, with effects by trigger: `poison` 3 damage per stack every 4 s for 40 s, stacks to 5; `regeneration` +1 HP every 60 s, permanent, now only *bonus* regeneration; `bleeding` 2 damage (type `bleeding`) per stack every 4 s for 20 s, stacks to 3, blocks basic regeneration; **placeholder numbers**; `stunned` and `sundered` were removed from the game for now, Alice 2026-12-25), the `HasConditions` concern on `User` and `MonsterSpawn`, and `ConditionEvaluator`. Migrations 702, 703, 705.
 - API: `apply_condition!(key, source:, source_action:, stacks:, **overrides)`, `remove_condition!(key, source: :any)`, `evaluate_conditions!`, `condition_modifier(stat)`, `can_act?`, `pause_conditions!`, `resume_conditions!`, `tick_conditions_for_turn!`, `regeneration_blocked?`, `affected_by?(key)`, `conditions`, `condition_ticks`.
 - **No time parameter** (Alice, 2026-12-20: there is no need to change time outside testing). Every public method uses the current time, and `ActionResolver` takes one timestamp per action. Tests move the clock with Timecop. Only the internals take a time: `ConditionEvaluator`, `EffectContext`, `apply_condition_at!` / `remove_condition_at!` (so an action applies its conditions at the action's timestamp), and the read-only queries `conditions_active_at(time)` / `conditions_prevent_action?(time)`.
 - **Locking** (2026-12-20): an evaluation or action locks every row it may write up front, in one global order (class, then id): the subjects plus the sources of their conditions whose type has effects on 'source' (`ConditionLocks`). Without this, two players draining each other could deadlock. Known limit: the set is read before locking. At the top level a change in between rolls back and retries; inside another transaction (e.g. an action, which pre-locks its participants' sources) a source added in that window is locked last, out of order. Postgres then detects any resulting deadlock and aborts one side with `ActiveRecord::Deadlocked` rather than hanging. Reaching it needs a condition type with 'source' effects (none exist yet) applied with a new source at the same moment.
@@ -23,7 +23,7 @@ Tests of the mechanics pin their own numbers (`test/support/fixed_condition_numb
 
 Alice decided that basic regeneration is **part of HP, not a condition**. This replaces the earlier plan of a permanent `regeneration` condition on every user, granted on creation and back-filled by a migration. The `regeneration` condition stays, as **bonus** regeneration (e.g. a potion), on top of basic regeneration.
 
-- **Rate (placeholder):** players regenerate `6 × max_hp` per hour (full HP in 10 minutes, `Regenerates::PLAYER_MINUTES_TO_FULL_HP`). Dungeons don't regenerate (`regeneration_per_hour` 0; open decision).
+- **Rate (placeholder):** players regenerate `6 × max_hp` per hour (full HP in 10 minutes, `Regenerates::PLAYER_MINUTES_TO_FULL_HP`). Monster spawns don't regenerate (`regeneration_per_hour` 0; open decision).
 - **Lazy, like conditions:** `ConditionEvaluator#evaluate_without_lock!` accrues it whenever conditions are evaluated (also when no condition is due), **interleaved in time order** with condition ticks: up to each tick's time before the tick, then up to `now`. Whole points go through the `HpLedger`, so they combine with poison ticks; the fraction carries over.
 - **Columns (migration 706):** `hp_regen_settled_at` (when it was last settled) and `hp_regen_progress` (fraction of a point) on `users` and `realm_locations`. With no `hp_regen_settled_at` yet, the first evaluation starts the clock and back-fills nothing. So 706 doesn't back-fill: existing players' regeneration starts at their first evaluation after it runs.
 - **Rules:** none while the clock is paused (in battle; `resume_conditions!` restarts it from the resume time, so there's no catch-up); none at 0 HP (it never revives), and a partial point is reset at 0 HP so it can't pay out early after a heal (decided by Alice, 2026-12-18); none while a condition with a `while_active` `prevent_regeneration` effect is active (e.g. `bleeding`, time-accurate to its `applied_at`/`expires_at`); capped at `max_hp`, and nothing is banked at full HP (progress resets).
@@ -55,34 +55,34 @@ This replaces the earlier leaning that conditions tick by real time during battl
 - Built (migration `703_add_condition_pausing`): `pause_conditions!`, `resume_conditions!`, `tick_conditions_for_turn!`, `conditions_paused?`, a `conditions_paused_at` column on `users` and `realm_locations`, `paused_at` on `conditions`, and `trigger` on `condition_ticks`. Tests are in `test/services/condition_pausing_test.rb`.
 - **For the battle work:**
   - Every way a battle ends must go through `Battle#end!` (or `abandon!`), which resumes the player's conditions: won, died, fled, abandoned, or dropped by the turn timer. The existing abandon code on `main` and `turnbased` (`User#abandon_ongoing_battles!` and `#abandon_stale_battles!`, using `Battle.stale` = ongoing and not updated for 1 hour) uses `update_all`, which skips this. When it's ported it has to call `abandon!` on each battle. It also only runs when the player starts a new battle, so a cron job may be needed.
-  - **Decided (Alice, 2026-12-24, "approach C"): a dungeon's clock does not pause.** What a player puts on a dungeon during a battle ticks on the turns of **that player's battle** only, so it doesn't tick faster when more players fight the same dungeon. Conditions the dungeon has from outside battles keep running on real time. The next section describes how conditions go in and out of battle.
+  - **Decided (Alice, 2026-12-24, "approach C"): a monster spawn's clock does not pause.** What a player puts on a monster spawn during a battle ticks on the turns of **that player's battle** only, so it doesn't tick faster when more players fight the same monster spawn. Conditions the monster spawn has from outside battles keep running on real time. The next section describes how conditions go in and out of battle.
   - **Open:** turn timer length and the number of skipped turns before a player is dropped (tuning parameters).
 
 ## Carrying conditions in and out of battle (Alice, 2026-12-24, built on `wip/battle-start`, migration 708)
 
 - **In:** a player poisoned before the battle is still poisoned in it. `Battle.start!(player, opponent)` settles both sides and pauses the player's clock (and a player opponent's, in PvP).
-- **Out:** decided per condition type, and by who has it. Each type in `ConditionTypes` can set `battle_end: { player:, dungeon: }`, each `'keep'` or `'remove'`:
+- **Out:** decided per condition type, and by who has it. Each type in `ConditionTypes` can set `battle_end: { player:, monster_spawn: }`, each `'keep'` or `'remove'`:
 
-  | | Player | Dungeon |
+  | | Player | Monster spawn |
   |---|---|---|
   | Default (types that omit it) | keep | remove |
   | Exception, e.g. a stun (Alice's example) | remove | remove |
 
   The stun was the example that made this a rule per type. `stunned` (and `sundered`) are out of the game for now (Alice, 2026-12-25), so every current type uses the default. The support stays: `battle_end`, `prevent_action` and `modifier` effects are tested with test-only types (`test/support/test_condition_types.rb`).
 
-  So a player poisoned by a dungeon keeps the poison, also after fleeing or winning. A dungeon loses the poison a player gave it, which prevents wearing it down over several short battles.
+  So a player poisoned by a monster spawn keeps the poison, also after fleeing or winning. A monster spawn loses the poison a player gave it, which prevents wearing it down over several short battles.
 - **Only conditions applied in that battle are affected.** `apply_condition!(..., battle:)` stores `conditions.battle_id` while the battle is ongoing, and actions taken in a battle pass it on. Conditions from before the battle stay; the player's resume.
-- **On a dungeon**, a condition applied in a battle starts paused, so real time doesn't tick it. It is a separate instance from the same player's condition from before the battle, because the two run on different clocks (the unique index allows one of each). It ticks on that battle's turns ([battles.md](battles.md)).
+- **On a monster spawn**, a condition applied in a battle starts paused, so real time doesn't tick it. It is a separate instance from the same player's condition from before the battle, because the two run on different clocks (the unique index allows one of each). It ticks on that battle's turns ([battles.md](battles.md)).
 - **On a player**, reapplying a condition from before the battle strengthens or refreshes that same instance, which still counts as from before. Exception: if the type is removed from players at the end (a stun), renewing it in battle makes it part of that battle, so it goes when the battle ends.
 - **`Battle#end!(reason:, winner: nil)`** applies the rules, resumes the players' clocks and stores `end_reason` (`won`, `lost`, `fled`, `abandoned`; `timed_out`; `died` is unused for now) and `ended_at`. `abandon!` is `end!(reason: 'abandoned')`. Removed conditions are deleted without running `on_expire`; their ticks stay in the log. Kept ones run on real time from that moment.
-- **`Battle.start!` refuses** a side at 0 HP, a defeated dungeon, and a player (on either side) who is already in an ongoing battle.
-- Destroying a battle, or a dungeon with ongoing battles, abandons those battles first, so no player stays paused. A dungeon's battle records are kept.
-- **Working assumption, not Alice's decision:** modifiers and blockers a player puts on a dungeon (a weakened defence, a stun; no current type has one) only count in that player's battle. Built in one place, `HasConditions#conditions_counting_in(battle)`, so it's easy to change. `condition_modifier` and `can_act?` take the `battle`.
+- **`Battle.start!` refuses** a side at 0 HP, a defeated monster spawn, and a player (on either side) who is already in an ongoing battle.
+- Destroying a battle, or a monster spawn with ongoing battles, abandons those battles first, so no player stays paused. A monster spawn's battle records are kept.
+- **Working assumption, not Alice's decision:** modifiers and blockers a player puts on a monster spawn (a weakened defence, a stun; no current type has one) only count in that player's battle. Built in one place, `HasConditions#conditions_counting_in(battle)`, so it's easy to change. `condition_modifier` and `can_act?` take the `battle`.
 - Tests: `test/models/battle_test.rb`.
 
 ## What's already decided
 
-- HP belongs to players (`users`) and dungeons (`realm_locations`) and carries over between fights. Both tables already have `hp` and `max_hp`.
+- HP belongs to players (`users`) and monster spawns (`realm_locations`) and carries over between fights. Both tables already have `hp` and `max_hp`.
 - Basic HP regeneration is part of HP, not a condition (Alice, 2026-12-13). The `regeneration` condition is bonus regeneration.
 - Conditions are time-based and evaluated lazily from timestamps outside battle. In battle the clock pauses and each turn is one tick (see above).
 - Each condition instance has a source (the caster), so ticks can be attributed.
@@ -96,7 +96,7 @@ This replaces the earlier leaning that conditions tick by real time during battl
 
 | Column | Notes |
 |---|---|
-| `subject_type`, `subject_id` (uuid) | Who has the condition: `User` or `Dungeon` |
+| `subject_type`, `subject_id` (uuid) | Who has the condition: `User` or `MonsterSpawn` |
 | `key` | Condition type, e.g. `poison`, `regeneration` |
 | `source_type`, `source_id` (uuid, nullable) | Who caused it. Null for innate conditions such as regeneration |
 | `source_action_id` (nullable) | The action that applied it, when there is one |
@@ -132,8 +132,8 @@ Evaluating twice for the same `now` must change nothing (idempotent). A player w
 HP stays a stored column. It is only up to date after the subject is **settled**: `settle!` (or `evaluate_conditions!`, which does the same work and returns the evaluation details) writes regeneration and due condition ticks. Settling happens at known points:
 
 - **The current user, on every API request except the pages below:** `ApiController` settles `@current_user` in a `before_action` right after `authorize`.
-- **Pages that skip it** (Alice, 2026-12-25), because settling takes the player's lock and writes at least once: the journal, experience table, viewing the daily reward, `GET /home`, `/realm_locations` and `/actions`, and viewing one renewable, runestone, ley line, NPC, base, dungeon or battle (a battle settles both sides itself). A controller lists them with `skip_settling_for` (`SettlingSkippable`). It only works for GET, so a write always settles and a dead player can't slip through. Not skipped: `/users/me` and the inventory (a death takes items). A condition that kills the player while they only open these pages is noticed on their next request that settles; the client can ask `/users/me` when `nextChangeInSeconds` runs out. `test/controllers/api/v1/skip_settling_test.rb` lists every GET route, so a new one is a deliberate choice.
-- **A dungeon, when the API loads it:** `DungeonsController#find_dungeon` (show, search). `HpSettlement.settle_all(subjects)` finds with one query which subjects have conditions, only marks those that can't change (no conditions and no regeneration, which is every dungeon without a condition), and settles the rest one by one, each under its own lock; for when a list starts showing HP. The map lists (`GET /home`, `/realm_locations`) don't show HP, so they don't settle.
+- **Pages that skip it** (Alice, 2026-12-25), because settling takes the player's lock and writes at least once: the journal, experience table, viewing the daily reward, `GET /home`, `/realm_locations` and `/actions`, and viewing one renewable, runestone, ley line, NPC, base, monster spawn or battle (a battle settles both sides itself). A controller lists them with `skip_settling_for` (`SettlingSkippable`). It only works for GET, so a write always settles and a dead player can't slip through. Not skipped: `/users/me` and the inventory (a death takes items). A condition that kills the player while they only open these pages is noticed on their next request that settles; the client can ask `/users/me` when `nextChangeInSeconds` runs out. `test/controllers/api/v1/skip_settling_test.rb` lists every GET route, so a new one is a deliberate choice.
+- **A monster spawn, when the API loads it:** `MonsterSpawnsController#find_monster_spawn` (show, search). `HpSettlement.settle_all(subjects)` finds with one query which subjects have conditions, only marks those that can't change (no conditions and no regeneration, which is every monster spawn without a condition), and settles the rest one by one, each under its own lock; for when a list starts showing HP. The map lists (`GET /home`, `/realm_locations`) don't show HP, so they don't settle.
 - **Inside action and battle locks:** `ActionResolver#execute!` settles both participants after locking them; pause, resume and turn ticks settle too.
 - **No background job for now.** One can be added later if something must happen with nobody looking.
 
@@ -159,7 +159,7 @@ HP stays a stored column. It is only up to date after the subject is **settled**
 
 ### In the Rails console: a warning (Alice, 2026-12-22, `HpConsoleWarning`)
 
-Reading `hp` on a User or Dungeon still returns the stored number, and prints one line to stderr when `settle!` would change something right now:
+Reading `hp` on a User or Monster spawn still returns the stored number, and prints one line to stderr when `settle!` would change something right now:
 
 ```
 ⚠ hp may be stale (would be 44 after settle!; 2 ticks due). Call settle! on it to update.
@@ -176,7 +176,7 @@ Saving `hp` does **not** move the regeneration clock (`hp_regen_settled_at`): on
 ## Applying and removing conditions
 
 - **Built:** effects `apply_condition` and `remove_condition`, used by the placeholder moves Venom Strike and Cleanse (Sunder Armor was removed with `sundered`). `ActionResolver` applies outcomes, with or without a battle; through the API, attacks need a battle ([battles.md](battles.md)).
-- ~~Regeneration as a permanent condition granted to every user, plus a backfill~~ Replaced: basic regeneration is built into HP (see above). Whether dungeons regenerate is still a decision.
+- ~~Regeneration as a permanent condition granted to every user, plus a backfill~~ Replaced: basic regeneration is built into HP (see above). Whether monster spawns regenerate is still a decision.
 
 ## API
 
@@ -200,12 +200,12 @@ Saving `hp` does **not** move the regeneration clock (`hp_regen_settled_at`): on
   | `stacks` | Added up over all sources, so it can be more than the type's `max_stacks` |
   | `expiresInSeconds` | The longest time left of any source, rounded up. `null` if it never expires or its clock is paused (in battle) |
   | `nextTickInSeconds` | The soonest tick of any source, rounded up. `null` if none is left or in battle |
-  | `damagePerTick` | HP that tick takes, only from the sources that tick then. In battle: from all sources together in one turn. 0 if it does no damage. If a dungeon has the same type from this battle and from outside it, this and `nextTickInSeconds` leave out the one from outside |
+  | `damagePerTick` | HP that tick takes, only from the sources that tick then. In battle: from all sources together in one turn. 0 if it does no damage. If a monster spawn has the same type from this battle and from outside it, this and `nextTickInSeconds` leave out the one from outside |
   | `blocksRegeneration` | Whether it stops basic regeneration |
 
   A stored condition whose type no longer exists is left out. Sources and tick details aren't included; add them when a screen needs them.
 - `GET /users/me/condition_ticks?since=<id>` returns the tick log for the current user. It's also useful for debugging.
-- `DungeonSerializer` adds `hp`, `max_hp` and `conditions`, with the same shape.
+- `MonsterSpawnSerializer` adds `hp`, `max_hp` and `conditions`, with the same shape.
 - Every endpoint evaluates first, so the numbers returned are always current.
 
 ## Tests
@@ -227,8 +227,8 @@ Each step is one small branch off `wip/turnbased-combat` (or off the previous st
 
 1. **Built.** **Tables and models:** `conditions`, `condition_ticks`, the condition type registry, and model validations.
 2. **Built.** **Evaluator:** `ConditionEvaluator` with its unit tests. Nothing calls it yet.
-3. **Regeneration and hooks:** basic regeneration is built (into HP, see above). Still to do: evaluation hooked into the current user's requests and dungeon reads.
-4. **API:** conditions and HP on `/users/me` and dungeons, plus the tick log endpoint.
+3. **Regeneration and hooks:** basic regeneration is built (into HP, see above). Still to do: evaluation hooked into the current user's requests and monster spawn reads.
+4. **API:** conditions and HP on `/users/me` and monster spawns, plus the tick log endpoint.
 5. **Effects:** `add_condition` and `remove_condition`, and applying outcomes for out-of-battle actions. Seed a test poison and an antidote.
 6. **Optional, client:** HP and conditions on the character sheet. Alice wanted the HP design settled before HP goes on the character sheet.
 7. **Built.** **Cleanup:** the old `conditions` `text[]` columns are dropped (migration 707).
@@ -240,6 +240,6 @@ Battles then build on this: a move evaluates both participants first, and the ba
 1. ~~Reapplying your own condition~~ Decided: per condition type (stack, refresh or unique).
 2. ~~Can conditions kill outside battle?~~ Decided (Alice, 2026-12-25): yes, with full death penalties. The lost items are deleted ([death.md](death.md)).
 3. **Max HP:** keep a flat 100 for now, or derive it from Vitality and level?
-4. **Regeneration:** ~~condition or part of HP~~ part of HP (decided). Still open: the rate (placeholder: full HP in 10 minutes) and whether dungeons regenerate. Built default: no basic regeneration in battle.
+4. **Regeneration:** ~~condition or part of HP~~ part of HP (decided). Still open: the rate (placeholder: full HP in 10 minutes) and whether monster spawns regenerate. Built default: no basic regeneration in battle.
 5. ~~Condition definitions~~ Decided: in code, like action types.
 6. **Test numbers:** placeholder poison and antidote values for development.

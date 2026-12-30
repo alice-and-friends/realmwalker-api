@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class ActivePlayerArea
-  DESIRED_DUNGEONS = [
+  DESIRED_MONSTER_SPAWNS = [
     # There SHOULD be at least 2 low level monsters in my immediate area
     {
       target: 1,
@@ -29,17 +29,17 @@ class ActivePlayerArea
   ].freeze
 
   def self.activate(geolocation)
-    add_dungeons(geolocation)
+    add_monster_spawns(geolocation)
     AreaActivationWorker.perform_async(geolocation.latitude, geolocation.longitude)
   end
 
-  def self.add_dungeons(geolocation)
-    new_dungeons = []
-    max_new_dungeons_per_activation = 6 # The highest number of dungeons that can be spawned by a single call to this function
+  def self.add_monster_spawns(geolocation)
+    new_monster_spawns = []
+    max_new_monster_spawns_per_activation = 6 # The highest number of monster spawns that can be spawned by a single call to this function
 
-    DESIRED_DUNGEONS.each do |layer|
-      dungeons_in_range = Dungeon.visible.where(level: layer[:level_range]).near(geolocation.latitude, geolocation.longitude, layer[:distance]).count
-      missing = layer[:target] - dungeons_in_range
+    DESIRED_MONSTER_SPAWNS.each do |layer|
+      monster_spawns_in_range = MonsterSpawn.visible.where(level: layer[:level_range]).near(geolocation.latitude, geolocation.longitude, layer[:distance]).count
+      missing = layer[:target] - monster_spawns_in_range
       next if missing <= 0
 
       @monster_pool ||= Monster.weighted_pool_for_timezone DateTimeHelper.timezone_at_coordinates(geolocation.latitude, geolocation.longitude)
@@ -48,28 +48,28 @@ class ActivePlayerArea
       potential_locations_ids = RealWorldLocation.available
                                                  .near(geolocation.latitude, geolocation.longitude, layer[:distance])
                                                  .order('RANDOM()')
-                                                 .limit(max_new_dungeons_per_activation)
+                                                 .limit(max_new_monster_spawns_per_activation)
                                                  .pluck(:id)
 
       planned_attempts = [missing, potential_locations_ids.size].min
       planned_attempts.times do |layer_attempt_nr|
-        # Create a new dungeon
+        # Create a new monster spawn
         location = RealWorldLocation.find(potential_locations_ids.pop)
-        dungeon = Dungeon.new(
+        monster_spawn = MonsterSpawn.new(
           real_world_location: location,
           timezone: location.timezone,
         )
         if layer[:level_range].present?
           @level_appropriate_pool ||= @monster_pool.select { |o| o[:level].in? layer[:level_range] }
-          dungeon.monster = Monster.find(@level_appropriate_pool.sample[:id])
+          monster_spawn.monster = Monster.find(@level_appropriate_pool.sample[:id])
         end
-        dungeon.save!
-        new_dungeons << dungeon
+        monster_spawn.save!
+        new_monster_spawns << monster_spawn
 
-        return new_dungeons if new_dungeons.size >= max_new_dungeons_per_activation
+        return new_monster_spawns if new_monster_spawns.size >= max_new_monster_spawns_per_activation
         break if (layer_attempt_nr + 1) == layer[:stop_after]
       end
     end
-    new_dungeons
+    new_monster_spawns
   end
 end

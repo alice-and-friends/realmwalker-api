@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# A fight between a player and an opponent (a dungeon, or another player). Start one with Battle.start! and end it with
+# A fight between a player and an opponent (a monster spawn, or another player). Start one with Battle.start! and end it with
 # end! or abandon!: they pause and resume the players' condition clocks and decide which conditions are carried out of
 # the battle. Setting the status directly skips that and leaves the player paused. See docs/conditions.md.
 class Battle < ApplicationRecord
@@ -11,9 +11,9 @@ class Battle < ApplicationRecord
   class StaleTurn < StandardError; end # Not the next turn
   class InvalidMove < StandardError; end # The message is for the player
 
-  belongs_to :monster, optional: true # Useful for information retrieval after the Dungeon has been deleted
+  belongs_to :monster, optional: true # Useful for information retrieval after the Monster spawn has been deleted
   belongs_to :player, class_name: 'User'
-  belongs_to :opponent, polymorphic: true # User or Dungeon
+  belongs_to :opponent, polymorphic: true # User or Monster spawn
   belongs_to :winner, polymorphic: true, optional: true
   has_many :actions, dependent: :delete_all
   has_many :rounds, class_name: 'BattleRound', dependent: :delete_all
@@ -46,11 +46,11 @@ class Battle < ApplicationRecord
   scope :stale, -> { ongoing.where('battles.updated_at < ?', TIMEOUT.ago) }
 
   def self.valid_opponent_type?(type)
-    type.in? %w[User Dungeon]
+    type.in? %w[User MonsterSpawn]
   end
 
-  # Starts a battle: settles both sides and pauses the players' condition clocks (a dungeon's keeps running).
-  # Raises ActiveRecord::RecordInvalid if either side is at 0 HP, the opponent is a defeated dungeon, or a player in it
+  # Starts a battle: settles both sides and pauses the players' condition clocks (a monster spawn's keeps running).
+  # Raises ActiveRecord::RecordInvalid if either side is at 0 HP, the opponent is a defeated monster spawn, or a player in it
   # is already in an ongoing battle.
   def self.start!(player, opponent)
     raise ArgumentError, "can't battle a #{opponent.class.name}" unless valid_opponent_type?(opponent.class.name)
@@ -80,7 +80,7 @@ class Battle < ApplicationRecord
     locked_participants.each { |participant| HpLedger.refresh_hp!(participant) }
   end
 
-  # Plays one round: the player's move, the dungeon's reply and the turn tick (BattleRoundResolver). Returns the
+  # Plays one round: the player's move, the monster spawn's reply and the turn tick (BattleRoundResolver). Returns the
   # BattleRound. Playing a turn again returns the stored round and changes nothing.
   # Raises InvalidMove, StaleTurn (not the next turn) or NotOngoing.
   def take_turn!(action_type_key:, turn:, inventory_item_id: nil, rng: Random.new)
@@ -95,8 +95,8 @@ class Battle < ApplicationRecord
     other = player_id == user.id ? opponent : player
     raise ActiveRecord::RecordNotFound, 'the opponent is gone' if other.nil?
 
-    dungeon = other.is_a?(Dungeon)
-    { id: id, opponent_type: dungeon ? 'dungeon' : 'user', opponent_id: other.id, opponent_name: other.name, opponent_icon: (other.icon if dungeon) }
+    monster_spawn = other.is_a?(MonsterSpawn)
+    { id: id, opponent_type: monster_spawn ? 'monsterSpawn' : 'user', opponent_id: other.id, opponent_name: other.name, opponent_icon: (other.icon if monster_spawn) }
   rescue StandardError => e
     Rails.logger.error "Battle ##{id} (user #{user.id}): can't read the opponent. #{e.class}: #{e.message.truncate(500)}"
     { id: id, opponent_type: nil, opponent_id: nil, opponent_name: nil, opponent_icon: nil }
@@ -114,7 +114,7 @@ class Battle < ApplicationRecord
     raise ArgumentError, 'the winner must be a participant' unless winner.nil? || participants.include?(winner)
 
     now = Time.current
-    callers_participants = participants.compact # The opponent can be gone (a deleted dungeon)
+    callers_participants = participants.compact # The opponent can be gone (a deleted monster spawn)
     ConditionLocks.lock!(callers_participants) do |locked|
       # Participants first, then the battle: the same order as an action, which locks them before it writes to the battle
       battle = Battle.lock.find(id)
@@ -136,9 +136,9 @@ class Battle < ApplicationRecord
       )
       battle.save!(validate: false) # The opponent may no longer exist; everything set here is checked above
       # Whatever the reason the battle ended, a player at 0 HP is dead now (Mortal)
-      down.each { |user| user.die_without_lock!(battle: battle, dungeon: locked_participants.grep(Dungeon).first) }
+      down.each { |user| user.die_without_lock!(battle: battle, monster_spawn: locked_participants.grep(MonsterSpawn).first) }
       # Normally HpLedger has done this already, but not if the HP was set to 0 some other way
-      locked_participants.grep(Dungeon).each { |dungeon| reason == 'won' && winner == player ? dungeon.defeated_by_win! : dungeon.defeated_if_down! }
+      locked_participants.grep(MonsterSpawn).each { |monster_spawn| reason == 'won' && winner == player ? monster_spawn.defeated_by_win! : monster_spawn.defeated_if_down! }
 
       locked_participants.each { |participant| HpLedger.refresh_hp!(participant) }
       callers_participants.zip(locked_participants) { |participant, copy| participant.sync_from_locked!(copy) }
@@ -146,13 +146,13 @@ class Battle < ApplicationRecord
     reload
   end
 
-  # Pays for a win against a dungeon and returns what to store in `rewards`, nil if there is nothing to pay for.
+  # Pays for a win against a monster spawn and returns what to store in `rewards`, nil if there is nothing to pay for.
   # For end!, which holds the locks and runs once per battle.
   def grant_rewards!(reason, winner, locked_participants)
-    dungeon = locked_participants.grep(Dungeon).first
-    return unless reason == 'won' && dungeon && winner == player
+    monster_spawn = locked_participants.grep(MonsterSpawn).first
+    return unless reason == 'won' && monster_spawn && winner == player
 
-    BattleRewards.new(self, player: locked_participants.grep(User).first, dungeon: dungeon).grant!
+    BattleRewards.new(self, player: locked_participants.grep(User).first, monster_spawn: monster_spawn).grant!
   end
 
   # What the player's death in this battle cost, nil if they survived it
@@ -174,7 +174,7 @@ class Battle < ApplicationRecord
   def release_condition!(participant, condition, now)
     return condition.destroy! if condition.battle_end_rule == 'remove'
 
-    condition.resume!(now) unless participant.conditions_paused? # A dungeon: real time from now on
+    condition.resume!(now) unless participant.conditions_paused? # A monster_spawn: real time from now on
     existing = same_condition_outside_battle(participant, condition)
     # One that does nothing (Condition#usable?) must not swallow one that does
     return condition.destroy! if existing && !condition.usable?
@@ -237,7 +237,7 @@ class Battle < ApplicationRecord
   end
 
   def must_have_active_opponent
-    return unless opponent.is_a?(Dungeon)
+    return unless opponent.is_a?(MonsterSpawn)
 
     errors.add(:opponent, :defeated, message: 'is already defeated') if opponent.defeated?
     errors.add(:opponent, :expired, message: 'has expired') if opponent.expired?

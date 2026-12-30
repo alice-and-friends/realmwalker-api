@@ -3,11 +3,11 @@
 class BattleHelper2
   BattleResult = Struct.new(:user_won, :user_died, :monster_died)
 
-  def initialize(dungeon, user)
-    throw('Not a dungeon') unless dungeon.instance_of?(Dungeon)
+  def initialize(monster_spawn, user)
+    throw('Not a monster spawn') unless monster_spawn.instance_of?(MonsterSpawn)
     throw('Not a user') unless user.instance_of?(User)
-    @dungeon = dungeon
-    @monster = dungeon.monster
+    @monster_spawn = monster_spawn
+    @monster = monster_spawn.monster
     @user = user
   end
 
@@ -20,7 +20,7 @@ class BattleHelper2
     # Bonuses
     equipment_attack_base = @user.equipped_items.sum('items.attack_bonus')
     equipment_attack_classification_bonus = @user.equipped_items.where(
-      'items.classification_attack_bonus': @dungeon.monster.classification,
+      'items.classification_attack_bonus': @monster_spawn.monster.classification,
     ).sum('items.attack_bonus')
     equipment_attack_total = equipment_attack_base + equipment_attack_classification_bonus
     no_weapon_penalty = 0

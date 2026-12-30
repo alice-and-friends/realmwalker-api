@@ -11,7 +11,7 @@ class Api::V1::DeadPlayerLockdownTest < ActionDispatch::IntegrationTest
     base#create
     battles#create
     daily_rewards#claim
-    dungeons#search
+    monster_spawns#search
     inventory#set_equipped
     inventory#split
     inventory#combine
@@ -106,8 +106,8 @@ class Api::V1::DeadPlayerLockdownTest < ActionDispatch::IntegrationTest
     offer = npc.trade_offers.joins(:item).find_by!('items.name': 'Leather Armor')
     renewable = generate_test_renewable
     renewable.inventory_items.create!(item: Item.find_by!(name: 'Shortsword')) if renewable.inventory_items.empty?
-    dungeon = Dungeon.create!
-    dungeon.defeated!
+    monster_spawn = MonsterSpawn.create!
+    monster_spawn.defeated!
     equipped = @user.gain_item(Item.find_by!(name: 'Shortsword'))
     equipped.update!(is_equipped: true)
     emerald = Item.find_by!(name: 'Small Emerald')
@@ -115,7 +115,7 @@ class Api::V1::DeadPlayerLockdownTest < ActionDispatch::IntegrationTest
     writes = {
       sell: ["/api/v1/npcs/#{npc.id}/trade_offers/#{offer.id}/sell", {}],
       collect: ["/api/v1/renewables/#{renewable.id}/collect_all", {}],
-      search: ["/api/v1/dungeons/#{dungeon.id}/search", {}],
+      search: ["/api/v1/monster_spawns/#{monster_spawn.id}/search", {}],
       unequip: ['/api/v1/inventory/set_equipped', { item_id: equipped.id, equipped: false }],
       split: ['/api/v1/inventory/split', { item_id: stack.id, amount: 1 }],
       combine: ['/api/v1/inventory/combine', { item_id: stack.id, with_id: other.id }],
@@ -123,7 +123,7 @@ class Api::V1::DeadPlayerLockdownTest < ActionDispatch::IntegrationTest
     @user.gain_item(offer.item)
     state = lambda do
       [@user.inventory.reload.gold, @user.inventory_items.reload.pluck(:id).sort, renewable.inventory_items.reload.count,
-       DungeonSearch.where(user: @user).count, equipped.reload.is_equipped,]
+       MonsterSpawnSearch.where(user: @user).count, equipped.reload.is_equipped,]
     end
 
     die!
@@ -158,7 +158,7 @@ class Api::V1::DeadPlayerLockdownTest < ActionDispatch::IntegrationTest
   end
 
   test 'a player at 0 HP in an ongoing battle is not dead yet and can finish it' do
-    battle = Battle.start!(@user, Dungeon.create!)
+    battle = Battle.start!(@user, MonsterSpawn.create!)
     die!
     post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
     assert_response :ok
@@ -191,17 +191,17 @@ class Api::V1::DeathAfterBattleTest < ActionDispatch::IntegrationTest
     @user.gain_item(offer.item)
     @renewable = generate_test_renewable
     @renewable.inventory_items.create!(item: Item.find_by!(name: 'Shortsword'))
-    @searchable = Dungeon.create!
+    @searchable = MonsterSpawn.create!
     @searchable.defeated!
     @writes = {
       'collect' => "/api/v1/renewables/#{@renewable.id}/collect_all",
-      'search' => "/api/v1/dungeons/#{@searchable.id}/search",
+      'search' => "/api/v1/monster_spawns/#{@searchable.id}/search",
       'trade' => "/api/v1/npcs/#{npc.id}/trade_offers/#{offer.id}/sell",
     }
 
-    dungeon = Dungeon.create!
-    battle = Battle.start!(@user, dungeon)
-    @user.apply_condition!('poison', source: dungeon, battle: battle)
+    monster_spawn = MonsterSpawn.create!
+    battle = Battle.start!(@user, monster_spawn)
+    @user.apply_condition!('poison', source: monster_spawn, battle: battle)
     @user.update_columns(hp: 1)
     post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
     assert_response :ok
@@ -214,7 +214,7 @@ class Api::V1::DeathAfterBattleTest < ActionDispatch::IntegrationTest
   end
 
   def world
-    [@user.inventory.reload.gold, @renewable.inventory_items.reload.count, DungeonSearch.where(user: @user).count]
+    [@user.inventory.reload.gold, @renewable.inventory_items.reload.count, MonsterSpawnSearch.where(user: @user).count]
   end
 
   %w[collect search trade].each do |name|

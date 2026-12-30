@@ -9,8 +9,8 @@ class ConditionsReportTest < ActiveSupport::TestCase
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     Timecop.freeze(@t0)
     @player = generate_test_user
-    @dragon = Dungeon.create!
-    @wolf = Dungeon.create!
+    @dragon = MonsterSpawn.create!
+    @wolf = MonsterSpawn.create!
   end
 
   teardown do

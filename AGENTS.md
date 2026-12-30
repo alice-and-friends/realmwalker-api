@@ -93,7 +93,7 @@ Learned while debugging the client connection on 2026-12-13.
 
 - `lib/seeds/geographies/_convert_to_csv.py` **runs `git add` and `git commit` itself** after converting a `.osm.pbf` file. Don't run it casually.
 - `lib/seeds/geographies/` holds very large files: CSVs up to about 86 MB and `.osm.pbf` files up to 1.3 GB. Don't read or stage it wholesale.
-- Users and `realm_locations` (dungeons, NPCs and other map objects) use UUID primary keys. Most other tables use bigint. Polymorphic references to users or dungeons must therefore be `type: :uuid`. The `actions` table got this wrong until migration 701 (branch `fix/actions-uuid-references`).
+- Users and `realm_locations` (monster spawns, NPCs and other map objects) use UUID primary keys. Most other tables use bigint. Polymorphic references to users or monster spawns must therefore be `type: :uuid`. The `actions` table got this wrong until migration 701 (branch `fix/actions-uuid-references`).
 - The `Geolocation` request header is `"<latitude> <longitude>"`. The `?debug` parameter forces a fixed location in Oslo.
 - Turn-based combat is in `main` since 2026-12-26 (merged from `wip/turnbased-combat`), so start new combat work from `main`. Keep `turnbased` (the old battle narrator) and `turnbased-take2`. `development`, `staging` and `production` also exist, but are old.
 
@@ -105,8 +105,12 @@ Learned while debugging the client connection on 2026-12-13.
   - In tests, `authorize` returns `User.first` and skips auth entirely, so the auth path has no test coverage.
   - Client-side notes are in `~/code/realmwalker/client/AGENTS.md` under Future work.
 
+## Naming
+- A single monster on the map is a `MonsterSpawn`. Older commits and notes call it a "dungeon" (renamed 2026-12-30), and
+  Alice may later use "Dungeon" for a group of MonsterSpawns. Old migrations keep the old word.
+
 ## Item stacks
 `inventory_items.quantity` holds how many of a stackable item (`items.stackable`) a row is. Only players and bases stack
-(`Inventory#holds_stacks?`); renewables and dungeons keep their rows. Add items with `Inventory#receive` or
+(`Inventory#holds_stacks?`); renewables and monster spawns keep their rows. Add items with `Inventory#receive` or
 `Inventory#take_in`, and use them up with `InventoryItem#take!`, never `create!`/`destroy!`, or stacks don't form or
 vanish whole. Count with `sum(:quantity)`, not `count`.

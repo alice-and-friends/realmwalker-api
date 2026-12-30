@@ -30,11 +30,11 @@ class LootGenerator
     @player = player
   end
 
-  def set_dungeon(dungeon)
-    @dungeon = dungeon
-    @monster_classification = @dungeon.monster.classification
-    @gold_range = GOLD_RANGES[@dungeon.level]
-    set_loot_table(@dungeon.monster.lootable_items)
+  def set_monster_spawn(monster_spawn)
+    @monster_spawn = monster_spawn
+    @monster_classification = @monster_spawn.monster.classification
+    @gold_range = GOLD_RANGES[@monster_spawn.level]
+    set_loot_table(@monster_spawn.monster.lootable_items)
   end
 
   def set_loot_table(loot_table)
@@ -47,25 +47,25 @@ class LootGenerator
   end
 
   # For the loot of a won battle: what dead players lost there stays for whoever searches the site first
-  def leave_dungeon_inventory!
-    @leave_dungeon_inventory = true
+  def leave_monster_spawn_inventory!
+    @leave_monster_spawn_inventory = true
   end
 
   # Returns a loot container, with a small chance of extra contents from a second generated container
   def generate_loot
     raise 'must set player before generating loot' unless @player.instance_of? User
 
-    raise 'must set dungeon before generating loot' unless @dungeon.instance_of? Dungeon
+    raise 'must set monster spawn before generating loot' unless @monster_spawn.instance_of? MonsterSpawn
 
     loot = generate_loot_single_set
 
     # Apply the chance of an additional loot roll based on player loot bonus
     loot.merge(generate_loot_single_set) if !@reduced_mode && rand <= @player.loot_bonus
 
-    # Dungeon bonus: Add whatever is in the dungeon's inventory, once
-    if @dungeon.inventory && !@leave_dungeon_inventory
-      loot.merge(@dungeon.inventory.as_loot_container)
-      @dungeon.inventory.destroy!
+    # Monster spawn bonus: Add whatever is in the monster spawn's inventory, once
+    if @monster_spawn.inventory && !@leave_monster_spawn_inventory
+      loot.merge(@monster_spawn.inventory.as_loot_container)
+      @monster_spawn.inventory.destroy!
     end
 
     loot
@@ -142,7 +142,7 @@ class LootGenerator
 
   # Returns a random amount of gold
   def random_gold_amount
-    return 0 unless @dungeon.monster.drops_gold
+    return 0 unless @monster_spawn.monster.drops_gold
 
     # Check if gold should be dropped based on a 90% chance (10% chance of no gold), or 75% in reduced mode (25% chance of no gold)
     chance_of_gold = @reduced_mode ? 0.75 : 0.9

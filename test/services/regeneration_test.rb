@@ -13,7 +13,7 @@ class RegenerationTest < ActiveSupport::TestCase
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @player = generate_test_user
     @player.update_columns(hp: 50, max_hp: 100)
-    @dragon = Dungeon.create!
+    @dragon = MonsterSpawn.create!
   end
 
   teardown do
@@ -239,7 +239,7 @@ class RegenerationTest < ActiveSupport::TestCase
     assert_in_delta 12.5 / 60, @player.reload.hp_regen_progress, 1e-6
   end
 
-  test 'dungeons do not regenerate' do
+  test 'monster spawns do not regenerate' do
     @dragon.update_columns(hp: 100, max_hp: 200)
     settle(@dragon)
     Timecop.freeze(@t0 + 24.hours)

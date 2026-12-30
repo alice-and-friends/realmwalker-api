@@ -109,14 +109,14 @@ class Api::V1::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'says which battle I am in, until it ends' do
-    dungeon = Dungeon.create!
+    monster_spawn = MonsterSpawn.create!
     me, other = me_and_another
-    Battle.start!(other, Dungeon.create!)
+    Battle.start!(other, MonsterSpawn.create!)
     assert_nil my_battle
 
-    battle = Battle.start!(me, dungeon)
-    expected = { 'id' => battle.id, 'opponentType' => 'dungeon', 'opponentId' => dungeon.id, 'opponentName' => dungeon.name,
-                 'opponentIcon' => dungeon.monster.name.gsub(/[\s_]+/, '-').downcase }
+    battle = Battle.start!(me, monster_spawn)
+    expected = { 'id' => battle.id, 'opponentType' => 'monsterSpawn', 'opponentId' => monster_spawn.id, 'opponentName' => monster_spawn.name,
+                 'opponentIcon' => monster_spawn.monster.name.gsub(/[\s_]+/, '-').downcase }
     assert_equal expected, my_battle
     patch '/api/v1/users/me', headers: generate_headers, params: { user: { display_name: 'Bubblegum' } }
     assert_equal expected, response.parsed_body['battle']
@@ -126,7 +126,7 @@ class Api::V1::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'a battle whose opponent cannot be read still has its id, so it can be left' do
-    battle = Battle.start!(User.first, Dungeon.create!)
+    battle = Battle.start!(User.first, MonsterSpawn.create!)
     gone = { opponent_id: SecureRandom.uuid }
     nonsense = { opponent_type: 'Nonsense' }
     [gone, nonsense].each do |broken|
@@ -157,7 +157,7 @@ class Api::V1::UsersControllerTest < ActionDispatch::IntegrationTest
 
   test 'the battle I died in is over' do
     user = User.first
-    battle = Battle.start!(user, Dungeon.create!)
+    battle = Battle.start!(user, MonsterSpawn.create!)
     user.update_columns(hp: 0)
     battle.end!(reason: 'lost')
     assert_nil my_battle
@@ -165,7 +165,7 @@ class Api::V1::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'refuses to respawn me during a battle' do
-    Battle.start!(User.first, Dungeon.create!)
+    Battle.start!(User.first, MonsterSpawn.create!)
     post '/api/v1/users/me/respawn', headers: generate_headers
     assert_response :conflict
     assert_equal({ 'error' => 'in_battle' }, response.parsed_body)

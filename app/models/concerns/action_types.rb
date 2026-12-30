@@ -9,7 +9,7 @@ module ActionTypes
   class UnknownActionType < ArgumentError; end
 
   # weapon: for a player's basic attacks. 'required' or 'forbidden': exactly one of them is possible, with or without a
-  # weapon equipped. A dungeon has no gear, so it doesn't matter for its moves.
+  # weapon equipped. A monster spawn has no gear, so it doesn't matter for its moves.
   # monster_only: an ability, which players don't get (Monster#abilities)
   Definition = Struct.new(:key, :name, :description, :targets, :item_name, :effects, :hit_chances,
                           :battle_only, :weapon, :monster_only, keyword_init: true,) do
@@ -115,7 +115,7 @@ module ActionTypes
   # with their damage types (TypedText). One with FORMULA damage starts with "Deals damage", where the numbers go
   # (#description_with).
   RAW_DEFINITIONS = {
-    # With the equipped weapon's attack and ability. Also what every dungeon does, with its monster's damage.
+    # With the equipped weapon's attack and ability. Also what every monster spawn does, with its monster's damage.
     'basic_attack' => {
       name: 'Attack',
       description: TypedText.new('Deals damage'), # In battle with the numbers: #description_against

@@ -16,10 +16,10 @@ class BattleRewardsTest < ActiveSupport::TestCase
     Timecop.freeze(@t0)
     @killer = generate_test_user
     @other = generate_test_user
-    @dungeon = Dungeon.create!(level: 3)
-    [@killer, @other, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
-    @xp = @dungeon.monster.xp
-    @battle = Battle.start!(@killer, @dungeon)
+    @monster_spawn = MonsterSpawn.create!(level: 3)
+    [@killer, @other, @monster_spawn].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
+    @xp = @monster_spawn.monster.xp
+    @battle = Battle.start!(@killer, @monster_spawn)
   end
 
   teardown do
@@ -31,7 +31,7 @@ class BattleRewardsTest < ActiveSupport::TestCase
   end
 
   def kill!
-    @dungeon.update_columns(hp: 1)
+    @monster_spawn.update_columns(hp: 1)
     play(@battle, 'basic_attack', 'hit')
   end
 
@@ -54,9 +54,9 @@ class BattleRewardsTest < ActiveSupport::TestCase
 
   test 'a helper gets the full XP too, on their next move, even if that is fleeing' do
     %w[basic_attack flee].each do |move|
-      @dungeon.update_columns(hp: 100, status: 'active', defeated_at: nil)
-      @battle = Battle.start!(@killer, @dungeon) unless @battle.battle_ongoing?
-      helping = Battle.start!(@other, @dungeon)
+      @monster_spawn.update_columns(hp: 100, status: 'active', defeated_at: nil)
+      @battle = Battle.start!(@killer, @monster_spawn) unless @battle.battle_ongoing?
+      helping = Battle.start!(@other, @monster_spawn)
       play(helping, 'basic_attack', 'hit', 'miss')
       later
       kill!
@@ -69,36 +69,36 @@ class BattleRewardsTest < ActiveSupport::TestCase
   end
 
   test 'poison alone is help' do
-    helping = Battle.start!(@other, @dungeon)
-    @dungeon.apply_condition!('poison', source: @other, battle: helping)
+    helping = Battle.start!(@other, @monster_spawn)
+    @monster_spawn.apply_condition!('poison', source: @other, battle: helping)
     play(helping, 'basic_attack', 'miss', 'miss')
     kill!
     play(helping, 'basic_attack')
     assert_equal [@xp, @xp], gained(@other, helping)
   end
 
-  test 'poison from before the battle counts only if it hurt the dungeon during the battle' do
-    @dungeon.apply_condition!('poison', source: @other)
+  test 'poison from before the battle counts only if it hurt the monster spawn during the battle' do
+    @monster_spawn.apply_condition!('poison', source: @other)
     later 65
-    @dungeon.settle!
-    helping = Battle.start!(@other, @dungeon)
+    @monster_spawn.settle!
+    helping = Battle.start!(@other, @monster_spawn)
     kill!
     play(helping, 'basic_attack')
     assert_equal [0, 0], gained(@other, helping)
 
-    @dungeon.update_columns(hp: 100, status: 'active', defeated_at: nil)
+    @monster_spawn.update_columns(hp: 100, status: 'active', defeated_at: nil)
     later
-    @battle = Battle.start!(@killer, @dungeon)
-    helping = Battle.start!(@other, @dungeon)
+    @battle = Battle.start!(@killer, @monster_spawn)
+    helping = Battle.start!(@other, @monster_spawn)
     later 60
-    @dungeon.settle!
+    @monster_spawn.settle!
     kill!
     play(helping, 'basic_attack')
     assert_equal [@xp, @xp], gained(@other, helping)
   end
 
   test 'a bystander who did no damage wins, with 0 XP' do
-    watching = Battle.start!(@other, @dungeon)
+    watching = Battle.start!(@other, @monster_spawn)
     play(watching, 'basic_attack', 'miss', 'miss')
     play(watching, 'cleanse', 'miss', 'miss')
     kill!
@@ -108,8 +108,8 @@ class BattleRewardsTest < ActiveSupport::TestCase
     assert_equal 0, @other.reload.xp
   end
 
-  test 'a cost the player pays is not damage to the dungeon' do
-    watching = Battle.start!(@other, @dungeon)
+  test 'a cost the player pays is not damage to the monster spawn' do
+    watching = Battle.start!(@other, @monster_spawn)
     play(watching, 'blood_maledict', 'miss', 'miss')
     assert_operator @other.reload[:hp], :<, 100
     kill!
@@ -118,11 +118,11 @@ class BattleRewardsTest < ActiveSupport::TestCase
   end
 
   test 'whoever fled before the defeat gets nothing, and their old damage does not count in a new battle' do
-    fled = Battle.start!(@other, @dungeon)
+    fled = Battle.start!(@other, @monster_spawn)
     play(fled, 'venom_strike', 'hit', 'miss')
     play(fled, 'flee')
     later
-    again = Battle.start!(@other, @dungeon)
+    again = Battle.start!(@other, @monster_spawn)
     kill!
     assert_equal [0, nil], gained(@other, fled)
     play(again, 'basic_attack')
@@ -134,7 +134,7 @@ class BattleRewardsTest < ActiveSupport::TestCase
     play(@battle, 'basic_attack', 'hit', 'hit')
     assert_equal ['lost', nil], [@battle.reload.end_reason, @battle.rewards]
 
-    battle = Battle.start!(@other, @dungeon)
+    battle = Battle.start!(@other, @monster_spawn)
     play(battle, 'basic_attack', 'hit', 'miss')
     battle.abandon!
     assert_equal [0, nil], gained(@other, battle)
@@ -142,7 +142,7 @@ class BattleRewardsTest < ActiveSupport::TestCase
 
   test 'a winner who is dead gets no XP' do
     play(@battle, 'basic_attack', 'hit', 'miss')
-    [@killer, @dungeon].each { |entity| entity.update_columns(hp: 0) }
+    [@killer, @monster_spawn].each { |entity| entity.update_columns(hp: 0) }
     play(@battle, 'basic_attack')
     assert_not @battle.reload.rewards.key?('loot')
     assert_equal ['won', 0], [@battle.reload.end_reason, @battle.rewards['xp_gained']]
@@ -154,8 +154,8 @@ class BattleRewardsTest < ActiveSupport::TestCase
   # The monster drops this in every roll, and gold
   def drops!
     @crystal = Item.always.first!
-    @dungeon.monster.lootable_items = [@crystal]
-    @dungeon.monster.update_columns(drops_gold: true)
+    @monster_spawn.monster.lootable_items = [@crystal]
+    @monster_spawn.monster.update_columns(drops_gold: true)
   end
 
   # What the player has now: gold, and how many crystals
@@ -178,10 +178,10 @@ class BattleRewardsTest < ActiveSupport::TestCase
 
   test 'every player who helped gets loot of their own, others get none' do
     drops!
-    helping = Battle.start!(@other, @dungeon)
+    helping = Battle.start!(@other, @monster_spawn)
     play(helping, 'basic_attack', 'hit', 'miss')
     bystander = generate_test_user
-    watching = Battle.start!(bystander, @dungeon)
+    watching = Battle.start!(bystander, @monster_spawn)
     kill!
     [helping, watching].each { |battle| play(battle, 'basic_attack') }
     assert_equal([1, 1, 0], [@killer, @other, bystander].map { |player| owns(player).last })
@@ -190,18 +190,18 @@ class BattleRewardsTest < ActiveSupport::TestCase
 
   test 'a monster that carried nothing gives empty loot' do
     drops!
-    @dungeon.monster.lootable_items = []
-    @dungeon.monster.update_columns(drops_gold: false)
+    @monster_spawn.monster.lootable_items = []
+    @monster_spawn.monster.update_columns(drops_gold: false)
     assert_no_difference(-> { InventoryTransaction.count }) { kill! }
     assert_equal({ 'empty' => true, 'gold' => 0, 'items' => [] }, loot_of(@battle))
   end
 
   test 'what a dead player lost stays for whoever searches the site first' do
     drops!
-    lost = InventoryItem.create!(item: Item.find_by!(name: 'Amulet of Loss'), inventory: @dungeon.inventory)
+    lost = InventoryItem.create!(item: Item.find_by!(name: 'Amulet of Loss'), inventory: @monster_spawn.inventory)
     kill!
     assert_equal [@crystal.id], loot_of(@battle)['items'].pluck('id')
-    first, second = [@other, @killer].map { |player| Dungeon.find(@dungeon.id).handle_search_by(player).items }
+    first, second = [@other, @killer].map { |player| MonsterSpawn.find(@monster_spawn.id).handle_search_by(player).items }
     assert_includes first, lost.item
     assert_not_includes second, lost.item
   end

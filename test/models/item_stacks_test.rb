@@ -64,7 +64,7 @@ class ItemStacksTest < ActiveSupport::TestCase
     assert_equal 3, @user.inventory_count_by_item_id(@emerald.id)
   end
 
-  test 'a stack left in a dungeon is all there to be looted' do
+  test 'a stack left in a monster spawn is all there to be looted' do
     3.times { @user.gain_item @emerald }
     emeralds = @user.inventory.as_loot_container.items.count { |item| item == @emerald }
     assert_operator emeralds, :>=, 3

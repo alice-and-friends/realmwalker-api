@@ -14,9 +14,9 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     Timecop.freeze(Time.zone.parse('2026-01-01 12:00:00'))
     @user, @other_user = User.order(:id).first(2) # The API user in tests is the first one, so don't create more
     equip_shortsword(@user)
-    @dungeon = Dungeon.create!
-    @dungeon.update_columns(name: 'Cave Troll')
-    [@user, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
+    @monster_spawn = MonsterSpawn.create!
+    @monster_spawn.update_columns(name: 'Cave Troll')
+    [@user, @monster_spawn].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
   end
 
   teardown do
@@ -27,7 +27,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     response.parsed_body
   end
 
-  def start(opponent = @dungeon, type: 'Dungeon')
+  def start(opponent = @monster_spawn, type: 'MonsterSpawn')
     post '/api/v1/battles', params: { battle: { opponentType: type, opponentId: opponent.id } }, headers: generate_headers, as: :json
   end
 
@@ -58,16 +58,16 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'refuses a second battle against someone else' do
     battle = started_battle
-    start(Dungeon.create!)
+    start(MonsterSpawn.create!)
     assert_response :conflict
     assert_equal({ 'error' => 'already_in_battle', 'battleId' => battle.id }, json)
   end
 
   test 'says why a battle cannot start' do
-    { 'opponent_down' => -> { @dungeon.update_columns(hp: 0) },
-      'opponent_defeated' => -> { @dungeon.update_columns(status: 'defeated', defeated_at: Time.current) },
-      'opponent_expired' => -> { @dungeon.update_columns(status: 'expired') } }.each do |reason, arrange|
-      [@user, @dungeon].each { |entity| entity.update_columns(hp: 100) }
+    { 'opponent_down' => -> { @monster_spawn.update_columns(hp: 0) },
+      'opponent_defeated' => -> { @monster_spawn.update_columns(status: 'defeated', defeated_at: Time.current) },
+      'opponent_expired' => -> { @monster_spawn.update_columns(status: 'expired') } }.each do |reason, arrange|
+      [@user, @monster_spawn].each { |entity| entity.update_columns(hp: 100) }
       arrange.call
       start
       assert_response :unprocessable_entity
@@ -84,7 +84,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, Battle.count
   end
 
-  test 'only against an existing dungeon' do
+  test 'only against an existing monster spawn' do
     start(@other_user, type: 'User')
     assert_response :unprocessable_entity
     start(@other_user)
@@ -96,7 +96,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
   test 'shows the battle' do
     battle = started_battle
     potion = @user.gain_item(Item.find_by!(name: 'Health Potion'))
-    @dungeon.apply_condition!('poison', source: @user, battle: battle, stacks: 2)
+    @monster_spawn.apply_condition!('poison', source: @user, battle: battle, stacks: 2)
     get "/api/v1/battles/#{battle.id}", headers: generate_headers
     assert_response :ok
 
@@ -105,10 +105,10 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [battle.id, 'ongoing', nil, nil, nil, 1, nil, []],
                  shown.values_at('id', 'status', 'endReason', 'endedAt', 'rewards', 'turn', 'winner', 'log')
     assert_equal({ 'id' => @user.id, 'name' => @user.name, 'level' => @user.level, 'hp' => 100, 'maxHp' => 100, 'conditions' => [] }, shown['player'])
-    assert_equal({ 'id' => @dungeon.id, 'name' => 'Cave Troll', 'level' => @dungeon.level, 'hp' => 100, 'maxHp' => 100,
+    assert_equal({ 'id' => @monster_spawn.id, 'name' => 'Cave Troll', 'level' => @monster_spawn.level, 'hp' => 100, 'maxHp' => 100,
                    'conditions' => [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'damageType' => 'poison', 'stacks' => 2, 'expiresInSeconds' => nil,
                                      'nextTickInSeconds' => nil, 'damagePerTick' => 6, 'blocksRegeneration' => false, 'turnsLeft' => 10 }],
-                   'icon' => @dungeon.monster.name.downcase.tr(' ', '-') }, shown['opponent'])
+                   'icon' => @monster_spawn.monster.name.downcase.tr(' ', '-') }, shown['opponent'])
     assert_equal %w[basic_attack venom_strike blood_maledict health_potion cleanse flee], shown['availableActions'].pluck('key')
     assert_equal({ 'key' => 'health_potion', 'name' => 'Health Potion', 'description' => 'Heals 25 HP',
                    'descriptionParts' => [{ 'text' => 'Heals ' }, { 'text' => '25 HP', 'damageType' => 'healing' }],
@@ -139,14 +139,14 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'both sides are settled before they are shown' do
     battle = started_battle
-    @dungeon.apply_condition!('poison', source: @user) # From outside the battle: real time
+    @monster_spawn.apply_condition!('poison', source: @user) # From outside the battle: real time
     Timecop.freeze(Time.current + 2.minutes)
     get "/api/v1/battles/#{battle.id}", headers: generate_headers
     assert_equal 94, json['battle']['opponent']['hp']
   end
 
   test "someone else's battle is not found" do
-    battle = Battle.start!(@other_user, @dungeon)
+    battle = Battle.start!(@other_user, @monster_spawn)
     get "/api/v1/battles/#{battle.id}", headers: generate_headers
     assert_response :not_found
     act(battle, 'flee')
@@ -188,12 +188,12 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal first, json
 
-    @dungeon.update_columns(hp: 1)
+    @monster_spawn.update_columns(hp: 1)
     act(battle, 'basic_attack', 'hit', turn: 2)
     last = json
     assert_equal %w[completed won player], last['battle'].values_at('status', 'endReason', 'winner')
     assert_empty last['battle']['availableActions']
-    xp = @dungeon.monster.xp
+    xp = @monster_spawn.monster.xp
     assert_equal xp, last['battle']['rewards']['xpGained']
     assert_equal %w[levelAfter levelBefore loot xpGained], last['battle']['rewards'].keys.sort
     assert_equal Time.current, Time.zone.parse(last['battle']['endedAt'])
@@ -259,7 +259,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'while the player cannot act, skip is the only action' do
     battle = started_battle
-    @user.apply_condition!('test_stun', source: @dungeon, battle: battle)
+    @user.apply_condition!('test_stun', source: @monster_spawn, battle: battle)
     get "/api/v1/battles/#{battle.id}", headers: generate_headers
     assert_equal [{ 'key' => 'skip', 'name' => 'Continue', 'description' => "You can't act this turn",
                     'descriptionParts' => [{ 'text' => "You can't act this turn" }], 'inventoryItemId' => nil,
@@ -295,7 +295,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'abandoning works while a condition prevents acting' do
     battle = started_battle
-    @user.apply_condition!('test_stun', source: @dungeon, battle: battle)
+    @user.apply_condition!('test_stun', source: @monster_spawn, battle: battle)
     act(battle, 'flee')
     assert_response :unprocessable_entity
     abandon(battle)
@@ -315,7 +315,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'abandoning works when settling, the round and the report all fail' do
     battle = started_battle
-    @user.apply_condition!('poison', source: @dungeon, battle: battle)
+    @user.apply_condition!('poison', source: @monster_spawn, battle: battle)
 
     errors = ConditionLocks.stub(:lock!, ->(*) { raise 'broken locks' }) do
       assert_raises(RuntimeError) { @user.settle! }
@@ -331,13 +331,13 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
   test 'a forgotten battle is not in the way of a new one' do
     battle = started_battle
     Timecop.freeze((Battle::TIMEOUT + 1.second).from_now)
-    start(Dungeon.create!)
+    start(MonsterSpawn.create!)
     assert_response :created
     assert_equal 'timed_out', battle.reload.end_reason
     assert_not_equal battle.id, json['battleId']
   end
 
-  test 'a battle whose dungeon is gone can still be abandoned' do
+  test 'a battle whose monster spawn is gone can still be abandoned' do
     battle = started_battle
     battle.update_columns(opponent_id: SecureRandom.uuid)
     post "/api/v1/battles/#{battle.id}/abandon", headers: generate_headers
@@ -350,10 +350,10 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'the actions endpoint refuses moves while in battle' do
     battle = started_battle
-    post '/api/v1/actions', params: { actionIntent: { actionTypeKey: 'basic_attack', targetType: 'Dungeon', targetId: @dungeon.id, battleId: battle.id } },
+    post '/api/v1/actions', params: { actionIntent: { actionTypeKey: 'basic_attack', targetType: 'MonsterSpawn', targetId: @monster_spawn.id, battleId: battle.id } },
                             headers: generate_headers, as: :json
     assert_response :unprocessable_entity
-    assert_equal 100, @dungeon.reload.hp
+    assert_equal 100, @monster_spawn.reload.hp
 
     get '/api/v1/actions', headers: generate_headers
     assert_empty json['availableActions'].pluck('key') & %w[flee skip]

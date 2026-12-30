@@ -18,17 +18,17 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
     equip_shortsword(@user)
     @items_before = @user.inventory_items.ids
     @user_before = @user.attributes.slice('hp', 'max_hp', 'hp_regen_settled_at', 'hp_regen_progress', 'xp', 'level')
-    @dungeon = Dungeon.create!(level: 1) # The XP of the strongest monsters is over the maximum a player can have
-    @drops_before = @dungeon.monster.lootable_items.to_a
-    [@user, @dungeon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
-    @battle = Battle.start!(@user, @dungeon)
+    @monster_spawn = MonsterSpawn.create!(level: 1) # The XP of the strongest monsters is over the maximum a player can have
+    @drops_before = @monster_spawn.monster.lootable_items.to_a
+    [@user, @monster_spawn].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
+    @battle = Battle.start!(@user, @monster_spawn)
   end
 
   teardown do
-    Condition.where(subject: [@user, @dungeon]).delete_all
+    Condition.where(subject: [@user, @monster_spawn]).delete_all
     @battle.reload.destroy!
-    @dungeon.monster.lootable_items = @drops_before # Or later tests find other drops than in the sheets
-    Dungeon.find_by(id: @dungeon.id)&.destroy!
+    @monster_spawn.monster.lootable_items = @drops_before # Or later tests find other drops than in the sheets
+    MonsterSpawn.find_by(id: @monster_spawn.id)&.destroy!
     @user.inventory.reload.update_columns(gold: @gold_before)
     @user.inventory_items.delete_all
     @user.reload.update_columns(@user_before.merge('conditions_paused_at' => nil))
@@ -51,7 +51,7 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
 
   # Holds a row's lock until every request waits for a lock, so each has already read what it reads before that. Then
   # runs `change` and lets them go on. Returns the answers.
-  def at_once(*requests, hold: @dungeon, change: nil)
+  def at_once(*requests, hold: @monster_spawn, change: nil)
     threads = nil
     hold.class.transaction do
       hold.class.lock.find(hold.id)
@@ -94,12 +94,12 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
     BattleRoundResolver.stub(:new, ->(*args, **options) { original.call(*args, **options, rng: FixedRolls.new('hit', 'hit')) }, &block)
   end
 
-  test 'an expiry job that starts while the dungeon is being defeated leaves it defeated' do
-    @dungeon.schedule_expiration!
-    job_id = @dungeon.expiry_job_id
-    job = ->(_session) { DungeonExpirationWorker.new.tap { |worker| worker.jid = job_id }.perform(@dungeon.id) }
-    at_once(job, change: -> { Dungeon.find(@dungeon.id).defeated! })
-    assert_equal ['defeated', nil], Dungeon.find(@dungeon.id).then { |dungeon| [dungeon.status, dungeon.expiry_job_id] }
+  test 'an expiry job that starts while the monster spawn is being defeated leaves it defeated' do
+    @monster_spawn.schedule_expiration!
+    job_id = @monster_spawn.expiry_job_id
+    job = ->(_session) { MonsterSpawnExpirationWorker.new.tap { |worker| worker.jid = job_id }.perform(@monster_spawn.id) }
+    at_once(job, change: -> { MonsterSpawn.find(@monster_spawn.id).defeated! })
+    assert_equal ['defeated', nil], MonsterSpawn.find(@monster_spawn.id).then { |monster_spawn| [monster_spawn.status, monster_spawn.expiry_job_id] }
   end
 
   test 'the same turn sent twice at once gets the same answer twice' do
@@ -112,15 +112,15 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
   end
 
   test 'also when it ends the battle' do
-    @dungeon.update_columns(hp: 1)
-    @dungeon.monster.lootable_items = [Item.always.first!]
+    @monster_spawn.update_columns(hp: 1)
+    @monster_spawn.monster.lootable_items = [Item.always.first!]
     answers = with_hits { at_once(method(:strike), method(:strike)) }
 
     full_hp = User.max_hp_for_level(@user.reload.level) # The win can give levels, and the HP that comes with them
     assert_equal([[full_hp, 0], [full_hp, 0]], answers.map { |answer| shown(answer)['hp'] })
     assert_equal shown(answers.first), shown(answers.second)
     assert_equal(%w[won won], answers.map { |answer| answer['battle']['endReason'] })
-    assert_equal @dungeon.monster.xp, @user.reload.xp - @user_before['xp']
+    assert_equal @monster_spawn.monster.xp, @user.reload.xp - @user_before['xp']
     loot = answers.first['battle']['rewards']['loot']
     assert_equal [loot['gold'], [Item.always.first!.id]], [@user.inventory.reload.gold - @gold_before, gained_items.pluck(:item_id)]
     assert_equal gained_items.pluck(:item_id), loot['items'].pluck('id')
@@ -128,12 +128,12 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
 
   test 'a battle site searched twice at once gives its finds once' do
     @battle.abandon!
-    @dungeon.reload.defeated!
+    @monster_spawn.reload.defeated!
     lost = Item.find_by!(name: 'Amulet of Loss')
-    InventoryItem.create!(item: lost, inventory: @dungeon.inventory)
-    @dungeon.monster.lootable_items = []
+    InventoryItem.create!(item: lost, inventory: @monster_spawn.inventory)
+    @monster_spawn.monster.lootable_items = []
     search = lambda do |session|
-      session.post "/api/v1/dungeons/#{@dungeon.id}/search", headers: generate_headers
+      session.post "/api/v1/monster_spawns/#{@monster_spawn.id}/search", headers: generate_headers
       session.response.status
     end
     assert_equal [200, 403], at_once(search, search).sort
@@ -147,17 +147,17 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
     assert_equal [2, [95, 95]], shown(answer).values_at('turn', 'hp')
   end
 
-  # The poison makes the dungeon's settling wait for the round, after the player and the battle were read
+  # The poison makes the monster spawn's settling wait for the round, after the player and the battle were read
   test 'showing the battle while a round is played shows it before or after the round, not half' do
-    @dungeon.apply_condition!('poison', source: @user)
+    @monster_spawn.apply_condition!('poison', source: @user)
     play_turn = -> { with_hits { @battle.take_turn!(action_type_key: 'basic_attack', turn: 1) } }
     answer = at_once(method(:show), change: play_turn).first
     assert_equal [2, [95, 95]], shown(answer).values_at('turn', 'hp')
     assert_equal 1, answer['battle']['log'].size
   end
 
-  test 'a dungeon that is deleted while its battle is shown is left out' do
-    answer = at_once(method(:show), change: -> { Dungeon.find(@dungeon.id).destroy! }).first
+  test 'a monster spawn that is deleted while its battle is shown is left out' do
+    answer = at_once(method(:show), change: -> { MonsterSpawn.find(@monster_spawn.id).destroy! }).first
     assert_equal ['abandoned', nil], answer['battle'].values_at('status', 'opponent')
   end
 
@@ -166,12 +166,12 @@ class Api::V1::BattlesParallelTest < ActionDispatch::IntegrationTest
     calls = 0
     original = BattleRoundResolver.method(:new)
     deadlock_first = ->(*args, **options) { (calls += 1) == 1 ? raise(ActiveRecord::Deadlocked, 'deadlock') : original.call(*args, **options) }
-    battle = Battle.find_by!(opponent_id: @dungeon.id)
+    battle = Battle.find_by!(opponent_id: @monster_spawn.id)
     BattleRoundResolver.stub(:new, deadlock_first) { assert_equal 'fled', BattleEscape.flee!(battle).end_reason }
     assert_equal 2, calls
 
     always = ->(*, **) { raise ActiveRecord::Deadlocked, 'deadlock' }
-    battle = Battle.start!(User.find(battle.player_id), Dungeon.find(@dungeon.id))
+    battle = Battle.start!(User.find(battle.player_id), MonsterSpawn.find(@monster_spawn.id))
     BattleRoundResolver.stub(:new, always) { assert_raises(ActiveRecord::Deadlocked) { BattleEscape.flee!(battle) } }
     assert battle.reload.battle_ongoing?
     battle.destroy!

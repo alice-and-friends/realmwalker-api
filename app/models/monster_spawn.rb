@@ -1,15 +1,15 @@
 # frozen_string_literal: true
 
-class Dungeon < RealmLocation
+class MonsterSpawn < RealmLocation
   include Hitpoints
   include HasConditions
-  include Regenerates # Dungeons don't regenerate for now (open decision, docs/conditions.md)
+  include Regenerates # Monster spawns don't regenerate for now (open decision, docs/conditions.md)
   include LocationStatus
 
-  ACTIVE_DURATION = 2.days # How long dungeons stay active
-  DEFEATED_DURATION = 2.days # How long defeated dungeons appear on map
-  EXPIRED_DURATION = 1.day # How long expired dungeons are kept in the database
-  EXPIRATION_TIMER_LENGTH = 10.minutes # How much notice players get before dungeons are expired
+  ACTIVE_DURATION = 2.days # How long monster spawns stay active
+  DEFEATED_DURATION = 2.days # How long defeated monster spawns appear on map
+  EXPIRED_DURATION = 1.day # How long expired monster spawns are kept in the database
+  EXPIRATION_TIMER_LENGTH = 10.minutes # How much notice players get before monster spawns are expired
 
   class AlreadySearched < StandardError; end
 
@@ -36,8 +36,8 @@ class Dungeon < RealmLocation
   belongs_to :monster
   has_many :spooks, dependent: :delete_all
   has_many :spooked_npcs, class_name: 'Npc', through: :spooks
-  has_many :dungeon_searches, dependent: :delete_all
-  has_many :searching_users, through: :dungeon_searches, source: :user
+  has_many :monster_spawn_searches, dependent: :delete_all
+  has_many :searching_users, through: :monster_spawn_searches, source: :user
 
   validates :level, presence: true, numericality: { greater_than: 0 }
   validates :status, presence: true, inclusion: [
@@ -53,28 +53,28 @@ class Dungeon < RealmLocation
   before_validation :set_region_and_coordinates!, on: :create
   before_validation :set_timezone!, on: :create
   before_validation :randomize_level_and_monster!, on: :create
-  after_create { Inventory.create!(realm_location: self) } # TODO: Consider performance implications. Not every Dungeon needs an inventory right away?
+  after_create { Inventory.create!(realm_location: self) } # TODO: Consider performance implications. Not every Monster spawn needs an inventory right away?
 
   after_create do |d|
     Rails.logger.debug {
-      "📌 Spawned a new dungeon ##{d.id}, level #{d.level}, #{d.status}. There are now #{Dungeon.count} dungeons, #{Dungeon.active.count} active."
+      "📌 Spawned a new monster spawn ##{d.id}, level #{d.level}, #{d.status}. There are now #{MonsterSpawn.count} monster spawns, #{MonsterSpawn.active.count} active."
     }
 
-    expire_nearby_dungeons! if boss?
+    expire_nearby_monster_spawns! if boss?
     spook_nearby_shopkeepers!
   end
   after_destroy do |d|
-    Rails.logger.debug "❌ Destroyed a dungeon. There are now #{Dungeon.count} dungeons, #{Dungeon.active.count} active."
+    Rails.logger.debug "❌ Destroyed a monster spawn. There are now #{MonsterSpawn.count} monster spawns, #{MonsterSpawn.active.count} active."
   end
 
-  # This function sets targets for how many active dungeons there should be (in each region)
+  # This function sets targets for how many active monster spawns there should be (in each region)
   # TODO: Consider raising the minimum slightly during night, to support undead spawn?
-  # TODO: Consider moving to separate class DungeonSpawner
-  def self.min_active_dungeons(region = '')
+  # TODO: Consider moving to separate class MonsterSpawnSpawner
+  def self.min_active_monster_spawns(region = '')
     return 10 if Rails.env.test?
 
-    # Calculate preferred lowest number of dungeons
-    query = RealWorldLocation.for_dungeon
+    # Calculate preferred lowest number of monster spawns
+    query = RealWorldLocation.for_monster_spawn
     query = query.where(region: region) if region.present?
     count = query.count
     target = count / 100
@@ -89,7 +89,7 @@ class Dungeon < RealmLocation
     level >= 90
   end
 
-  # NPCs that are near an active dungeon may become "spooked"
+  # NPCs that are near an active monster spawn may become "spooked"
   def spook_distance
     boss? ? 1100 : 225 # meters
   end
@@ -115,19 +115,19 @@ class Dungeon < RealmLocation
   end
 
   # The client's icon file name for the monster, /assets/icon/monster/<icon>.svg: its slug() of the monster's name.
-  # (The dungeon and monster JSON have no icon; the client derives it.) nil without a monster.
+  # (The monster spawn and monster JSON have no icon; the client derives it.) nil without a monster.
   def icon
     monster&.name&.gsub(/([a-z])([A-Z])/, '\1-\2')&.gsub(/[\s_]+/, '-')&.downcase
   end
 
-  def search_defeated_dungeon(user)
-    raise "Can't search active dungeon" if active?
+  def search_defeated_monster_spawn(user)
+    raise "Can't search active monster spawn" if active?
 
-    # Generally we don't expect users to search Expired dungeons, however this might happen on occasion,
-    # if they interact with a dungeon at the same moment that it expires, so we allow for that.
+    # Generally we don't expect users to search Expired monster spawns, however this might happen on occasion,
+    # if they interact with a monster spawn at the same moment that it expires, so we allow for that.
 
     loot_generator = LootGenerator.new
-    loot_generator.set_dungeon self
+    loot_generator.set_monster_spawn self
     loot_generator.set_player user
     loot_generator.reduced_mode! # Will generate less loot in this mode, because the looting is not related to winning a battle
     loot_generator.generate_loot
@@ -138,7 +138,7 @@ class Dungeon < RealmLocation
 
     user_ids = Battle
                .battle_completed
-               .where(opponent_id: id) # This dungeon is the opponent
+               .where(opponent_id: id) # This monster spawn is the opponent
                .pluck(:winner_id).uniq
     User.where(id: user_ids)
   end
@@ -146,23 +146,23 @@ class Dungeon < RealmLocation
   def defeated!
     return if defeated? && defeated_at
 
-    Dungeon.transaction do
+    MonsterSpawn.transaction do
       cancel_expiration!
-      self.status = Dungeon.statuses[:defeated]
-      self.defeated_at ||= Time.current # defeated_at should always be the FIRST time a dungeon was defeated
+      self.status = MonsterSpawn.statuses[:defeated]
+      self.defeated_at ||= Time.current # defeated_at should always be the FIRST time a monster spawn was defeated
       save!
       remove_spooks!
     end
   end
 
-  # An active dungeon at 0 HP is defeated (HpLedger, Battle#end!). An expired one is off the map already and stays
-  # expired, unless a battle is won (defeated_by_win!). The caller holds this dungeon's lock.
+  # An active monster spawn at 0 HP is defeated (HpLedger, Battle#end!). An expired one is off the map already and stays
+  # expired, unless a battle is won (defeated_by_win!). The caller holds this monster spawn's lock.
   def defeated_if_down!
     defeated! if active? && self[:hp].to_i.zero?
   end
 
-  # For a won battle (Battle#end!). A dungeon that expired during it comes back as a battle site (Alice, 2026-12-26), but
-  # not one that was a site before. The caller holds this dungeon's lock.
+  # For a won battle (Battle#end!). A monster spawn that expired during it comes back as a battle site (Alice, 2026-12-26), but
+  # not one that was a site before. The caller holds this monster spawn's lock.
   def defeated_by_win!
     defeated_if_down!
     defeated! if expired? && defeated_at.nil?
@@ -170,7 +170,7 @@ class Dungeon < RealmLocation
 
   CHANGED_BY_DEFEAT = %i[status defeated_at expiry_job_id expires_at].freeze
 
-  # Settling can defeat a dungeon, so the caller's object must not keep showing it as active. Its own unsaved changes
+  # Settling can defeat a monster spawn, so the caller's object must not keep showing it as active. Its own unsaved changes
   # are kept.
   def sync_from_locked!(locked)
     super
@@ -180,7 +180,7 @@ class Dungeon < RealmLocation
   end
 
   def spook_nearby_shopkeepers!
-    return unless active? # No one should be spooked by an inactive dungeon
+    return unless active? # No one should be spooked by an inactive monster spawn
 
     # Shopkeeper scope excludes castles etc
     nearby_shopkeepers = Npc.shopkeepers.joins(:real_world_location).where(
@@ -190,7 +190,7 @@ class Dungeon < RealmLocation
     )
 
     nearby_shopkeepers.each do |npc|
-      npc.dungeons << self
+      npc.monster_spawns << self
     end
 
     Rails.logger.debug { "😱 Spooked #{nearby_shopkeepers.size} shopkeepers" }
@@ -199,22 +199,22 @@ class Dungeon < RealmLocation
   def schedule_expiration!
     raise 'Already scheduled' if expiry_job_id
 
-    job_id = DungeonExpirationWorker.perform_in(Dungeon::EXPIRATION_TIMER_LENGTH, id)
-    update!(expiry_job_id: job_id, expires_at: Dungeon::EXPIRATION_TIMER_LENGTH.from_now)
+    job_id = MonsterSpawnExpirationWorker.perform_in(MonsterSpawn::EXPIRATION_TIMER_LENGTH, id)
+    update!(expiry_job_id: job_id, expires_at: MonsterSpawn::EXPIRATION_TIMER_LENGTH.from_now)
   end
 
   def cancel_expiration!
-    return unless expiry_job_id || expires_at # A boss expires dungeons without a job
+    return unless expiry_job_id || expires_at # A boss expires monster spawns without a job
 
-    Dungeon.transaction do
+    MonsterSpawn.transaction do
       # Redis can't be rolled back, so the job is only deleted once this has been committed
       self.class.connection.add_transaction_record(ExpiryJobDeletion.new(expiry_job_id)) if expiry_job_id
       update!(expiry_job_id: nil, expires_at: nil)
     end
   end
 
-  # When a battle site leaves the map: DungeonExpirationScheduler plans that DEFEATED_DURATION after the defeat, and
-  # DungeonExpirationWorker does it once the timer has run out. The scheduler can be 2 minutes later than this.
+  # When a battle site leaves the map: MonsterSpawnExpirationScheduler plans that DEFEATED_DURATION after the defeat, and
+  # MonsterSpawnExpirationWorker does it once the timer has run out. The scheduler can be 2 minutes later than this.
   def gone_at
     return unless defeated?
 
@@ -222,20 +222,20 @@ class Dungeon < RealmLocation
   end
 
   # For the expiry job. False, and nothing happens, if this job isn't the planned one (any more). A defeat cancels it, but
-  # can't delete a job that has already started. The status doesn't tell: a defeated dungeon expires too, later.
+  # can't delete a job that has already started. The status doesn't tell: a defeated monster spawn expires too, later.
   def self.expire_as_scheduled!(id, job_id)
     transaction do
-      dungeon = lock.find(id) # Waits for a defeat that is being saved
-      next false unless job_id.present? && dungeon.expiry_job_id == job_id
+      monster_spawn = lock.find(id) # Waits for a defeat that is being saved
+      next false unless job_id.present? && monster_spawn.expiry_job_id == job_id
 
-      dungeon.expired!
+      monster_spawn.expired!
       true
     end
   end
 
   def expired!
-    # Not planned if a boss drives it away. Without a date DungeonDestroyWorker would never delete it.
-    update!(status: Dungeon.statuses[:expired], expires_at: expires_at || Time.current)
+    # Not planned if a boss drives it away. Without a date MonsterSpawnDestroyWorker would never delete it.
+    update!(status: MonsterSpawn.statuses[:expired], expires_at: expires_at || Time.current)
     remove_spooks!
   end
 
@@ -244,12 +244,12 @@ class Dungeon < RealmLocation
   def handle_search_by(user)
     with_lock do
       self.class.connection.clear_query_cache # What was read before waiting for the lock can be outdated
-      raise StandardError, 'Dungeon is active' if active?
-      raise AlreadySearched, 'Dungeon already searched by user' if DungeonSearch.exists?(user: user, dungeon: self)
+      raise StandardError, 'Monster spawn is active' if active?
+      raise AlreadySearched, 'Monster spawn already searched by user' if MonsterSpawnSearch.exists?(user: user, monster_spawn: self)
 
-      loot_container = search_defeated_dungeon(user)
+      loot_container = search_defeated_monster_spawn(user)
       loot_container.grant_to(user, "User #{user.id} searched battlefield #{id}") unless loot_container.empty?
-      DungeonSearch.create!(user: user, dungeon: self)
+      MonsterSpawnSearch.create!(user: user, monster_spawn: self)
 
       loot_container
     end
@@ -272,8 +272,8 @@ class Dungeon < RealmLocation
     Rails.logger.debug { "❌ Removed #{destroyed.count} spooks" }
   end
 
-  def expire_nearby_dungeons!
-    Dungeon.joins(:real_world_location)
+  def expire_nearby_monster_spawns!
+    MonsterSpawn.joins(:real_world_location)
            .where(
              'ST_DWithin(real_world_locations.coordinates::geography, :coordinates, :radius)',
              coordinates: coordinates,
@@ -286,7 +286,7 @@ class Dungeon < RealmLocation
   def randomize_real_world_location!
     return if real_world_location_id.present?
 
-    self.real_world_location = RealWorldLocation.available.for_dungeon.first
+    self.real_world_location = RealWorldLocation.available.for_monster_spawn.first
   end
 
   def randomize_level_and_monster!

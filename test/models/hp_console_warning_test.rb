@@ -15,7 +15,7 @@ class HpConsoleWarningTest < ActiveSupport::TestCase
     Timecop.freeze(@t0)
     @player = generate_test_user
     @player.update_columns(hp: 50, max_hp: 100, hp_regen_settled_at: @t0, hp_regen_progress: 0) # rubocop:disable Rails/SkipsModelValidations
-    @dragon = Dungeon.create!
+    @dragon = MonsterSpawn.create!
     Rails.application.config.x.warn_about_stale_hp = true
     HpConsoleWarning.reset!
   end
@@ -82,7 +82,7 @@ class HpConsoleWarningTest < ActiveSupport::TestCase
     assert queries.all? { |sql| sql.start_with?('SELECT') && sql.exclude?('FOR UPDATE') }, queries.inspect
   end
 
-  test 'dungeons warn too' do
+  test 'monster spawns warn too' do
     @dragon.update_columns(hp: 100, max_hp: 100) # rubocop:disable Rails/SkipsModelValidations
     @dragon.apply_condition!('poison', source: @player)
     Timecop.freeze(@t0 + 1.minute)

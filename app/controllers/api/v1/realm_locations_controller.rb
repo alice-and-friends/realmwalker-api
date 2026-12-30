@@ -9,9 +9,9 @@ class Api::V1::RealmLocationsController < Api::V1::ApiController
     ActivePlayerArea.activate(@current_user_geolocation)
 
     # Get common locations (visible to all players)
-    @locations = RealmLocation.where.not(type: %w[Npc Dungeon]).player_vision_radius(@current_user_geolocation) +
+    @locations = RealmLocation.where.not(type: %w[Npc MonsterSpawn]).player_vision_radius(@current_user_geolocation) +
                  Npc.player_vision_radius(@current_user_geolocation).with_spook_status +
-                 Dungeon.where.not(status: Dungeon.statuses[:expired]).player_vision_radius(@current_user_geolocation)
+                 MonsterSpawn.where.not(status: MonsterSpawn.statuses[:expired]).player_vision_radius(@current_user_geolocation)
 
     # Get personal locations (visible to this player)
     @locations << @current_user.base if @current_user.base.present?

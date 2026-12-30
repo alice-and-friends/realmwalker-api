@@ -70,13 +70,13 @@ class ActiveSupport::TestCase
     Renewable.create!(real_world_location: RealWorldLocation.available.sample)
   end
 
-  def diversify_dungeons
+  def diversify_monster_spawns
     3.times do
-      dungeon = Dungeon.active.first!
-      dungeon.defeated!
+      monster_spawn = MonsterSpawn.active.first!
+      monster_spawn.defeated!
     end
-    Dungeon.active.first!.schedule_expiration!
-    Dungeon.defeated.first!.schedule_expiration!
+    MonsterSpawn.active.first!.schedule_expiration!
+    MonsterSpawn.defeated.first!.schedule_expiration!
   end
 
   # Custom assertion to check a user object for sensitive data

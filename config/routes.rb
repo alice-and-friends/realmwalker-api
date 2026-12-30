@@ -57,8 +57,8 @@ Rails.application.routes.draw do
           post 'sell', to: 'trade_offers#sell', as: :sell
         end
       end
-      resources :dungeons, only: [:show] do
-        post 'search', to: 'dungeons#search', as: :search
+      resources :monster_spawns, only: [:show] do
+        post 'search', to: 'monster_spawns#search', as: :search
       end
       resources :battles, only: %i[show create] do
         post 'actions', to: 'battles#take_action', as: :take_action

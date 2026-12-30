@@ -11,7 +11,7 @@ class ConditionTest < ActiveSupport::TestCase
     @t0 = Time.zone.parse('2026-01-01 12:00:00')
     @player = generate_test_user
     @player.update_columns(hp: 100, max_hp: 100)
-    @dragon = Dungeon.create!
+    @dragon = MonsterSpawn.create!
   end
 
   teardown do
@@ -149,7 +149,7 @@ class ConditionTest < ActiveSupport::TestCase
     assert_equal 3, poison.stacks
     assert_equal Time.current + ConditionTypes.find('poison').duration_seconds.seconds, poison.expires_at, 'but it lasts longer'
 
-    @player.apply_condition!('poison', source: Dungeon.create!, max_stacks: 1)
+    @player.apply_condition!('poison', source: MonsterSpawn.create!, max_stacks: 1)
     assert_equal [1, 3], @player.conditions.pluck(:stacks).sort, 'each source has its own'
   end
 
@@ -209,11 +209,11 @@ class ConditionTest < ActiveSupport::TestCase
   end
 
   test 'unique conditions keep one instance whatever the source' do
-    other_dungeon = Dungeon.create!
+    other_monster_spawn = MonsterSpawn.create!
     Timecop.freeze(@t0)
     @player.apply_condition!('test_stun', source: @dragon)
     Timecop.freeze(@t0 + 30.seconds)
-    stunned = @player.apply_condition!('test_stun', source: other_dungeon)
+    stunned = @player.apply_condition!('test_stun', source: other_monster_spawn)
 
     assert_equal 1, @player.conditions.where(key: 'test_stun').count
     assert_equal 1, stunned.stacks
@@ -222,10 +222,10 @@ class ConditionTest < ActiveSupport::TestCase
   end
 
   test 'different sources get separate instances' do
-    other_dungeon = Dungeon.create!
+    other_monster_spawn = MonsterSpawn.create!
     Timecop.freeze(@t0)
     @player.apply_condition!('poison', source: @dragon)
-    @player.apply_condition!('poison', source: other_dungeon)
+    @player.apply_condition!('poison', source: other_monster_spawn)
 
     assert_equal 2, @player.conditions.where(key: 'poison').count
   end
@@ -242,13 +242,13 @@ class ConditionTest < ActiveSupport::TestCase
   end
 
   test 'remove_condition! can target one source' do
-    other_dungeon = Dungeon.create!
+    other_monster_spawn = MonsterSpawn.create!
     Timecop.freeze(@t0)
     @player.apply_condition!('poison', source: @dragon)
-    @player.apply_condition!('poison', source: other_dungeon)
+    @player.apply_condition!('poison', source: other_monster_spawn)
 
     @player.remove_condition!('poison', source: @dragon)
-    assert_equal [other_dungeon.id], @player.conditions.pluck(:source_id)
+    assert_equal [other_monster_spawn.id], @player.conditions.pluck(:source_id)
   end
 
   test 'in-memory hp is synced after evaluation' do
@@ -262,10 +262,10 @@ class ConditionTest < ActiveSupport::TestCase
   end
 
   test 'while_active modifiers add up across stacks and sources' do
-    other_dungeon = Dungeon.create!
+    other_monster_spawn = MonsterSpawn.create!
     Timecop.freeze(@t0)
     @player.apply_condition!('test_sunder', source: @dragon, stacks: 2)
-    @player.apply_condition!('test_sunder', source: other_dungeon)
+    @player.apply_condition!('test_sunder', source: other_monster_spawn)
 
     Timecop.freeze(@t0 + 1.minute)
     assert_equal(-6, @player.condition_modifier(:defense))

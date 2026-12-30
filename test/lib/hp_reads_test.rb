@@ -8,7 +8,7 @@ require 'test_helper'
 # is a deliberate choice.
 class HpReadsTest < ActiveSupport::TestCase
   ALLOWED = {
-    'app/models/dungeon.rb' => 'monster.hp: a Monster, whose HP is a fixed number to give a new dungeon',
+    'app/models/monster_spawn.rb' => 'monster.hp: a Monster, whose HP is a fixed number to give a new monster spawn',
     'app/services/battle_simulator.rb' => '@monster.hp: also a Monster',
   }.freeze
 

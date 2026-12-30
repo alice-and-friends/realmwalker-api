@@ -4,7 +4,7 @@ module GameContent
   # Some items and monsters are looked up by name in the code. Renaming one in the sheet breaks that, so the import
   # refuses it. Add a name here when new code looks something up by name.
   class NamesInCode
-    EVENT_MONSTERS = ['Werewolf'].freeze # Spawns at full moon (Dungeon)
+    EVENT_MONSTERS = ['Werewolf'].freeze # Spawns at full moon (Monster spawn)
 
     # The game hands these out, so they can't be retired either
     def self.given_out_items

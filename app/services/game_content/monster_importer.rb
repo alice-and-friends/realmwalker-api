@@ -23,7 +23,7 @@ module GameContent
       Monster.all
     end
 
-    # A retired monster no longer spawns. Dungeons that already have it stay until they expire.
+    # A retired monster no longer spawns. Monster spawns that already have it stay until they expire.
     def attributes(row)
       {
         name: row.name,

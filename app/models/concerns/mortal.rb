@@ -16,7 +16,7 @@ module Mortal
 
   # Decided by Alice (2026-12-25): respawning clears harmful conditions, so poison can't kill you straight away again
   RESPAWN_CLEARS_HARMFUL_CONDITIONS = true
-  # Decided by Alice (2026-12-25): dying outside battle costs the same as in battle. No dungeon can hold the items, so
+  # Decided by Alice (2026-12-25): dying outside battle costs the same as in battle. No monster spawn can hold the items, so
   # the lost ones are deleted.
   PENALTIES_OUTSIDE_BATTLE = true
 
@@ -26,12 +26,12 @@ module Mortal
   end
 
   # Applies the penalties and records the death. The caller holds this player's lock and calls it once per death.
-  # dungeon: gets the lost items. Without one they are deleted.
-  def die_without_lock!(battle: nil, dungeon: nil)
-    summary = battle || PENALTIES_OUTSIDE_BATTLE ? without_settling { death_penalties!(dungeon) } : no_penalties
+  # monster_spawn: gets the lost items. Without one they are deleted.
+  def die_without_lock!(battle: nil, monster_spawn: nil)
+    summary = battle || PENALTIES_OUTSIDE_BATTLE ? without_settling { death_penalties!(monster_spawn) } : no_penalties
     @died = true
     Action.create!(
-      actor: self, target: dungeon, battle: battle, action_type_key: Action::DEATH, result_data: summary, executed_at: Time.current,
+      actor: self, target: monster_spawn, battle: battle, action_type_key: Action::DEATH, result_data: summary, executed_at: Time.current,
     )
   end
 
@@ -86,9 +86,9 @@ module Mortal
 
   private
 
-  def death_penalties!(dungeon)
+  def death_penalties!(monster_spawn)
     level_before = level
-    xp_level_change, inventory_changes = handle_death(dungeon)
+    xp_level_change, inventory_changes = handle_death(monster_spawn)
     forget_items!
     {
       xp_lost: -xp_level_change[:xp_diff],

@@ -58,7 +58,7 @@ class BattleSimulatorTest < ActiveSupport::TestCase
     assert_equal [@snake.name, 5, @snake.hp], result.opponent.values_at(:name, :level, :max_hp)
   end
 
-  test 'nothing is left either when the player dies, or the monster is a boss next to other dungeons' do
+  test 'nothing is left either when the player dies, or the monster is a boss next to other monster spawns' do
     boss = Monster.where('level >= 90').first!
     assert_leaves_nothing do
       result = simulate(monster: boss)
@@ -77,9 +77,9 @@ class BattleSimulatorTest < ActiveSupport::TestCase
     @user.improve_ability!('STR')
     result = simulate
     attack = ActionTypes.find('basic_attack')
-    dungeon = Dungeon.new(monster: @snake)
-    assert_equal attack.damage_range(actor: @user, target: dungeon), result.player[:damage]
-    assert_equal @user.defense_against(dungeon), result.player[:defense]
+    monster_spawn = MonsterSpawn.new(monster: @snake)
+    assert_equal attack.damage_range(actor: @user, target: monster_spawn), result.player[:damage]
+    assert_equal @user.defense_against(monster_spawn), result.player[:defense]
   end
 
   test 'someone without gear uses the Unarmed Strike' do

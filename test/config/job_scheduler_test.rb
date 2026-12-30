@@ -3,7 +3,7 @@
 require 'test_helper'
 require 'sidekiq/scheduled'
 
-# Sidekiq's scheduler starts the timed jobs (new dungeons, expirations, ...). connection_pool 3 crashes its thread, and
+# Sidekiq's scheduler starts the timed jobs (new monster spawns, expirations, ...). connection_pool 3 crashes its thread, and
 # Sidekiq then goes on without timed jobs. No other test sees that, because jobs are faked in tests.
 class JobSchedulerTest < ActiveSupport::TestCase
   test 'the scheduler can wait for its next round' do

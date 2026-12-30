@@ -66,8 +66,8 @@ class HpLedger
       entity.clear_attribute_changes([:hp])
       # Outside battle, a player who just reached 0 HP dies here. In battle, Battle#end! decides (Mortal).
       entity.die_without_lock! if en[:delta].negative? && entity.is_a?(User) && entity.dead?
-      # A dungeon is defeated at 0 HP whatever took it there: a move, a battle turn's tick or a tick by time
-      entity.defeated_if_down! if en[:delta].negative? && entity.is_a?(Dungeon)
+      # A monster spawn is defeated at 0 HP whatever took it there: a move, a battle turn's tick or a tick by time
+      entity.defeated_if_down! if en[:delta].negative? && entity.is_a?(MonsterSpawn)
     end
   end
 

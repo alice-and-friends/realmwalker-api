@@ -12,7 +12,7 @@ class ConditionTickTest < ActiveSupport::TestCase
     Timecop.freeze(@t0)
     @player = generate_test_user
     @player.update_columns(hp: 100, max_hp: 100)
-    @dungeons = Array.new(3) { Dungeon.create! }
+    @monster_spawns = Array.new(3) { MonsterSpawn.create! }
   end
 
   teardown do
@@ -33,7 +33,7 @@ class ConditionTickTest < ActiveSupport::TestCase
   end
 
   test 'three poisons with five overdue ticks each are logged with one insert, in the order they ticked' do
-    conditions = @dungeons.map { |dungeon| @player.apply_condition!('poison', source: dungeon) }
+    conditions = @monster_spawns.map { |monster_spawn| @player.apply_condition!('poison', source: monster_spawn) }
     now = @t0 + 5.minutes
     Timecop.freeze(now)
     result = nil
@@ -53,7 +53,7 @@ class ConditionTickTest < ActiveSupport::TestCase
     assert_equal [now], logged.map(&:created_at).uniq
 
     first = logged.first
-    assert_equal [@player, @dungeons.first, 'poison', 'time', 'tick', 'damage'],
+    assert_equal [@player, @monster_spawns.first, 'poison', 'time', 'tick', 'damage'],
                  [first.subject, first.source, first.condition_key, first.trigger, first.event, first.effect_type]
     assert_equal [100, -3, 97, 0, 0], [first.hp_before, first.hp_delta, first.hp_after, first.overkill, first.overheal]
     assert_equal [-3, 'poison'], first.result.values_at('hp_delta', 'damage_type')
@@ -61,7 +61,7 @@ class ConditionTickTest < ActiveSupport::TestCase
   end
 
   test 'overkill is stored' do
-    @player.apply_condition!('poison', source: @dungeons.first)
+    @player.apply_condition!('poison', source: @monster_spawns.first)
     @player.update_columns(hp: 2)
     Timecop.freeze(@t0 + 1.minute)
     @player.evaluate_conditions!

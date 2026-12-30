@@ -2,5 +2,5 @@
 
 class Spook < ApplicationRecord
   belongs_to :npc
-  belongs_to :dungeon
+  belongs_to :monster_spawn
 end

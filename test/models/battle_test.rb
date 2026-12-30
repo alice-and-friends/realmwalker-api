@@ -16,7 +16,7 @@ class BattleTest < ActiveSupport::TestCase
     Timecop.freeze(@t0)
     @player = generate_test_user
     @other_player = generate_test_user
-    @dragon = Dungeon.create!
+    @dragon = MonsterSpawn.create!
     [@player, @other_player, @dragon].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
   end
 
@@ -30,7 +30,7 @@ class BattleTest < ActiveSupport::TestCase
 
   # --- start!
 
-  test "starting pauses the player's conditions but not the dungeon's" do
+  test "starting pauses the player's conditions but not the monster spawn's" do
     @player.apply_condition!('poison', source: @dragon)
     @dragon.apply_condition!('poison', source: @other_player)
 
@@ -79,7 +79,7 @@ class BattleTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::RecordInvalid) { Battle.start!(@player, @dragon) }
   end
 
-  test 'refuses a defeated dungeon, yourself and things that cannot fight' do
+  test 'refuses a defeated monster spawn, yourself and things that cannot fight' do
     assert_raises(ActiveRecord::RecordInvalid) { Battle.start!(@player, @player) }
     assert_raises(ArgumentError) { Battle.start!(@player, Npc.first) }
 
@@ -99,7 +99,7 @@ class BattleTest < ActiveSupport::TestCase
     assert_equal 2, Battle.ongoing.count
   end
 
-  test 'several players can battle the same dungeon' do
+  test 'several players can battle the same monster spawn' do
     Battle.start!(@player, @dragon)
     assert Battle.start!(@other_player, @dragon)
   end
@@ -164,7 +164,7 @@ class BattleTest < ActiveSupport::TestCase
     assert_equal 94, @player.reload.hp
   end
 
-  test "poison the dungeon got during battle is removed at the end, but not poison from before or from others' battles" do
+  test "poison the monster spawn got during battle is removed at the end, but not poison from before or from others' battles" do
     before = @dragon.apply_condition!('poison', source: @player)
     battle = Battle.start!(@player, @dragon)
     other_battle = Battle.start!(@other_player, @dragon)
@@ -196,7 +196,7 @@ class BattleTest < ActiveSupport::TestCase
     assert_not @player.affected_by?('test_stun')
   end
 
-  test "a condition on a dungeon from a battle doesn't tick by real time while the battle runs" do
+  test "a condition on a monster spawn from a battle doesn't tick by real time while the battle runs" do
     battle = Battle.start!(@player, @dragon)
     poison = @dragon.apply_condition!('poison', source: @player, battle: battle)
     at(1.hour)
@@ -205,7 +205,7 @@ class BattleTest < ActiveSupport::TestCase
     assert Condition.exists?(poison.id), "it doesn't expire by real time either"
   end
 
-  test 'reapplying during battle: separate from the old one on a dungeon, same one on the player' do
+  test 'reapplying during battle: separate from the old one on a monster spawn, same one on the player' do
     2.times { @dragon.apply_condition!('poison', source: @player) }
     @player.apply_condition!('poison', source: @dragon)
     battle = Battle.start!(@player, @dragon)
@@ -219,8 +219,8 @@ class BattleTest < ActiveSupport::TestCase
     assert_equal [[nil, 3], [battle.id, 2]], @dragon.conditions.order(:id).pluck(:battle_id, :stacks)
   end
 
-  test 'a type that dungeons keep runs on real time afterwards, joined with the one from before' do
-    with_poison_rule(player: 'keep', dungeon: 'keep') do
+  test 'a type that monster spawns keep runs on real time afterwards, joined with the one from before' do
+    with_poison_rule(player: 'keep', monster_spawn: 'keep') do
       battle = Battle.start!(@player, @dragon)
       @dragon.apply_condition!('poison', source: @player, battle: battle)
       at(5.minutes)
@@ -260,7 +260,7 @@ class BattleTest < ActiveSupport::TestCase
     assert_match(/Not your turn/, error.message)
   end
 
-  test 'destroying a dungeon abandons its ongoing battles and keeps the records' do
+  test 'destroying a monster spawn abandons its ongoing battles and keeps the records' do
     battle = Battle.start!(@player, @dragon)
     @dragon.apply_condition!('poison', source: @player, battle: battle)
     @dragon.destroy!
@@ -292,8 +292,8 @@ class BattleTest < ActiveSupport::TestCase
   end
 
   test 'validate_all! rejects a bad battle_end' do
-    [{ player: 'keep', dungeon: 'maybe' }, { player: 'keep' }, { player: 'keep', monster: 'remove' },
-     { player: 'keep', dungeon: 'remove', npc: 'keep' }, nil].each do |bad|
+    [{ player: 'keep', monster_spawn: 'maybe' }, { player: 'keep' }, { player: 'keep', monster: 'remove' },
+     { player: 'keep', monster_spawn: 'remove', npc: 'keep' }, nil].each do |bad|
       with_poison_rule(bad) do
         assert_raises(Effects::DefinitionError, bad.inspect) { ConditionTypes.validate_all! }
       end

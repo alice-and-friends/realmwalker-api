@@ -4,11 +4,13 @@ require 'test_helper'
 require Rails.root.join('db/migrate/711_add_combat_numbers_to_monsters')
 
 # rubocop:disable Rails/SkipsModelValidations
-# Migration 711 on a database with players and dungeons in it. PostgreSQL rolls the columns back after each test.
+# Migration 711 on a database with players and monster spawns in it. PostgreSQL rolls the columns back after each test.
 class CombatNumbersMigrationTest < ActiveSupport::TestCase
   setup do
     @users = Array.new(4) { generate_test_user }
-    @dungeons = Array.new(3) { Dungeon.create!(level: 5) }
+    @spawns = Array.new(3) { MonsterSpawn.create!(level: 5) }
+    # What monster spawns were saved as when migration 711 ran (renamed by 715)
+    RealmLocation.where(id: @spawns.map(&:id)).update_all(type: 'Dungeon')
     migrate(:down)
   end
 
@@ -24,7 +26,7 @@ class CombatNumbersMigrationTest < ActiveSupport::TestCase
   end
 
   def health(records)
-    records.map { |record| record.class.where(id: record.id).pick(:hp, :max_hp) }
+    records.map { |record| record.class.base_class.where(id: record.id).pick(:hp, :max_hp) }
   end
 
   test 'monsters get their numbers from their level' do
@@ -42,21 +44,21 @@ class CombatNumbersMigrationTest < ActiveSupport::TestCase
     set(@users[1], level: 10, hp: 0, max_hp: 100)
     set(@users[2], level: 100, hp: 100, max_hp: 100)
     set(@users[3], level: 3, hp: 1, max_hp: 1000)
-    set(@dungeons[0], hp: 11, max_hp: 22)
-    set(@dungeons[1], hp: 0, max_hp: 22, status: 'defeated', defeated_at: Time.current)
-    set(@dungeons[2], hp: nil, max_hp: nil)
+    set(@spawns[0], hp: 11, max_hp: 22)
+    set(@spawns[1], hp: 0, max_hp: 22, status: 'defeated', defeated_at: Time.current)
+    set(@spawns[2], hp: nil, max_hp: nil)
     migrate(:up)
     assert_equal [[60, 120], [0, 300], [2100, 2100], [1, 160]], health(@users)
-    assert_equal [[25, 50], [0, 50], [50, 50]], health(@dungeons)
+    assert_equal [[25, 50], [0, 50], [50, 50]], health(@spawns)
   end
 
-  test 'back again: 100 HP for players, the old formula for dungeons, and the same shares' do
+  test 'back again: 100 HP for players, the old formula for monster spawns, and the same shares' do
     migrate(:up)
     set(@users[0], hp: 60)
-    set(@dungeons[0], hp: 25)
+    set(@spawns[0], hp: 25)
     migrate(:down)
     assert_equal [[50, 100], [100, 100]], health(@users.first(2))
-    assert_equal [[11, 22], [22, 22]], health(@dungeons.first(2)) # (5 * 1.5)**1.367 is 15.7
+    assert_equal [[11, 22], [22, 22]], health(@spawns.first(2)) # (5 * 1.5)**1.367 is 15.7
     assert_not_includes Monster.column_names, 'defense'
     migrate(:up)
   end
