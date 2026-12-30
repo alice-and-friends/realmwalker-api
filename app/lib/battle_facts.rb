@@ -9,7 +9,7 @@
 # - who and by: { 'id', 'name', 'monster' => true for monsters, 'several' => true if there are more of its kind }
 # - amount: the whole blow or healing, including the overkill or overheal
 # - condition: { 'name', 'adjective', 'damage_type' }, on damage and healing the one that did it
-# - what is nil, zero or false is left out
+# - what is nil, false or no overkill is left out
 class BattleFacts
   # participants: everyone in the battle, users and monster spawns
   def initialize(*participants)
@@ -61,11 +61,11 @@ class BattleFacts
   private
 
   def fact(kind, **details)
-    [{ kind: kind, **details.select { |_, value| value.present? && value != 0 } }.deep_stringify_keys]
+    [{ kind: kind, **details.compact_blank }.deep_stringify_keys]
   end
 
   def effect(actor, result)
-    recipient = who(participant(result['recipient_id']))
+    recipient = who(recipient_of(result))
     return fact('immune', who: recipient, damage_type: result['damage_type']) if result['skipped'] == 'immune'
     return [] if result['skipped']
 
@@ -81,14 +81,19 @@ class BattleFacts
     change = result['hp_delta'].to_i.abs
     fact(
       result['damage_type'] ? 'damage' : 'heal', # Only damage has a type
-      who: who(participant(result['recipient_id'])), by: by, condition: condition, critical: result['critical'],
+      who: who(recipient_of(result)), by: by, condition: condition, critical: result['critical'],
       amount: change + result['overkill'].to_i + result['overheal'].to_i,
-      damage_type: result['damage_type'], overkill: result['overkill'], overheal: result['overheal'],
+      damage_type: result['damage_type'], overkill: result['overkill'].to_i.nonzero?, overheal: result['overheal'].to_i.nonzero?,
     )
   end
 
   def participant(id)
     @participants.find { |participant| participant.id == id }
+  end
+
+  # A condition can also do something to someone outside this battle
+  def recipient_of(result)
+    participant(result['recipient_id']) || result['recipient_type'].constantize.find(result['recipient_id'])
   end
 
   # Someone in this battle or not, or nil if nobody (or nobody we still know) caused it

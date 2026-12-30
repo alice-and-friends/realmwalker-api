@@ -102,6 +102,12 @@ class BattleNarratorTest < ActiveSupport::TestCase
                  told(tick('poison', source: @snake, hp_delta: -2, overkill: 1, damage_type: 'poison'))
   end
 
+  test 'a blow that is resisted down to nothing still has its number' do
+    nothing = { 'effect' => 'damage', 'recipient_id' => @snake.id, 'hp_delta' => 0, 'overkill' => 0, 'damage_type' => 'piercing' }
+    assert_equal 'The snake loses [0|piercing] hitpoints due to your attack.',
+                 told(@facts.action(@jane, ActionTypes.find('venom_strike'), { 'effects' => [nothing] }))
+  end
+
   test 'healing, and what was too much of it' do
     potion = @jane.gain_item(Item.find_by!(name: 'Health Potion'))
     heal = -> { action('health_potion', nil, target: nil, inventory_item: potion) }
@@ -185,6 +191,11 @@ class BattleNarratorTest < ActiveSupport::TestCase
   test 'the poison of a snake that is not in this battle is not that of the one that is' do
     assert_equal "You lose [3|poison] hitpoints due to a snake's [poison|poison].",
                  told(tick('poison', source: snake, hp_delta: -3, damage_type: 'poison'))
+  end
+
+  test 'a tick on someone outside this battle has their name' do
+    hurt = { recipient_type: 'User', hp_delta: -3, damage_type: 'poison' }
+    assert_equal 'John loses [3|poison] hitpoints due to your [poison|poison].', told(tick('poison', source: @jane, recipient: @john, **hurt))
   end
 
   # --- As they are stored
