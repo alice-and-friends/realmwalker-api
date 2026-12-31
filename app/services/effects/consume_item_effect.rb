@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # { type: 'consume_item' } — uses up the inventory item the action was used with.
-# The action type names the item (item_name); the resolver checks it before anything runs.
+# The item must have the action type in its list; the resolver checks it before anything runs.
 class Effects::ConsumeItemEffect < Effects::BaseEffect
   self.type_key = 'consume_item'
   self.triggers = %w[on_use].freeze

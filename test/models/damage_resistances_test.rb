@@ -19,7 +19,7 @@ class DamageResistancesTest < ActiveSupport::TestCase
   end
 
   def monster(**attributes)
-    @monster_spawn.monster.update!(abilities: [], **attributes)
+    @monster_spawn.monster.update!(**attributes)
     @monster_spawn.reload
   end
 

@@ -15,6 +15,7 @@ class CombatNumbersTest < ActiveSupport::TestCase
   end
 
   def item(type, **attributes)
+    attributes[:action_type_keys] ||= %w[basic_attack] if type.in?(Item::WEAPON_TYPES)
     Item.create!(id: Item.maximum(:id) + 1, name: "Test #{type} #{Item.count}", type: type, icon: 'test', rarity: 'common', **attributes)
   end
 
@@ -44,15 +45,15 @@ class CombatNumbersTest < ActiveSupport::TestCase
 
   test 'a level 100 player with STR 16 and attack 14 does 44 to 144' do
     @player.update!(level: 100, ability_score_improvements: ['STR'] * 8)
-    equip item('weapon', attack: 14, weapon_ability: 'STR')
+    equip item('melee_weapon', attack: 14, weapon_ability: 'STR')
     assert_equal 44..144, @player.damage_range_against(@monster_spawn)
   end
 
   test 'the weapon decides which ability counts' do
     @player.update!(level: 10, ability_score_improvements: ['DEX'] * 2)
-    equip item('weapon', attack: 10, weapon_ability: 'STR')
+    equip item('melee_weapon', attack: 10, weapon_ability: 'STR')
     assert_equal 16..26, @player.damage_range_against(@monster_spawn) # 5 + 8 * 10 * 2 / 10, give or take 5
-    equip item('weapon', attack: 10, weapon_ability: 'DEX')
+    equip item('melee_weapon', attack: 10, weapon_ability: 'DEX')
     assert_equal 20..30, @player.damage_range_against(@monster_spawn) # 5 + 10 * 10 * 2 / 10
   end
 
@@ -69,7 +70,7 @@ class CombatNumbersTest < ActiveSupport::TestCase
   test 'fists have attack 3 with STR: 4 to 6 for a new player' do
     unarm
     fists = ActionTypes.find('unarmed_strike')
-    assert_equal fists, ActionTypes.basic_attack_of(@player)
+    assert_equal [fists], @player.action_types
     assert_equal 4..6, fists.damage_range(actor: @player, target: @monster_spawn)
 
     equip item('ring', attack: 2)

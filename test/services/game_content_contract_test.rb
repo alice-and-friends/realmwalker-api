@@ -38,7 +38,8 @@ class GameContentContractTest < ActiveSupport::TestCase
     assert_equal Item::CATEGORIES.keys, categories.pluck('key')
     weapons = categories.find { |category| category['key'] == 'weapons' }
     assert_equal 'Weapons', weapons['name']
-    assert_includes weapons['types'], { 'key' => 'sword', 'name' => 'Sword Weapons' }
+    assert_equal [{ 'key' => 'melee_weapon', 'name' => 'Melee Weapons' }, { 'key' => 'ranged_weapon', 'name' => 'Ranged Weapons' }],
+                 weapons['types']
   end
 
   test 'an item type key is in one category only, so an item needs to store nothing else' do
@@ -64,6 +65,14 @@ class GameContentContractTest < ActiveSupport::TestCase
     assert_not keys.first['battle_only']
   end
 
+  test 'says whether monsters and items can have it' do
+    users = contract['action_types'].to_h { |type| [type['key'], type.values_at('for_monsters', 'for_items')] }
+
+    expected = { 'basic_attack' => [true, true], 'unarmed_strike' => [true, false], 'health_potion' => [false, true],
+                 'bite_poison' => [true, false], 'flee' => [false, false], }
+    assert_equal expected, users.slice(*expected.keys)
+  end
+
   test 'says in words what each effect does' do
     {
       { type: 'damage', on: 'target', amount: 4, damage_type: 'fire' } => 'Deals 4 fire damage to the target.',
@@ -79,7 +88,7 @@ class GameContentContractTest < ActiveSupport::TestCase
         'Gives the target 2 stacks of poison, up to 3 from the same user.',
       { type: 'apply_condition', on: 'self', condition: 'regeneration' } => 'Gives the user regeneration.',
       { type: 'remove_condition', condition: 'poison' } => 'Removes poison from the user.',
-      { type: 'consume_item' } => 'Uses up one Tonic.',
+      { type: 'consume_item' } => 'Uses up the item.',
     }.each do |effect, sentence|
       assert_equal sentence, effects_of(definition('move', effects: [effect]))
     end
@@ -88,7 +97,7 @@ class GameContentContractTest < ActiveSupport::TestCase
   test 'joins the sentences, and uses the description when there are no effects' do
     two = definition('move', effects: [{ type: 'consume_item' }, { type: 'heal', amount: 2 }])
 
-    assert_equal 'Uses up one Tonic. Heals the user by 2 HP.', effects_of(two)
+    assert_equal 'Uses up the item. Heals the user by 2 HP.', effects_of(two)
     assert_equal 'Ends the battle.', effects_of(ActionTypes.find('flee'))
   end
 
@@ -116,7 +125,7 @@ class GameContentContractTest < ActiveSupport::TestCase
 
   def definition(key, effects: [], **)
     ActionTypes::Definition.new(
-      key: key, name: key.titleize, description: TypedText.new('Does something'), targets: 'enemy', item_name: 'Tonic',
+      key: key, name: key.titleize, description: TypedText.new('Does something'), targets: 'enemy',
       effects: effects.map(&:deep_stringify_keys), battle_only: false, monster_only: false, **,
     )
   end

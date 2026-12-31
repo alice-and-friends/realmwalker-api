@@ -3,7 +3,7 @@
 # Plays one round of a battle between a player and a monster spawn, under one lock (Battle#take_turn! is the way in):
 #
 #  1. the player's move ('skip' if a condition prevents acting): first a line that says what it is, then what came of it
-#  2. the monster spawn's reply: one of its monster's abilities or a basic attack (Monster#choose_move)
+#  2. the monster spawn's reply: one of its monster's action types (Monster#choose_move)
 #  3. one turn tick: the player's conditions and what this battle put on the monster spawn, first applied first
 #
 # The battle is decided the moment an effect takes someone to 0 HP: Effects.run lets nothing after it happen, and
@@ -93,7 +93,8 @@ class BattleRoundResolver
       return add_event(@facts.cannot_act(@opponent))
     end
 
-    execute!(@opponent, @opponent.monster.choose_move(@rng), @player)
+    move = @opponent.monster.choose_move(@rng)
+    move ? execute!(@opponent, move, @player) : skip!(@opponent, @player)
   end
 
   def execute!(actor, action_type, target, inventory_item: nil)

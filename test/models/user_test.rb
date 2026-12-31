@@ -109,10 +109,10 @@ class UserTest < ActiveSupport::TestCase
     RING_1 = u.gain_item Item.find_by(type: 'ring')
     RING_2 = u.gain_item Item.find_by(type: 'ring')
     RING_3 = u.gain_item Item.find_by(type: 'ring')
-    ONE_HANDED_WEAPON_1 = u.gain_item Item.find_by(type: 'weapon', two_handed: false)
-    ONE_HANDED_WEAPON_2 = u.gain_item Item.find_by(type: 'weapon', two_handed: false)
-    TWO_HANDED_WEAPON_1 = u.gain_item Item.find_by(type: 'weapon', two_handed: true)
-    TWO_HANDED_WEAPON_2 = u.gain_item Item.find_by(type: 'weapon', two_handed: true)
+    ONE_HANDED_WEAPON_1 = u.gain_item Item.find_by(type: Item::WEAPON_TYPES, two_handed: false)
+    ONE_HANDED_WEAPON_2 = u.gain_item Item.find_by(type: Item::WEAPON_TYPES, two_handed: false)
+    TWO_HANDED_WEAPON_1 = u.gain_item Item.find_by(type: Item::WEAPON_TYPES, two_handed: true)
+    TWO_HANDED_WEAPON_2 = u.gain_item Item.find_by(type: Item::WEAPON_TYPES, two_handed: true)
     assert_equal 15, u.inventory_items.count
 
     # Test equipping a bunch of stuff - it should only be possible to equip one item of each type
@@ -122,19 +122,19 @@ class UserTest < ActiveSupport::TestCase
 
     u.equip_item(ARMOR_1, true)
     u.equip_item(ARMOR_2, true)
-    assert_equal 1, u.equipped_items.where('item.type': 'armor').count,
+    assert_equal 1, u.equipped_items.where('item.type': 'armor').count
 
     u.equip_item(SHIELD_1, true)
     u.equip_item(SHIELD_2, true)
-    assert_equal 1, u.equipped_items.where('item.type': 'shield').count,
+    assert_equal 1, u.equipped_items.where('item.type': 'shield').count
 
     u.equip_item(AMULET_1, true)
     u.equip_item(AMULET_2, true)
-    assert_equal 1, u.equipped_items.where('item.type': 'amulet').count,
+    assert_equal 1, u.equipped_items.where('item.type': 'amulet').count
 
     u.equip_item(ONE_HANDED_WEAPON_1, true)
     u.equip_item(ONE_HANDED_WEAPON_2, true)
-    assert_equal 1, u.equipped_items.where('item.type': 'weapon').count,
+    assert_equal 1, u.equipped_items.where('item.type': Item::WEAPON_TYPES).count
 
     # With rings, we allow equipping 2 rather than 1
     u.equip_item(RING_1, true)
@@ -146,10 +146,30 @@ class UserTest < ActiveSupport::TestCase
     u.equip_item(TWO_HANDED_WEAPON_1, true)
     assert_equal 0, u.equipped_items.where('item.type': 'shield').count # <- Shield should no longer be equipped
     u.equip_item(TWO_HANDED_WEAPON_2, true)
-    assert_equal 1, u.equipped_items.where('item.type': 'weapon').count,
+    assert_equal 1, u.equipped_items.where('item.type': Item::WEAPON_TYPES).count
     u.equip_item(SHIELD_1, true)
-    assert_equal 0, u.equipped_items.where('item.type': 'weapon').count # <- Weapon should no longer be equipped
+    assert_equal 0, u.equipped_items.where('item.type': Item::WEAPON_TYPES).count # <- Weapon should no longer be equipped
   end
+  test 'a melee and a ranged weapon are never worn together' do
+    user = generate_test_user # Wears a Shortsword
+    melee, ranged = Item::WEAPON_TYPES.map.with_index(1) do |type, index|
+      user.gain_item(Item.create!(id: Item.maximum(:id) + index, name: "Test #{type}", type: type, icon: 'test', rarity: 'common',
+                                  attack: 1, weapon_ability: 'STR', action_type_keys: %w[basic_attack],))
+    end
+    worn = -> { User.find(user.id).equipped_items.where(items: { type: Item::WEAPON_TYPES }).map(&:name) }
+
+    equipped, in_the_way = user.equip_item(ranged)
+    assert_not equipped
+    assert_equal ['Shortsword'], in_the_way.map(&:name)
+
+    user.equip_item(ranged, true)
+    assert_equal ['Test ranged_weapon'], worn.call
+    assert_equal 'Test ranged_weapon', User.find(user.id).weapon.name
+
+    User.find(user.id).equip_item(melee, true)
+    assert_equal ['Test melee_weapon'], worn.call
+  end
+
   test 'user has higher defense bonus after equipping legendary shield' do
     u = generate_test_user
     initial_defense_stat = u.defense

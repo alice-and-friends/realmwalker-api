@@ -2,6 +2,7 @@
 
 class Monster < ApplicationRecord
   include Protects
+  include HasActionTypes
 
   CACHE_PREFIX = 'monster.pool'
   # TAGS = %w[].freeze
@@ -37,7 +38,7 @@ class Monster < ApplicationRecord
   validates :defense, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :min_damage, :max_damage, numericality: { only_integer: true, greater_than: 0 }
   validate :must_have_damage_in_order
-  validate :must_have_possible_abilities
+  validate :must_have_an_action_type
   validate :must_be_valid_spawn_time
   # validate :tags_are_valid
   after_commit -> { Rails.cache.delete_matched CACHE_PREFIX }
@@ -86,26 +87,17 @@ class Monster < ApplicationRecord
     min_damage..max_damage
   end
 
-  # Everything it can do in a turn: the basic attack and its abilities, without those that have left the code
-  def attacks
-    [ActionTypes.basic_attack_of(self), *abilities.select { |key| ActionTypes.valid?(key) }.map { |key| ActionTypes.find(key) }]
-  end
-
   def desc
     "level #{level} #{classification}"
   end
 
-  # Its move for one turn: the basic attack or one of its abilities, each as likely (Alice, 2026-12-27: no percentages).
-  # An ability that has left the code since the last import is skipped, so that turn is a basic attack.
+  # Its move for one turn: one of its action types, each as likely (Alice, 2026-12-27: no percentages). nil if it has none
+  # left, because they have all left the code since the last import.
   def choose_move(rng)
-    basic_attack = ActionTypes.basic_attack_of(self)
-    return basic_attack if abilities.empty?
-
-    key = [basic_attack.key, *abilities][rng.rand(abilities.size + 1)]
-    return ActionTypes.find(key) if ActionTypes.valid?(key)
-
-    Rails.logger.error("Monster #{id} (#{name}) has an unknown ability #{key.inspect}")
-    basic_attack
+    known = action_types
+    gone = action_type_keys - known.map(&:key)
+    Rails.logger.error("Monster #{id} (#{name}) has unknown action types #{gone.join(', ')}") if gone.any?
+    known.size > 1 ? known[rng.rand(known.size)] : known.first
   end
 
   def xp
@@ -124,10 +116,12 @@ class Monster < ApplicationRecord
     errors.add(:min_damage, :above_max_damage, message: "(#{min_damage}) can't be higher than max damage (#{max_damage})")
   end
 
-  def must_have_possible_abilities
-    allowed = ActionTypes.monster_keys
-    (abilities - allowed).each { |key| errors.add(:abilities, "has '#{key}', but must be one of #{allowed.join(', ')}") }
-    abilities.tally.each { |key, times| errors.add(:abilities, "has #{key} more than once") if times > 1 }
+  def possible_action_type?(action_type)
+    action_type.for_monsters?
+  end
+
+  def must_have_an_action_type
+    errors.add(:action_types, 'must have at least one') if action_type_keys.empty?
   end
 
   def must_be_valid_spawn_time

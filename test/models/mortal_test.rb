@@ -70,6 +70,7 @@ class MortalTest < ActiveSupport::TestCase
 
   test 'an action outside battle can kill too' do
     monster_spawn = MonsterSpawn.create!
+    equip_shortsword(@player) # It has the move
     @player.update_columns(hp: 5)
     ActionResolver.new(actor: @player, action_type: 'test_sacrifice', target: monster_spawn, roll: 'miss').execute!
     assert @player.reload.dead?

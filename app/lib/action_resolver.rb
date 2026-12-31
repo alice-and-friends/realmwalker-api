@@ -136,7 +136,7 @@ class ActionResolver
 
     validate_target!
     validate_item!
-    validate_gear!
+    validate_possible!
     validate_battle_turn!
   end
 
@@ -156,20 +156,24 @@ class ActionResolver
     end
   end
 
+  # A move that uses up an item needs to know which one, because the player can have several with that move
   def validate_item!
     return unless @action_type.requires_item?
-    raise ActionResolverError, "#{@action_type.name} needs a #{@action_type.item_name}." if @inventory_item.nil?
+    raise ActionResolverError, "#{@action_type.name} needs an item." if @inventory_item.nil?
     raise ActionResolverError, 'Item is not in your inventory.' unless @inventory_item.inventory_id == @actor.inventory&.id
-    return if @inventory_item.item&.name == @action_type.item_name
 
-    raise ActionResolverError, "Wrong item: #{@action_type.name} needs a #{@action_type.item_name}."
+    item = @inventory_item.item
+    unless item.action_type_keys.include?(@action_type.key)
+      raise ActionResolverError, "#{item.name} doesn't let you use #{@action_type.name}."
+    end
+    raise ActionResolverError, "#{item.name} only works while you wear it." if item.equipable? && !@inventory_item.is_equipped
   end
 
-  def validate_gear!
+  # A monster spawn's move always comes from its monster's list (Monster#choose_move)
+  def validate_possible!
     return unless @actor.is_a?(User)
-    raise ActionResolverError, "#{@action_type.name} is only for monsters." if @action_type.monster_only?
 
-    problem = @action_type.gear_problem(@actor)
+    problem = @action_type.problem_for(@actor)
     raise ActionResolverError, problem if problem
   end
 

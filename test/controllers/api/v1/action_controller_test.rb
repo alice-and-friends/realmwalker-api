@@ -70,6 +70,7 @@ class Api::V1::ActionControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'what a player does to themselves still works' do
+    equip_shortsword(@user) # It has test_cleanse
     @user.apply_condition!('poison')
     act('test_cleanse')
     assert_response :ok
@@ -82,7 +83,12 @@ class Api::V1::ActionControllerTest < ActionDispatch::IntegrationTest
     assert_operator @user.reload[:hp], :>=, 75
   end
 
-  test 'attacks are not offered outside battle' do
+  test 'attacks are not offered outside battle, and what the player has no item for neither' do
+    equip_shortsword(@user)
+    get '/api/v1/actions', headers: generate_headers
+    assert_equal %w[test_cleanse], response.parsed_body['availableActions'].pluck('key')
+
+    give_test_potion(@user)
     get '/api/v1/actions', headers: generate_headers
     assert_equal %w[test_cleanse test_potion], response.parsed_body['availableActions'].pluck('key').sort
   end

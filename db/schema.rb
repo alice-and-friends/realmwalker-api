@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 716) do
+ActiveRecord::Schema[8.1].define(version: 717) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -175,6 +175,7 @@ ActiveRecord::Schema[8.1].define(version: 716) do
     t.datetime "updated_at", null: false
     t.string "immunities", default: [], null: false, array: true
     t.string "resistances", default: [], null: false, array: true
+    t.string "action_type_keys", default: [], null: false, array: true
     t.index ["name"], name: "index_items_on_name", unique: true
   end
 
@@ -213,7 +214,7 @@ ActiveRecord::Schema[8.1].define(version: 716) do
     t.integer "defense", null: false
     t.integer "min_damage", null: false
     t.integer "max_damage", null: false
-    t.string "abilities", default: [], null: false, array: true
+    t.string "action_type_keys", default: [], null: false, array: true
     t.string "immunities", default: [], null: false, array: true
     t.string "resistances", default: [], null: false, array: true
     t.index ["name"], name: "index_monsters_on_name", unique: true

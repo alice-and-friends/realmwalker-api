@@ -68,6 +68,11 @@ module GameContent
       columns.select { |column| row.column?(column) }.to_h { |column| [column.to_sym, row.names(column).map(&:downcase)] }
     end
 
+    # From the 'actions' column of both sheets: 'Bash, Slash' or 'bash, slash'. Without it, the records keep what they have.
+    def action_types(row)
+      row.column?('actions') ? { action_type_keys: row.keys('actions') } : {}
+    end
+
     def changed_attributes(record)
       record.changes.map { |attribute, (before, after)| "#{attribute} #{before.inspect} → #{after.inspect}" }
     end

@@ -49,6 +49,7 @@ module GameContent
         loot_bonus: row.decimal('loot_bonus'),
         rarity: row.key('rarity'),
         **optional_lists(row, 'immunities', 'resistances'),
+        **action_types(row),
       }
     end
 
@@ -57,7 +58,6 @@ module GameContent
     end
 
     def save(record, row)
-      row.note("'actions' isn't imported yet") if row.text('actions')
       before = record.monsters.to_a
       after = dropped_by(row)
       record.monsters = after if before.to_set != after.to_set
