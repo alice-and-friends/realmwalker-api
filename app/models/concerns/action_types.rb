@@ -8,16 +8,21 @@ module ActionTypes
 
   class UnknownActionType < ArgumentError; end
 
-  # weapon: for a player's basic attacks. 'required' or 'forbidden': exactly one of them is possible, with or without a
-  # weapon equipped. A monster spawn has no gear, so it doesn't matter for its moves.
+  # weapon: for a player's basic attacks. 'required' or 'forbidden': only one of them is possible, the one
+  # ActionTypes.basic_attack_of gives for what is equipped. A monster spawn has no gear, so it doesn't matter for its moves.
   # monster_only: an ability, which players don't get (Monster#abilities)
   Definition = Struct.new(:key, :name, :description, :targets, :item_name, :effects, :hit_chances,
                           :battle_only, :weapon, :monster_only, keyword_init: true,) do
     # Why this player can't use it with the gear they have equipped, nil if they can
     def gear_problem(player)
-      return if weapon.nil? || (weapon == 'required') == player.weapon.present?
+      return if weapon.nil?
 
-      weapon == 'required' ? "#{name} needs a weapon. Equip one first." : "#{name} is only possible without a weapon."
+      if (weapon == 'required') != player.weapon.present?
+        return weapon == 'required' ? "#{name} needs a weapon. Equip one first." : "#{name} is only possible without a weapon."
+      end
+
+      usual = ActionTypes.basic_attack_of(player)
+      "Your weapon can't do that. It attacks with #{usual.name}." unless usual.key == key
     end
 
     # The battle log doesn't name it
@@ -122,9 +127,31 @@ module ActionTypes
       targets: 'enemy',
       weapon: 'required',
       effects: [
-        # Bludgeoning whatever the weapon: weapons have no damage type yet
         { type: 'damage', on: 'target', amount: Effects::DamageEffect::FORMULA, damage_type: 'bludgeoning' },
       ],
+    },
+    # What a weapon attacks with is the item's basic_attack, one of these or another move that needs a weapon
+    # (Alice, 2026-12-31). The one above is for monsters and for weapons without a move of their own.
+    'bash' => {
+      name: 'Bash',
+      description: TypedText.new('Deals damage'),
+      targets: 'enemy',
+      weapon: 'required',
+      effects: [{ type: 'damage', on: 'target', amount: Effects::DamageEffect::FORMULA, damage_type: 'bludgeoning' }],
+    },
+    'slash' => {
+      name: 'Slash',
+      description: TypedText.new('Deals damage'),
+      targets: 'enemy',
+      weapon: 'required',
+      effects: [{ type: 'damage', on: 'target', amount: Effects::DamageEffect::FORMULA, damage_type: 'slashing' }],
+    },
+    'stab' => {
+      name: 'Stab',
+      description: TypedText.new('Deals damage'),
+      targets: 'enemy',
+      weapon: 'required',
+      effects: [{ type: 'damage', on: 'target', amount: Effects::DamageEffect::FORMULA, damage_type: 'piercing' }],
     },
     # Fists count as a weak weapon (Alice, 2026-12-26)
     'unarmed_strike' => {
@@ -240,9 +267,15 @@ module ActionTypes
     DEFINITIONS.fetch(key.to_s) { raise UnknownActionType, "Unknown action type: #{key.inspect}" }
   end
 
-  # The one of the two basic attacks that is possible now
+  # The basic attack that is possible now
   def self.basic_attack_of(actor)
-    find(actor.is_a?(User) && actor.weapon.nil? ? 'unarmed_strike' : 'basic_attack')
+    return find('basic_attack') unless actor.is_a?(User)
+
+    weapon = actor.weapon
+    return find('unarmed_strike') if weapon.nil?
+
+    key = weapon.item.basic_attack
+    find(valid?(key) ? key : 'basic_attack')
   end
 
   def self.validate_all!

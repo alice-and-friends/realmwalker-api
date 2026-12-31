@@ -38,7 +38,8 @@ class GameContentContractTest < ActiveSupport::TestCase
     assert_equal Item::CATEGORIES.keys, categories.pluck('key')
     weapons = categories.find { |category| category['key'] == 'weapons' }
     assert_equal 'Weapons', weapons['name']
-    assert_includes weapons['types'], { 'key' => 'sword', 'name' => 'Sword Weapons' }
+    assert_equal [{ 'key' => 'melee_weapon', 'name' => 'Melee Weapons' }, { 'key' => 'ranged_weapon', 'name' => 'Ranged Weapons' }],
+                 weapons['types']
   end
 
   test 'an item type key is in one category only, so an item needs to store nothing else' do

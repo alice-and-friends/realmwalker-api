@@ -52,6 +52,10 @@ The average is 8 × (level / 5)^1.23, rounded, and at least 2. Halves are rounde
 
 The column is optional: without it, the monsters keep the abilities they have in the database.
 
+## The weapons' basic attack
+
+`basic_attack` in the items sheet: the move a weapon attacks with, `bash`, `slash` or `stab` ([battles.md](battles.md)). Only weapons can have one. Empty means the plain Attack. The column is optional: without it, the items keep what they have in the database.
+
 ## Immunities and resistances
 
 `immunities` and `resistances`, in both the monsters and the items sheet, are lists of damage types separated by commas, such as `poison, fire`. Possible are all of `DamageTypes::RESISTIBLE`: bludgeoning, piercing, slashing, acid, bleeding, cold, electric, fire, necrotic, poison, psychic and radiant. Only equipment can have them. What they do is in [battles.md](battles.md). The columns are optional: without them, everything keeps what it has in the database.

@@ -1,5 +1,5 @@
 {
-  "contract_version": "5a6aac5c5fb3",
+  "contract_version": "e63d4f4b1b61",
   "statuses": [
     "draft",
     "live",
@@ -103,24 +103,12 @@
       "name": "Weapons",
       "types": [
         {
-          "key": "axe",
-          "name": "Axe Weapons"
+          "key": "melee_weapon",
+          "name": "Melee Weapons"
         },
         {
-          "key": "club",
-          "name": "Club Weapons"
-        },
-        {
-          "key": "sword",
-          "name": "Sword Weapons"
-        },
-        {
-          "key": "bow",
-          "name": "Bows"
-        },
-        {
-          "key": "crossbow",
-          "name": "Crossbows"
+          "key": "ranged_weapon",
+          "name": "Ranged Weapons"
         }
       ]
     },
@@ -279,6 +267,39 @@
       "name": "Attack",
       "description": "Deals damage",
       "effects": "Deals bludgeoning damage to the target, worked out from the user's weapon or the monster's own damage.",
+      "targets": "enemy",
+      "monster_only": false,
+      "battle_only": false,
+      "weapon": "required",
+      "item_name": null
+    },
+    {
+      "key": "bash",
+      "name": "Bash",
+      "description": "Deals damage",
+      "effects": "Deals bludgeoning damage to the target, worked out from the user's weapon or the monster's own damage.",
+      "targets": "enemy",
+      "monster_only": false,
+      "battle_only": false,
+      "weapon": "required",
+      "item_name": null
+    },
+    {
+      "key": "slash",
+      "name": "Slash",
+      "description": "Deals damage",
+      "effects": "Deals slashing damage to the target, worked out from the user's weapon or the monster's own damage.",
+      "targets": "enemy",
+      "monster_only": false,
+      "battle_only": false,
+      "weapon": "required",
+      "item_name": null
+    },
+    {
+      "key": "stab",
+      "name": "Stab",
+      "description": "Deals damage",
+      "effects": "Deals piercing damage to the target, worked out from the user's weapon or the monster's own damage.",
       "targets": "enemy",
       "monster_only": false,
       "battle_only": false,

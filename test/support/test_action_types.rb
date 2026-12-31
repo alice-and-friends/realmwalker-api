@@ -25,6 +25,11 @@ module TestActionTypes
              { type: 'damage', on: 'target', amount: 'formula', attack: 3, ability: 'STR', damage_type: 'bludgeoning' },
            ],),
 
+    # A weapon's own basic attack
+    define('test_stab', 'Test Stab', 'Deals damage', targets: 'enemy', weapon: 'required', effects: [
+             { type: 'damage', on: 'target', amount: 'formula', damage_type: 'piercing' },
+           ],),
+
     # Fixed damage and a condition, both only on a hit
     define('test_venom', 'Test Venom', %w[4 piercing], ' damage and ', %w[poison poison], targets: 'enemy', effects: [
              { type: 'damage', on: 'target', amount: 4, damage_type: 'piercing' },

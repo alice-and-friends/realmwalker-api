@@ -49,6 +49,7 @@ module GameContent
         loot_bonus: row.decimal('loot_bonus'),
         rarity: row.key('rarity'),
         **optional_lists(row, 'immunities', 'resistances'),
+        **(row.column?('basic_attack') ? { basic_attack: row.key('basic_attack') } : {}),
       }
     end
 

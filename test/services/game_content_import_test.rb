@@ -92,6 +92,18 @@ class GameContentImportTest < ActiveSupport::TestCase
     assert_includes details, 'no longer dropped by Rat'
   end
 
+  test "a weapon's basic attack comes from the sheet, and stays without the column" do
+    add('items.csv', 'id' => '901', 'draft' => 'FALSE', 'name' => 'Long Nail', 'type' => 'Weapon', 'icon' => 'nail',
+                     'stackable' => 'FALSE', 'two_handed' => 'FALSE', 'rarity' => 'Common', 'attack' => '2',
+                     'weapon_ability' => 'STR', 'basic_attack' => 'Test Stab',)
+    apply!
+    assert_equal 'test_stab', Item.find(901).basic_attack
+
+    rewrite('items.csv') { |rows| rows.map { |row| row.except('basic_attack') } }
+    apply!
+    assert_equal 'test_stab', Item.find(901).basic_attack
+  end
+
   test 'every item still drops one at a time' do
     assert_equal [1], Item.distinct.pluck(:drop_max_amount)
   end

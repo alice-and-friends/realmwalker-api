@@ -16,8 +16,7 @@ class Item < ApplicationRecord
       'amulet' => 'Amulets and Necklaces', 'ring' => 'Rings',
     }],
     'weapons' => ['Weapons', {
-      'axe' => 'Axe Weapons', 'club' => 'Club Weapons', 'sword' => 'Sword Weapons', 'bow' => 'Bows',
-      'crossbow' => 'Crossbows',
+      'melee_weapon' => 'Melee Weapons', 'ranged_weapon' => 'Ranged Weapons',
     }],
     'household_items' => ['Household Items', {
       'decoration' => 'Decorations', 'toy' => 'Toys', 'clothing_accessory' => 'Clothing Accessories',
@@ -49,6 +48,7 @@ class Item < ApplicationRecord
   validates :type, presence: true, inclusion: { in: ITEM_TYPES }
   validates :rarity, presence: true, inclusion: { in: RARITIES }, if: :lootable? || :equipment?
   validate :must_be_weapon_if_two_handed
+  validate :must_be_a_weapon_move, if: :basic_attack_changed?
   validates :id, :name, presence: true, uniqueness: true
   validate :must_be_meaningful_bonus
   validate :must_have_stats_for_equipment
@@ -140,6 +140,14 @@ class Item < ApplicationRecord
 
   def must_be_weapon_if_two_handed
     errors.add(:two_handed, 'Only weapons can be two handed') if two_handed && !weapon?
+  end
+
+  def must_be_a_weapon_move
+    return if basic_attack.nil?
+    return errors.add(:basic_attack, 'is only for weapons') unless weapon?
+
+    moves = ActionTypes.all.select { |move| move.weapon == 'required' }.map(&:key)
+    errors.add(:basic_attack, "must be one of #{moves.join(', ')}") unless basic_attack.in?(moves)
   end
 
   def must_be_meaningful_bonus
