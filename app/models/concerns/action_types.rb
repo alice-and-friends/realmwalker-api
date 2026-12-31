@@ -136,24 +136,25 @@ module ActionTypes
         { type: 'damage', on: 'target', amount: Effects::DamageEffect::FORMULA, attack: 3, ability: 'STR', damage_type: 'bludgeoning' },
       ],
     },
-    'venom_strike' => {
-      name: 'Venom Strike',
-      description: TypedText.new(%w[4 piercing], ' damage and ', %w[poison poison]),
-      targets: 'enemy',
-      effects: [
-        { type: 'damage', on: 'target', amount: 4, damage_type: 'piercing' },
-        { type: 'apply_condition', on: 'target', condition: 'poison' },
-      ],
-    },
-    'blood_maledict' => {
-      name: 'Blood Maledict',
-      description: TypedText.new('Lose ', ['5 HP', 'necrotic'], ' to deal ', %w[12 necrotic]),
-      targets: 'enemy',
-      effects: [
-        { type: 'damage', on: 'self', amount: 5, damage_type: 'necrotic' },
-        { type: 'damage', on: 'target', amount: 12, damage_type: 'necrotic' },
-      ],
-    },
+    # 'venom_strike' => {
+    #   name: 'Venom Strike',
+    #   description: TypedText.new(%w[4 piercing], ' damage and ', %w[poison poison]),
+    #   targets: 'enemy',
+    #   item_name: 'Poison Dagger',
+    #   effects: [
+    #     { type: 'damage', on: 'target', amount: 4, damage_type: 'piercing' },
+    #     { type: 'apply_condition', on: 'target', condition: 'poison' },
+    #   ],
+    # },
+    # 'blood_maledict' => {
+    #   name: 'Blood Maledict',
+    #   description: TypedText.new('Lose ', ['5 HP', 'necrotic'], ' to deal ', %w[12 necrotic]),
+    #   targets: 'enemy',
+    #   effects: [
+    #     { type: 'damage', on: 'self', amount: 5, damage_type: 'necrotic' },
+    #     { type: 'damage', on: 'target', amount: 12, damage_type: 'necrotic' },
+    #   ],
+    # },
     'health_potion' => {
       name: 'Health Potion',
       description: TypedText.new('Heals ', ['25 HP', 'healing']),
@@ -164,14 +165,14 @@ module ActionTypes
         { type: 'heal', on: 'target', amount: 25 },
       ],
     },
-    'cleanse' => {
-      name: 'Cleanse',
-      description: TypedText.new('Removes ', %w[poison poison]),
-      targets: 'self',
-      effects: [
-        { type: 'remove_condition', condition: 'poison' },
-      ],
-    },
+    # 'cleanse' => {
+    #   name: 'Cleanse',
+    #   description: TypedText.new('Removes ', %w[poison poison]),
+    #   targets: 'self',
+    #   effects: [
+    #     { type: 'remove_condition', condition: 'poison' },
+    #   ],
+    # },
     # A monster's ability: its normal damage, and one stack of poison (Alice, 2026-12-27). Which monsters have it is
     # in the monsters sheet.
     'bite_poison' => {
