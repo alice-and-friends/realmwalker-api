@@ -2,7 +2,7 @@
 
 # The current user's battles against monster spawns. Moves are idempotent per turn number (BattleRound). See docs/battles.md.
 class Api::V1::BattlesController < Api::V1::ApiController
-  skip_settling_for :show # current_report settles both sides
+  skip_settling_for :show # serialized_battle settles both sides
 
   # Dying ends the battle, so these can't change anything while dead. But if the answer to the losing move got lost, the
   # client sends the move again (or abandons) and needs the stored result, with the death in it.
@@ -34,17 +34,17 @@ class Api::V1::BattlesController < Api::V1::ApiController
     raise Battle::InvalidMove, 'turn must be a whole number.' if turn.nil?
 
     round = @battle.take_turn!(**action_intent, turn: turn)
-    render json: { battle: current_report, events: round.told_to(@current_user) }
+    render json: { battle: serialized_battle, events: round.told_to(@current_user) }
   rescue Battle::InvalidMove => e
     render json: { error: 'invalid_move', message: e.message }, status: :unprocessable_entity
   rescue Battle::NotOngoing
-    render json: { error: 'battle_ended', battle: current_report }, status: :conflict
+    render json: { error: 'battle_ended', battle: serialized_battle }, status: :conflict
   rescue Battle::StaleTurn
-    render json: { error: 'stale_turn', battle: current_report }, status: :conflict
+    render json: { error: 'stale_turn', battle: serialized_battle }, status: :conflict
   end
 
   # Leaves the battle from outside it, by fleeing. Works even if the battle is broken (BattleEscape), so it doesn't depend
-  # on anything that reads the battle's or the player's state either: not on settling, nor on the report.
+  # on anything that reads the battle's or the player's state either: not on settling, nor on serializing the battle.
   # Safe to repeat: a battle that has already ended is returned as it is.
   def abandon
     BattleEscape.flee!(@battle)
@@ -54,31 +54,31 @@ class Api::V1::BattlesController < Api::V1::ApiController
   rescue StandardError => e
     raise if Battle.ongoing.exists?(id: @battle.id)
 
-    BattleEscape.log_failure('the report', @battle.id, [@current_user.id], e)
+    BattleEscape.log_failure('serializing the battle', @battle.id, [@current_user.id], e)
     render json: { ended: true, battle_id: @battle.id }
   end
 
   private
 
-  # abandon must work even if settling fails. BattleEscape and current_report settle what they use.
+  # abandon must work even if settling fails. BattleEscape and serialized_battle settle what they use.
   def skip_settling?
     super || action_name == 'abandon'
   end
 
   def render_battle
-    render json: { battle: current_report }
+    render json: { battle: serialized_battle }
   end
 
-  # The battle as it is stored now, with both sides settled. Read under the lock that a round takes too, so another
+  # The battle's JSON as it is stored now, with both sides settled. Built under the lock that a round takes too, so another
   # request can't play one in between: the battle, the player and the opponent are from the same moment.
-  def current_report
+  def serialized_battle
     retried ||= false
     ConditionLocks.lock!([@battle.player, @battle.opponent]) do |locked|
       battle = @current_user.battles_as_player.find(@battle.id)
       battle.player = locked.fetch(ConditionLocks.sort_key(@battle.player))
       battle.opponent = locked.fetch(ConditionLocks.sort_key(@battle.opponent)) if @battle.opponent
       HpSettlement.settle_all([battle.player, battle.opponent])
-      BattleReport.new(battle).as_json
+      BattleSerializer.new(battle).as_json # Here, not in render: the lock is gone by then
     end
   rescue ActiveRecord::RecordNotFound
     raise if retried

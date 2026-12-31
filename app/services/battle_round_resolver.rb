@@ -180,7 +180,7 @@ class BattleRoundResolver
     refresh_hp! # Actions work on their own locked copies
     hp ||= hp_now
     state = { player: @player, opponent: @opponent }.transform_values do |participant|
-      { hp: hp.fetch(participant.id), conditions: BattleReport.conditions_of(participant, @battle) }
+      { hp: hp.fetch(participant.id), conditions: participant.conditions_report_in(@battle) }
     end
     @events << { facts: facts, **state }
   end

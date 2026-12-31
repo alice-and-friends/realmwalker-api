@@ -238,7 +238,7 @@ class BattleEscapeTest < ActiveSupport::TestCase
     battle.take_turn!(action_type_key: 'basic_attack', turn: 1, rng: FixedRolls.new('miss', 'miss'))
     Timecop.freeze(@t0 + 123.minutes)
     @player.reload.apply_condition!('poison', source: @monster_spawn, battle: battle)
-    BattleReport.new(battle.reload).as_json
+    BattleSerializer.new(battle.reload).as_json
     assert_not Battle.stale.exists?(battle.id)
     Timecop.freeze(@t0 + 125.minutes)
     assert Battle.stale.exists?(battle.id), 'neither looking nor a new condition restarts it'

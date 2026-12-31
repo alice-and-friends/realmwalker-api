@@ -349,7 +349,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     errors
   end
 
-  test 'abandoning works when settling, the round and the report all fail' do
+  test 'abandoning works when settling, the round and serializing the battle all fail' do
     battle = started_battle
     @user.apply_condition!('poison', source: @monster_spawn, battle: battle)
 
@@ -360,7 +360,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ 'ended' => true, 'battleId' => battle.id }, json)
     assert_equal 'abandoned', battle.reload.end_reason
     assert_not @user.reload.conditions_paused?
-    assert_equal ['flee', 'Battle#end!', 'the report', 'the report'], (errors.map { |error| error[/: (.*?) failed\./, 1] })
+    assert_equal ['flee', 'Battle#end!', 'serializing the battle', 'serializing the battle'], (errors.map { |error| error[/: (.*?) failed\./, 1] })
     assert(errors.all? { |error| error.include?("##{battle.id} (user #{@user.id})") && error.include?('RuntimeError: broken locks') })
   end
 

@@ -4,7 +4,7 @@
 # are played, by ActionResolver and, in a battle, also by BattleRoundResolver.
 #
 #   ActionHelper.actor(user).available_actions                # outside battle (ActionsController)
-#   ActionHelper.actor(user).available_battle_actions(battle) # this turn in a battle (BattleReport)
+#   ActionHelper.actor(user).available_battle_actions(battle) # this turn in a battle (BattleSerializer)
 class ActionHelper
   def self.actor(actor)
     new(actor)
@@ -19,7 +19,7 @@ class ActionHelper
     ActionTypes.all.reject { |action_type| action_type.battle_only? || action_type.hostile? || action_type.monster_only? }
   end
 
-  # What the player can do this turn, for BattleReport. PLACEHOLDER: no gear or level grants moves yet, so everyone has
+  # What the player can do this turn, for BattleSerializer. PLACEHOLDER: no gear or level grants moves yet, so everyone has
   # every move that needs no item, and one of the two basic attacks (with or without a weapon). A move that needs an item
   # is offered while the player carries one.
   # A condition that prevents acting prevents every move, fleeing too; then 'skip' is the only one.

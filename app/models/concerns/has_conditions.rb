@@ -194,6 +194,18 @@ module HasConditions
     end
   end
 
+  # conditions_report for a battle: only the conditions that count in it, plus turns_left: the ticks left, one per battle
+  # turn, nil if permanent. What a monster spawn has from outside this battle ticks by real time, so there it is only a
+  # count of the ticks left.
+  def conditions_report_in(battle)
+    active = conditions_counting_in(battle)
+    ticks_left = active.group_by(&:key).transform_values { |instances| instances.map(&:ticks_left) }
+    conditions_report(active).map do |entry|
+      ticks = ticks_left.fetch(entry[:key])
+      entry.merge(turns_left: ticks.include?(nil) ? nil : ticks.max)
+    end
+  end
+
   # Read-only: the active conditions that count in a battle (nil: outside any battle). What a player put on a monster spawn
   # in a battle only counts in that battle, not for others who fight the same monster spawn. All of a player's conditions
   # count, because a player is in one battle at a time.
