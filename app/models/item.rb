@@ -6,10 +6,8 @@ class Item < ApplicationRecord
   self.inheritance_column = nil
   self.primary_key = 'id'
 
-  EQUIPMENT_TYPES = %w[amulet helmet armor legs boots ring shield weapon].freeze
-  ITEM_TYPES = %w[valuable creature_product plants_and_herbs tool miscellaneous documents food_and_drink] + EQUIPMENT_TYPES.freeze
-  # The two-level item types that will replace ITEM_TYPES: category, then type. So far only the content contract
-  # uses them, and no item stores one yet (Alice, 2026-12-31). A key never changes, a name can.
+  # The item types in two levels: category, then type (Alice, 2026-12-31). An item stores only the key of its type.
+  # A key never changes, a name can.
   CATEGORIES = {
     'body_equipment' => ['Body Equipment', {
       'helmet' => 'Helmets', 'armor' => 'Armors', 'shield' => 'Shields', 'legs' => 'Legs', 'boots' => 'Boots',
@@ -36,6 +34,9 @@ class Item < ApplicationRecord
       'rubbish' => 'Rubbish',
     }],
   }.freeze
+  ITEM_TYPES = CATEGORIES.values.flat_map { |_name, types| types.keys }.freeze
+  WEAPON_TYPES = CATEGORIES['weapons'].last.keys.freeze
+  EQUIPMENT_TYPES = (CATEGORIES['body_equipment'].last.keys + WEAPON_TYPES).freeze # What can be worn
   RARITIES = %w[always very_common common uncommon rare epic legendary].freeze
 
   has_many :trade_offers, dependent: :delete_all
@@ -45,7 +46,7 @@ class Item < ApplicationRecord
   alias_method :dropped_by, :monsters
   alias_method :lootable_from, :monsters
 
-  validates :type, presence: true, inclusion: { in: ITEM_TYPES }
+  validates :type, presence: true, inclusion: { in: ITEM_TYPES, message: "is '%{value}', which is not an item type" }
   validates :rarity, presence: true, inclusion: { in: RARITIES }, if: :lootable? || :equipment?
   validate :must_be_weapon_if_two_handed
   validate :must_be_a_weapon_move, if: -> { basic_attack_changed? || type_changed? }
@@ -124,7 +125,12 @@ class Item < ApplicationRecord
   end
 
   def weapon?
-    type == 'weapon'
+    type.in? WEAPON_TYPES
+  end
+
+  # A melee and a ranged weapon can't be worn together, so they share a slot
+  def types_in_same_slot
+    weapon? ? WEAPON_TYPES : [type]
   end
 
   def bonuses
@@ -170,7 +176,7 @@ class Item < ApplicationRecord
   def must_have_appropriate_rarity
     return if equipable? # All rarities allowed for equipment
 
-    if type.in? %w[valuable tool plants_and_herbs]
+    if type.in? %w[valuable tool key plants_and_herbs]
       errors.add(:rarity, "#{name}: Rarity level '#{rarity}' not suitable for #{type}.") if rarity.in? %w[epic legendary]
       return
     end

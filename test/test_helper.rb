@@ -76,7 +76,7 @@ class ActiveSupport::TestCase
 
   # What the move test_potion uses up
   def give_test_potion(user)
-    attributes = { id: Item.maximum(:id) + 1, type: 'food_and_drink', icon: 'test', rarity: 'common' }
+    attributes = { id: Item.maximum(:id) + 1, type: 'potion', icon: 'test', rarity: 'common' }
     user.gain_item(Item.create_with(attributes).find_or_create_by!(name: TestActionTypes::POTION_NAME))
   end
 

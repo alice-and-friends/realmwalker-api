@@ -7,7 +7,7 @@ class ItemTest < ActiveSupport::TestCase
     assert Item.create!(
       id: 1_000_000,
       name: 'Test item',
-      type: 'miscellaneous',
+      type: 'valuable',
       icon: 'test',
     )
   end
@@ -15,10 +15,45 @@ class ItemTest < ActiveSupport::TestCase
     assert_raises ActiveRecord::RecordInvalid do
       Item.create!(
         name: 'Test item',
-        type: 'miscellaneous',
+        type: 'valuable',
         icon: 'test',
       )
     end
+  end
+
+  def item(type, **attributes)
+    Item.new(id: Item.maximum(:id) + 1, name: 'Test item', type: type, icon: 'test', rarity: 'common', **attributes)
+  end
+
+  test 'every type in a category is possible, and the old types are not' do
+    types = Item::CATEGORIES.values.flat_map { |_name, category_types| category_types.keys }
+    assert_equal types, Item::ITEM_TYPES
+    (types - Item::WEAPON_TYPES).each { |type| assert_predicate item(type), :valid?, type }
+    Item::WEAPON_TYPES.each { |type| assert_predicate item(type, attack: 1, weapon_ability: 'STR'), :valid?, type }
+
+    %w[weapon miscellaneous food_and_drink].each do |type|
+      refused = item(type)
+      assert_not refused.valid?, type
+      assert_includes refused.errors[:type], "is '#{type}', which is not an item type"
+    end
+  end
+
+  test 'body equipment and weapons can be worn, and nothing else' do
+    worn = %w[helmet armor shield legs boots amulet ring melee_weapon ranged_weapon]
+
+    assert_equal worn.sort, Item::ITEM_TYPES.select { |type| item(type).equipable? }.sort
+    assert_equal %w[melee_weapon ranged_weapon], (Item::ITEM_TYPES.select { |type| item(type).weapon? })
+  end
+
+  test 'melee and ranged weapons take the same place, other equipment its own' do
+    assert_equal %w[melee_weapon ranged_weapon], item('melee_weapon').types_in_same_slot
+    assert_equal %w[melee_weapon ranged_weapon], item('ranged_weapon').types_in_same_slot
+    assert_equal ['ring'], item('ring').types_in_same_slot
+  end
+
+  test 'a key can be as rare as the tools it was one of' do
+    assert_predicate item('key', rarity: 'rare'), :valid?
+    assert_not item('key', rarity: 'epic').valid?
   end
 
   test 'names several items in the plural' do

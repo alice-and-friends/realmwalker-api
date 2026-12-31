@@ -70,7 +70,7 @@ class BattleSimulator::Console
       answer = ask("Weapon: (part of) its name, or 'none'", default: 'Shortsword')
       return if answer.casecmp?('none')
 
-      weapon = choose_from(search(Item.where(type: 'weapon'), answer).order(:attack, :name), 'weapon') do |item|
+      weapon = choose_from(search(Item.where(type: Item::WEAPON_TYPES), answer).order(:attack, :name), 'weapon') do |item|
         "#{item.name} (attack #{item.attack}, #{item.weapon_ability})"
       end
       return weapon if weapon

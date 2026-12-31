@@ -112,13 +112,13 @@ class User < ApplicationRecord
     # Sometimes, equipping one item will require that the player de-equips another. This is done automatically if (force=true)
     items_to_unequip = []
 
-    # Find if any items of the same type are currently equipped
-    equipped_items_of_this_type = equipped_items.where('items.type': inventory_item.item.type)
+    # Find if any items in the same slot are currently equipped
+    equipped_items_of_this_type = equipped_items.where('items.type': inventory_item.item.types_in_same_slot)
 
     # Special logic for equipping two-handed weapons and shields
     # NB: You probably shouldn't change the order of these checks
     if inventory_item.item.two_handed == true
-      items_to_unequip += equipped_items.where('type IN (?)', ['weapon', 'shield'])
+      items_to_unequip += equipped_items.where('type IN (?)', Item::WEAPON_TYPES + ['shield'])
     elsif equipped_items_of_this_type.count >= max_items_of_type
       if max_items_of_type > 1
         items_to_unequip << equipped_items_of_this_type.first
@@ -150,7 +150,7 @@ class User < ApplicationRecord
   end
 
   def weapon
-    equipped_items.find_by(items: { type: 'weapon' })
+    equipped_items.find_by(items: { type: Item::WEAPON_TYPES })
   end
 
   def amulet_of_loss

@@ -9,10 +9,11 @@ class WeaponMovesTest < ActiveSupport::TestCase
   setup do
     @player = generate_test_user
     @monster_spawn = MonsterSpawn.create!
+    @monster_spawn.monster.update!(min_damage: 1, max_damage: 1) # Any monster can be picked, and a strong one would kill the player
   end
 
   def weapon(move)
-    Item.create!(id: Item.maximum(:id) + 1, name: "Test weapon #{Item.count}", type: 'weapon', icon: 'test', rarity: 'common',
+    Item.create!(id: Item.maximum(:id) + 1, name: "Test weapon #{Item.count}", type: 'melee_weapon', icon: 'test', rarity: 'common',
                  attack: 8, weapon_ability: 'STR', basic_attack: move,)
   end
 
@@ -54,7 +55,7 @@ class WeaponMovesTest < ActiveSupport::TestCase
 
   test 'only a weapon has a basic attack, and only a move that needs a weapon can be it' do
     %w[flee unarmed_strike health_potion nonsense].each do |key|
-      item = Item.new(id: Item.maximum(:id) + 1, name: 'Stick', type: 'weapon', icon: 'test', rarity: 'common', attack: 1,
+      item = Item.new(id: Item.maximum(:id) + 1, name: 'Stick', type: 'melee_weapon', icon: 'test', rarity: 'common', attack: 1,
                       weapon_ability: 'STR', basic_attack: key,)
       assert_not item.valid?, key
       assert item.errors.key?(:basic_attack), key

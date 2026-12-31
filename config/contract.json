@@ -1,5 +1,5 @@
 {
-  "contract_version": "e63d4f4b1b61",
+  "contract_version": "afb924665863",
   "statuses": [
     "draft",
     "live",
@@ -37,31 +37,48 @@
     "legendary"
   ],
   "item_types": [
-    "valuable",
-    "creature_product",
-    "plants_and_herbs",
-    "tool",
-    "miscellaneous",
-    "documents",
-    "food_and_drink",
-    "amulet",
     "helmet",
     "armor",
+    "shield",
     "legs",
     "boots",
+    "amulet",
     "ring",
-    "shield",
-    "weapon"
+    "melee_weapon",
+    "ranged_weapon",
+    "decoration",
+    "toy",
+    "clothing_accessory",
+    "creature_product",
+    "liquid",
+    "plants_and_herbs",
+    "food",
+    "potion",
+    "spell_scroll",
+    "rune",
+    "key",
+    "tool",
+    "container",
+    "kitchen_tool",
+    "musical_instrument",
+    "book",
+    "documents",
+    "valuable",
+    "magical_item",
+    "metal",
+    "quest_item",
+    "rubbish"
   ],
   "equipment_types": [
-    "amulet",
     "helmet",
     "armor",
+    "shield",
     "legs",
     "boots",
+    "amulet",
     "ring",
-    "shield",
-    "weapon"
+    "melee_weapon",
+    "ranged_weapon"
   ],
   "item_categories": [
     {

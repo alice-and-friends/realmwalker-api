@@ -12,7 +12,7 @@ class GameContentImportTest < ActiveSupport::TestCase
   TWIG = 2 # Dropped by the bat only
   CURIO = 3 # Can't be obtained
   STARTING_TYPES = {
-    'Shortsword' => { 'type' => 'Weapon', 'attack' => '1', 'weapon_ability' => 'STR' },
+    'Shortsword' => { 'type' => 'Melee Weapon', 'attack' => '1', 'weapon_ability' => 'STR' },
     'Leather Armor' => { 'type' => 'Armor' },
     'Brass Helmet' => { 'type' => 'Helmet' },
   }.freeze
@@ -93,7 +93,7 @@ class GameContentImportTest < ActiveSupport::TestCase
   end
 
   test "a weapon's basic attack comes from the sheet, and stays without the column" do
-    add('items.csv', 'id' => '901', 'draft' => 'FALSE', 'name' => 'Long Nail', 'type' => 'Weapon', 'icon' => 'nail',
+    add('items.csv', 'id' => '901', 'draft' => 'FALSE', 'name' => 'Long Nail', 'type' => 'Melee Weapon', 'icon' => 'nail',
                      'stackable' => 'FALSE', 'two_handed' => 'FALSE', 'rarity' => 'Common', 'attack' => '2',
                      'weapon_ability' => 'STR', 'basic_attack' => 'Test Stab',)
     apply!
@@ -111,6 +111,17 @@ class GameContentImportTest < ActiveSupport::TestCase
     rewrite('items.csv') { |rows| rows.map { |row| row.except('basic_attack') } }
     apply!
     assert_equal 'test_stab', Item.find(901).basic_attack
+  end
+
+  test 'the names of the types in the sheet become their keys, and an old name is a problem' do
+    { 'Quest Item' => 'quest_item', 'Plants and Herbs' => 'plants_and_herbs', 'Key' => 'key' }.each do |name, key|
+      edit('items.csv', PEBBLE, 'type' => name)
+      apply!
+      assert_equal key, Item.find(PEBBLE).type
+    end
+
+    edit('items.csv', PEBBLE, 'type' => 'Miscellaneous')
+    assert_includes import.preview.problems.join("\n"), "(Pebble): Type is 'miscellaneous', which is not an item type"
   end
 
   test 'every item still drops one at a time' do
@@ -174,7 +185,7 @@ class GameContentImportTest < ActiveSupport::TestCase
     edit('monsters.csv', RAT, 'level' => '9')
     edit('items.csv', PEBBLE, 'type' => 'Necklace')
 
-    assert_refused('Type is not included in the list')
+    assert_refused("Type is 'necklace', which is not an item type")
     assert_equal 1, Monster.find(RAT).level
   end
 
@@ -402,7 +413,7 @@ class GameContentImportTest < ActiveSupport::TestCase
   end
 
   test 'an item of a type that monsters never drop is lost without a shop' do
-    edit('items.csv', TWIG, 'type' => 'Miscellaneous', 'rarity' => 'Common')
+    edit('items.csv', TWIG, 'type' => 'Rubbish', 'rarity' => 'Common')
 
     assert_lost 'Twig'
   end

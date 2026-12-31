@@ -107,7 +107,7 @@ class BattleSimulatorTest < ActiveSupport::TestCase
   end
 
   test 'names the ability of the weapon, and the bare fists without one' do
-    bow = Item.where(type: 'weapon', weapon_ability: 'DEX').first!
+    bow = Item.where(type: Item::WEAPON_TYPES, weapon_ability: 'DEX').first!
     { [bow] => "Alice used Attack (#{bow.name}, dexterity)",
       [] => 'Alice used Unarmed Strike (bare fists, strength)', }.each do |items, move|
       assert_equal move, first_turn('miss', 'miss', player: fighter(name: 'Alice', items: items)).lines.first.move

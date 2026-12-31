@@ -33,7 +33,7 @@ module PlayerCombat
   private
 
   def attack_without_weapon(classification)
-    other_gear = equipped_items.where.not(items: { type: 'weapon' })
+    other_gear = equipped_items.where.not(items: { type: Item::WEAPON_TYPES })
     bonus = classification ? other_gear.where(items: { classification_bonus: classification }).sum('items.classification_attack_bonus') : 0
     other_gear.sum('items.attack') + bonus
   end

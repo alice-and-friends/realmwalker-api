@@ -11,8 +11,8 @@ class Api::V1::InventoryControllerTest < ActionDispatch::IntegrationTest
 
   test 'should equip and unequip item' do
     u = User.first
-    WEAPON_1 = u.gain_item Item.find_by(type: 'weapon', two_handed: false)
-    WEAPON_2 = u.gain_item Item.find_by(type: 'weapon', two_handed: false)
+    WEAPON_1 = u.gain_item Item.find_by(type: Item::WEAPON_TYPES, two_handed: false)
+    WEAPON_2 = u.gain_item Item.find_by(type: Item::WEAPON_TYPES, two_handed: false)
 
     # Equip a weapon
     post SET_EQUIPPED_PATH, params: {
@@ -67,7 +67,7 @@ class Api::V1::InventoryControllerTest < ActionDispatch::IntegrationTest
 
   test "does not equip or unequip another player's item" do
     # Requests run as User.first, Jane. A newly made user can sort before the fixtures in a fresh database
-    other = users(:john_doe).gain_item Item.find_by(type: 'weapon', two_handed: false)
+    other = users(:john_doe).gain_item Item.find_by(type: Item::WEAPON_TYPES, two_handed: false)
 
     post SET_EQUIPPED_PATH, params: { item_id: other.id, equipped: true }, headers: generate_headers
     assert_equal 404, status

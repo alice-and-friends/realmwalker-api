@@ -44,15 +44,15 @@ class CombatNumbersTest < ActiveSupport::TestCase
 
   test 'a level 100 player with STR 16 and attack 14 does 44 to 144' do
     @player.update!(level: 100, ability_score_improvements: ['STR'] * 8)
-    equip item('weapon', attack: 14, weapon_ability: 'STR')
+    equip item('melee_weapon', attack: 14, weapon_ability: 'STR')
     assert_equal 44..144, @player.damage_range_against(@monster_spawn)
   end
 
   test 'the weapon decides which ability counts' do
     @player.update!(level: 10, ability_score_improvements: ['DEX'] * 2)
-    equip item('weapon', attack: 10, weapon_ability: 'STR')
+    equip item('melee_weapon', attack: 10, weapon_ability: 'STR')
     assert_equal 16..26, @player.damage_range_against(@monster_spawn) # 5 + 8 * 10 * 2 / 10, give or take 5
-    equip item('weapon', attack: 10, weapon_ability: 'DEX')
+    equip item('melee_weapon', attack: 10, weapon_ability: 'DEX')
     assert_equal 20..30, @player.damage_range_against(@monster_spawn) # 5 + 10 * 10 * 2 / 10
   end
 

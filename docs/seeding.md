@@ -52,6 +52,14 @@ The average is 8 × (level / 5)^1.23, rounded, and at least 2. Halves are rounde
 
 The column is optional: without it, the monsters keep the abilities they have in the database.
 
+## Item types
+
+`type` in the items sheet is one of the types in `Item::CATEGORIES`, by its key with capitals and spaces: `melee_weapon` is `Melee Weapon`, `plants_and_herbs` is `Plants and Herbs` (Alice, 2026-12-31). The category isn't in the sheet, because each type is in only one. The old types, such as `Weapon`, `Miscellaneous` and `Food and Drink`, are a problem.
+
+- **Worn:** everything in the categories Body Equipment and Weapons (`Item::EQUIPMENT_TYPES`). A melee and a ranged weapon share a slot.
+- **Not worn any more:** the Mechanist's Wrench and the Crowbar are tools in the sheet, so they can't be equipped, although they have an attack. Monsters don't drop tools either.
+- **Rarity:** equipment can have any. Valuables, tools, keys, and plants and herbs are at most rare, and everything else at most uncommon.
+
 ## The weapons' basic attack
 
 `basic_attack` in the items sheet: the move a weapon attacks with, `bash`, `slash` or `stab` ([battles.md](battles.md)). Only weapons can have one. Empty means the plain Attack. The column is optional: without it, the items keep what they have in the database. The column was added to `items.csv` in the repo too. It must be in the Google Sheet before that is exported again.
