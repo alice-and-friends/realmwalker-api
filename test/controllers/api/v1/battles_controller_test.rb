@@ -113,11 +113,11 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
                    'conditions' => [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'damageType' => 'poison', 'stacks' => 2, 'expiresInSeconds' => nil,
                                      'nextTickInSeconds' => nil, 'damagePerTick' => 6, 'blocksRegeneration' => false, 'turnsLeft' => 10 }],
                    'icon' => @monster_spawn.monster.name.downcase.tr(' ', '-') }, shown['opponent'])
-    assert_equal %w[basic_attack test_venom test_sacrifice test_potion test_cleanse flee], shown['availableActions'].pluck('key')
+    assert_equal %w[basic_attack test_venom test_sacrifice test_cleanse test_potion flee], shown['availableActions'].pluck('key')
     assert_equal({ 'key' => 'test_potion', 'name' => 'Test Potion', 'description' => 'Heals 25 HP',
                    'descriptionParts' => [{ 'text' => 'Heals ' }, { 'text' => '25 HP', 'damageType' => 'healing' }],
                    'announcement' => announcement('You use Test Potion.'),
-                   'inventoryItemId' => potion.id, 'disabled' => false }, shown['availableActions'].fourth)
+                   'inventoryItemId' => potion.id, 'disabled' => false }, shown['availableActions'].fifth)
   end
 
   # Or another request could play a round in between

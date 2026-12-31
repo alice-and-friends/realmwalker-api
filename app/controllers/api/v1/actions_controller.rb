@@ -3,7 +3,7 @@
 # Actions outside battle, only on yourself: attacks are refused (Alice, 2026-12-26), because nothing would hit back.
 # In a battle, the player acts through BattlesController (this one refuses).
 class Api::V1::ActionsController < Api::V1::ApiController
-  skip_settling_for :index # The same list for everyone, for now
+  skip_settling_for :index # The list doesn't depend on HP or conditions
   before_action :find_action_type, only: [:create]
   before_action :refuse_attacks, only: [:create]
   before_action :find_target, only: [:create]

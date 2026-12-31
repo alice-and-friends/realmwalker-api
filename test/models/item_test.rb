@@ -29,7 +29,7 @@ class ItemTest < ActiveSupport::TestCase
     types = Item::CATEGORIES.values.flat_map { |_name, category_types| category_types.keys }
     assert_equal types, Item::ITEM_TYPES
     (types - Item::WEAPON_TYPES).each { |type| assert_predicate item(type), :valid?, type }
-    Item::WEAPON_TYPES.each { |type| assert_predicate item(type, attack: 1, weapon_ability: 'STR'), :valid?, type }
+    Item::WEAPON_TYPES.each { |type| assert_predicate item(type, attack: 1, weapon_ability: 'STR', action_type_keys: %w[basic_attack]), :valid?, type }
 
     %w[weapon miscellaneous food_and_drink].each do |type|
       refused = item(type)

@@ -11,7 +11,6 @@ class BattleSimulatorTest < ActiveSupport::TestCase
     @user = generate_test_user(5)
     @user.update_columns(display_name: 'Picked')
     @snake = Monster.find_by!(level: 5)
-    @snake.update_columns(abilities: []) # Whatever the sheet says: these fights are about basic attacks
   end
 
   def fighter(**changes)
@@ -116,8 +115,8 @@ class BattleSimulatorTest < ActiveSupport::TestCase
 
   test 'takes the move from what was played, without a weapon if its damage is fixed, and none for a condition' do
     @snake.update_columns(name: 'Snake', hp: 100, defense: 0)
-    played = ->(actor) { ActionTypes.find(actor.is_a?(User) ? 'test_venom' : 'basic_attack') }
-    lines = ActionTypes.stub(:basic_attack_of, played) { first_turn('hit', 'miss').lines }
+    @user.weapon.item.update_columns(action_type_keys: %w[test_venom])
+    lines = first_turn('hit', 'miss').lines
     assert_equal ['Alice used Test Venom', 'The Snake used Attack', nil], lines.map(&:move)
     assert_match(/\AThe snake loses \d+ hitpoints due to your poison\./, lines.last.text)
   end

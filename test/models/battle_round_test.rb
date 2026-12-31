@@ -100,7 +100,7 @@ class BattleRoundTest < ActiveSupport::TestCase
 
   # A monster with an ability rolls for its move first
   def play_against_ability(move_roll, *rolls)
-    @monster_spawn.monster.update!(abilities: %w[test_bite])
+    @monster_spawn.monster.update!(action_type_keys: %w[basic_attack test_bite])
     seeds = FixedRolls.new(*rolls)
     rng = Object.new
     rng.define_singleton_method(:rand) { |max| max == 2 ? move_roll : seeds.rand(max) }

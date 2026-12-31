@@ -15,6 +15,7 @@ class CombatNumbersTest < ActiveSupport::TestCase
   end
 
   def item(type, **attributes)
+    attributes[:action_type_keys] ||= %w[basic_attack] if type.in?(Item::WEAPON_TYPES)
     Item.create!(id: Item.maximum(:id) + 1, name: "Test #{type} #{Item.count}", type: type, icon: 'test', rarity: 'common', **attributes)
   end
 
@@ -69,7 +70,7 @@ class CombatNumbersTest < ActiveSupport::TestCase
   test 'fists have attack 3 with STR: 4 to 6 for a new player' do
     unarm
     fists = ActionTypes.find('unarmed_strike')
-    assert_equal fists, ActionTypes.basic_attack_of(@player)
+    assert_equal [fists], @player.action_types
     assert_equal 4..6, fists.damage_range(actor: @player, target: @monster_spawn)
 
     equip item('ring', attack: 2)

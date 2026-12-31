@@ -34,7 +34,8 @@ module GameContent
         auto_spawn: row.boolean('auto_spawn') && !row.retired?,
         spawn_time: row.one_of('spawn_time', Monster.spawn_times.keys),
         **FIGHT_COLUMNS.transform_values { |column| row.integer_or_on_curve(column) },
-        **optional_lists(row, 'abilities', 'immunities', 'resistances'),
+        **optional_lists(row, 'immunities', 'resistances'),
+        **action_types(row),
       }
     end
 

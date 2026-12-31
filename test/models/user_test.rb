@@ -154,7 +154,7 @@ class UserTest < ActiveSupport::TestCase
     user = generate_test_user # Wears a Shortsword
     melee, ranged = Item::WEAPON_TYPES.map.with_index(1) do |type, index|
       user.gain_item(Item.create!(id: Item.maximum(:id) + index, name: "Test #{type}", type: type, icon: 'test', rarity: 'common',
-                                  attack: 1, weapon_ability: 'STR',))
+                                  attack: 1, weapon_ability: 'STR', action_type_keys: %w[basic_attack],))
     end
     worn = -> { User.find(user.id).equipped_items.where(items: { type: Item::WEAPON_TYPES }).map(&:name) }
 

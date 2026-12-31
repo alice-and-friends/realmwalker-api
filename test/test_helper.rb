@@ -16,16 +16,11 @@ class ActiveSupport::TestCase
   Rails.application.load_seed # With the game's moves: the sheets name them
   require 'support/test_action_types'
   TestActionTypes.put_in(TestActionTypes::ALL)
+  TestActionTypes.put_in_content
   self.use_instantiated_fixtures = true
   fixtures :all
 
   setup { Sidekiq::Job.clear_all }
-
-  # The abilities in the monsters sheet are the game's moves, so a monster has none unless the test gives it one.
-  # A test without a transaction would change them for the tests after it. There they are unknown, and skipped.
-  setup do
-    Monster.update_all(abilities: []) if use_transactional_tests && !is_a?(RealActionTypes) # rubocop:disable Rails/SkipsModelValidations
-  end
 
   def generate_test_user_location
     RealWorldLocation.point_factory.point(10.702654, 59.926097) # Do not edit
@@ -74,9 +69,9 @@ class ActiveSupport::TestCase
     user.gain_item(Item.find_by!(name: 'Shortsword'))
   end
 
-  # What the move test_potion uses up
+  # An item with the move test_potion, which uses it up
   def give_test_potion(user)
-    attributes = { id: Item.maximum(:id) + 1, type: 'potion', icon: 'test', rarity: 'common' }
+    attributes = { id: Item.maximum(:id) + 1, type: 'potion', icon: 'test', rarity: 'common', action_type_keys: %w[test_potion] }
     user.gain_item(Item.create_with(attributes).find_or_create_by!(name: TestActionTypes::POTION_NAME))
   end
 

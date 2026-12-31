@@ -2,6 +2,7 @@
 
 class Item < ApplicationRecord
   include Protects
+  include HasActionTypes
 
   self.inheritance_column = nil
   self.primary_key = 'id'
@@ -49,7 +50,7 @@ class Item < ApplicationRecord
   validates :type, presence: true, inclusion: { in: ITEM_TYPES, message: "is '%{value}', which is not an item type" }
   validates :rarity, presence: true, inclusion: { in: RARITIES }, if: :lootable? || :equipment?
   validate :must_be_weapon_if_two_handed
-  validate :must_be_a_weapon_move, if: -> { basic_attack_changed? || type_changed? }
+  validate :must_have_an_action_type_on_weapons
   validates :id, :name, presence: true, uniqueness: true
   validate :must_be_meaningful_bonus
   validate :must_have_stats_for_equipment
@@ -148,12 +149,12 @@ class Item < ApplicationRecord
     errors.add(:two_handed, 'Only weapons can be two handed') if two_handed && !weapon?
   end
 
-  def must_be_a_weapon_move
-    return if basic_attack.nil?
-    return errors.add(:basic_attack, 'is only for weapons') unless weapon?
+  def possible_action_type?(action_type)
+    action_type.for_items?
+  end
 
-    moves = ActionTypes.all.select { |move| move.weapon == 'required' }.map(&:key)
-    errors.add(:basic_attack, "must be one of #{moves.join(', ')}") unless basic_attack.in?(moves)
+  def must_have_an_action_type_on_weapons
+    errors.add(:action_types, 'must have at least one on a weapon') if weapon? && action_type_keys.empty?
   end
 
   def must_be_meaningful_bonus

@@ -7,7 +7,7 @@ The first playable version (Alice, 2026-12-25). Background and design decisions 
 **A round** is `battle.take_turn!(action_type_key:, turn:, inventory_item_id: nil)` (`BattleRoundResolver`), all under one lock (`ConditionLocks` order, then the battle row):
 
 1. The player's move, through `ActionResolver#execute!`.
-2. The monster spawn's reply: one of its monster's abilities, or else `basic_attack`. See Monsters' abilities and Damage and defense below.
+2. The monster spawn's reply: one of its monster's action types. See Who has which move and Damage and defense below.
 3. One turn tick: every condition the player has, and the conditions **this battle** put on the monster spawn (approach C in [conditions.md](conditions.md)). They tick one at a time, both sides in one queue: **first applied, first to tick** (`applied_at`, then id; Alice, 2026-12-25). Reapplying a condition adds stacks but keeps its place, and all its stacks tick as one. A condition wears off right after its last tick. When the battle is decided, what is left in the queue doesn't tick or use up a turn.
 
 The battle ends as soon as someone is at 0 HP, see the outcome rule below.
@@ -24,7 +24,7 @@ The battle ends as soon as someone is at 0 HP, see the outcome rule below.
 - **Unable to act** (a `prevent_action` condition): the player's only move is `skip`. The monster spawn still replies and the turn ticks. `skip` is refused otherwise. **Working assumption, not Alice's decision:** this prevents fleeing too. No game condition does this at the moment. When one comes back: a condition the monster spawn's reply applies already ticks at the end of that same round, so it needs two ticks to cost the player a turn.
 - **Playing a turn is idempotent.** Each round is a `battle_rounds` row, unique per battle and turn number, with the events that were sent. Sending a played turn again returns those events, also for the move that ended the battle.
 - **Every answer shows one moment.** `BattlesController#serialized_battle` reads the battle and both sides, and builds the JSON (`BattleSerializer`), under the lock a round takes, so requests that arrive at the same time never mix the state before and after a round. `ConditionLocks` also clears the request's query cache once it has its locks: what was read before waiting can be outdated.
-- **Moves are placeholders:** no gear grants any yet, so everyone has every move in `ActionTypes` that needs no item, and `health_potion` while they carry one. Of the basic attacks, only the one that goes with their gear is offered and allowed (`Definition#gear_problem`, `ActionTypes.basic_attack_of`): the weapon's move with a weapon equipped, Unarmed Strike without.
+- **A player's moves come from their items:** see Who has which move below. What the moves do is still a placeholder.
 - **`POST /actions` is only for what players do to themselves outside battle**, like Health Potion and Cleanse. It refuses every action with an enemy as its target (`ActionTypes::Definition#hostile?`), against monster spawns and players alike (Alice, 2026-12-26): nothing would hit back, and a condition put on a monster spawn that way would tick by the clock and outlast every battle. The answer is 422 `{ success: false, error: "not_in_battle", message }`, and `GET /actions` leaves those actions out. It also refuses a player who is in battle, because it would skip the reply and the tick. `ActionResolver` itself still allows attacks without a battle, for tests and the console.
 - **The battle log** says who lost what and why, to whoever reads it: see The battle log below.
 - **Text in parts, for the colors** (Alice, 2026-12-26). The narrator and the move descriptions build a `TypedText`: pieces of text, of which some belong to a damage type. `text` is always the parts joined, so there is one source for both. Rounds played before this have no `parts`, and are shown without colors. The API only says which type a piece has. The colors are the client's.
@@ -44,11 +44,25 @@ In the style of `Action#to_log_message` on the old `turnbased` branch, which bor
 - **The end:** "You defeat the snake.", or "The snake defeats you." and then "You are dead.", which only the dead player reads.
 - Rounds from before this have only the player's text, and are shown as they are.
 
-## Monsters' abilities
+## Who has which move
 
-Since 2026-12-27, migration 712. An ability is a move in `ActionTypes` with `monster_only: true`: the code says what it does. The `abilities` column of the monsters sheet says who has it, such as `bite_poison` ([seeding.md](seeding.md)). It is stored in `monsters.abilities`. Each turn, the monster picks its basic attack or one of its abilities, all as likely (`Monster#choose_move`; Alice, 2026-12-27: no percentages in the sheet). Each turn is rolled on its own, so an ability can come twice in a row or not at all.
+Items and monsters have a list of action types, `item.action_types` and `monster.action_types` (Alice, 2026-12-31; migration 717). `ActionTypes` says what a move does, and the `actions` column of the items and monsters sheets says who has it ([seeding.md](seeding.md)). The keys are stored in `action_type_keys`, and `HasActionTypes` gives the definitions.
 
-- Players don't get abilities on their buttons, and a request with one is refused.
+**A player** (`User#action_types`) has, in this order on the battle screen:
+
+1. the moves of the weapon they wear, or **Unarmed Strike** without a weapon,
+2. those of other gear they wear, so a shield or a ring can add one,
+3. those of the other items they carry, such as a Health Potion,
+4. fleeing, which is part of every battle and of no list.
+
+- A move that two items have is there once. A move that needs a weapon (`weapon: 'required'`), because its damage comes from it, is only possible with a weapon equipped, also when a ring has it.
+- A move with the effect `consume_item` uses up the item that gives it. Any item can have such a move. The request says which one is used.
+- Every weapon needs at least one.
+- `ActionResolver` refuses a move that the player doesn't have (`Definition#problem_for`).
+
+**A monster's** list is everything it can do, and nothing is added to it. It needs at least one. Each turn it picks one, all as likely (`Monster#choose_move`; Alice, 2026-12-27: no percentages in the sheet). Each turn is rolled on its own, so a move can come twice in a row or not at all. It can have every attack that uses up no item, also those that weapons have. Its damage is always the monster's own, except for moves with fixed numbers.
+
+- A move with `monster_only: true` can't be on an item, so a request with one is refused.
 - **Bite** (`bite_poison`; Alice picked the poison version, 2026-12-27): the monster's normal damage, as piercing, and one stack of poison. A miss, or a hit that defense absorbs, doesn't poison.
 - **Bite never adds a second stack** (`max_stacks: 1`; Alice, 2026-12-27). If the poison from that monster is still there, another Bite only restarts its duration.
 - **Poison outlasts the fight.** A new player with starting gear beats a biting Snake in about 5 turns as before, but loses about 27 HP in the fight instead of 18, and 21 more to poison afterwards. None of 120 simulated wins ended in death by poison (23 of 120 when the stacks added up). The Snake needs about 16 turns to kill them instead of 22.
@@ -85,7 +99,7 @@ The combat baseline (Alice, 2026-12-26), migration 711. The player's numbers are
 - **Resistant:** half the damage, rounded down, after a critical hit and defense. Conditions do half damage per tick. Two items with the same resistance count once, and immunity beats resistance.
 - What a move costs its user (Blood Maledict) is never reduced.
 - A condition that was there before the gear that makes a player immune stays, but does no damage while they wear it.
-- A weapon attacks with its own move, the item's `basic_attack`: **Bash** (`bash`, bludgeoning), **Slash** (`slash`, slashing) or **Stab** (`stab`, piercing). A weapon without one has **Attack** (`basic_attack`, bludgeoning), and so do monsters for now. Monsters should get assigned moves too, later (Alice, 2026-12-31).
+- The damage type comes from the move: **Bash** (`bash`) is bludgeoning, **Slash** (`slash`) slashing and **Stab** (`stab`) piercing. The plain **Attack** (`basic_attack`), which every monster has for now, is bludgeoning.
 - An item's `bonuses` say what it protects against, so the client shows it wherever it shows those.
 
 **Levels and HP:** a new level raises HP by as much as the maximum. After losing a level, HP is capped at the new maximum. 0 HP stays 0. The events of a win show the HP from before a new level, because the client only gets the new maximum with `battle`, after the events.

@@ -55,7 +55,8 @@ module GameContent
         monster_only: definition.monster_only?,
         battle_only: definition.battle_only?,
         weapon: definition.weapon,
-        item_name: definition.item_name,
+        for_monsters: definition.for_monsters?,
+        for_items: definition.for_items?,
       }
     end
 
@@ -70,7 +71,7 @@ module GameContent
       case effect['type']
       when 'damage' then damage(effect, who, definition)
       when 'heal' then "Heals #{who} by #{effect['amount']} HP"
-      when 'consume_item' then "Uses up one #{definition.item_name}"
+      when 'consume_item' then 'Uses up the item'
       when 'apply_condition' then "Gives #{who} #{condition(effect)}"
       when 'remove_condition' then "Removes #{effect['condition']} from #{who}"
       else

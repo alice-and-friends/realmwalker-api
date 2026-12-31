@@ -53,7 +53,12 @@ module GameContent
 
     # 'Creature Product' => 'creature_product'
     def key(column)
-      text(column)&.downcase&.tr(' ', '_')
+      text(column)&.then { |value| to_key(value) }
+    end
+
+    # 'Bash, Health Potion' => ['bash', 'health_potion']
+    def keys(column)
+      names(column).map { |name| to_key(name) }
     end
 
     def one_of(column, allowed)
@@ -131,6 +136,10 @@ module GameContent
     end
 
     private
+
+    def to_key(value)
+      value.downcase.tr(' ', '_')
+    end
 
     def label
       "#{@place} (#{name || 'no name'})"

@@ -175,7 +175,7 @@ ActiveRecord::Schema[8.1].define(version: 717) do
     t.datetime "updated_at", null: false
     t.string "immunities", default: [], null: false, array: true
     t.string "resistances", default: [], null: false, array: true
-    t.string "basic_attack"
+    t.string "action_type_keys", default: [], null: false, array: true
     t.index ["name"], name: "index_items_on_name", unique: true
   end
 
@@ -214,7 +214,7 @@ ActiveRecord::Schema[8.1].define(version: 717) do
     t.integer "defense", null: false
     t.integer "min_damage", null: false
     t.integer "max_damage", null: false
-    t.string "abilities", default: [], null: false, array: true
+    t.string "action_type_keys", default: [], null: false, array: true
     t.string "immunities", default: [], null: false, array: true
     t.string "resistances", default: [], null: false, array: true
     t.index ["name"], name: "index_monsters_on_name", unique: true

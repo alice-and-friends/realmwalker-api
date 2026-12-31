@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# Plays a whole fight with the real battle code (Battle#take_turn!) and leaves nothing behind. The player uses their
-# basic attack every turn. `rake battlesim` is the interactive version (BattleSimulator::Console).
+# Plays a whole fight with the real battle code (Battle#take_turn!) and leaves nothing behind. The player uses the
+# first attack of their weapon every turn. `rake battlesim` is the interactive version (BattleSimulator::Console).
 #
 #   player = BattleSimulator::Fighter.from_user(user)
 #   BattleSimulator.new(player: player, monster: Monster.find_by!(name: 'Snake')).play # => Result
@@ -50,8 +50,11 @@ class BattleSimulator
   private
 
   def fight(player, monster_spawn)
-    move = ActionTypes.basic_attack_of(player)
-    result = Result.new(player: describe(player, monster_spawn), opponent: describe(monster_spawn, player), move: move.name, turns: [])
+    move = player.action_types.find(&:hostile?) or raise "#{player.name} has nothing to attack with."
+    result = Result.new(
+      player: describe(player, monster_spawn, damage_of(move, player, monster_spawn)),
+      opponent: describe(monster_spawn, player, monster_spawn.damage_range_against(player)), move: move.name, turns: [],
+    )
     @player = player
     @monster_spawn = monster_spawn
     @weapon = player.weapon&.item # Before the fight: dying can cost it
@@ -66,13 +69,18 @@ class BattleSimulator
     result
   end
 
-  def describe(fighter, other)
+  def damage_of(move, player, monster_spawn)
+    fixed = move.effects.sum { |effect| effect['type'] == 'damage' && effect['on'] == 'target' ? effect['amount'].to_i : 0 }
+    move.damage_range(actor: player, target: monster_spawn) || (fixed..fixed)
+  end
+
+  def describe(fighter, other, damage)
     {
       name: fighter.name,
       level: fighter.level,
       max_hp: fighter.max_hp,
       defense: fighter.defense_against(other),
-      damage: ActionTypes.basic_attack_of(fighter).damage_range(actor: fighter, target: other),
+      damage: damage,
     }
   end
 
@@ -84,7 +92,7 @@ class BattleSimulator
   end
 
   # A round starts with the line that names the player's move, which Line#move says in more detail. Then comes one event for
-  # each action, in the same order: basic attacks and abilities always say something, if only that they missed.
+  # each action, in the same order: attacks always say something, if only that they missed.
   def describe_lines(events, battle)
     actions = battle.actions.where('id > ?', @last_action_id || 0).where.not(action_type_key: Action::DEATH).order(:id).to_a
     @last_action_id = actions.last.id if actions.any?

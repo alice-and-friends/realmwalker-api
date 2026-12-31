@@ -11,7 +11,7 @@ class Api::V1::CompendiumControllerTest < ActionDispatch::IntegrationTest
 
   test 'a monster has the numbers it fights with, its attacks and everything else a developer wants to know' do
     monster = Monster.first!
-    monster.update!(hp: 50, defense: 1, min_damage: 4, max_damage: 12, abilities: %w[test_bite], immunities: %w[poison],
+    monster.update!(hp: 50, defense: 1, min_damage: 4, max_damage: 12, action_type_keys: %w[basic_attack test_bite], immunities: %w[poison],
                     resistances: %w[fire cold], spawn_time: 'night', auto_spawn: false, drops_gold: true,)
     get '/api/v1/compendium/monsters', headers: generate_headers
     shown = response.parsed_body.find { |candidate| candidate['id'] == monster.id }

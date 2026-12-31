@@ -46,11 +46,14 @@ The average is 8 × (level / 5)^1.23, rounded, and at least 2. Halves are rounde
 - **Monster spawns that already exist** use the new defense and damage at once. They keep the HP they were created with.
 - The columns were added to `monsters.csv` in the repo first. They must be in the Google Sheet too before it is exported again.
 
-## The monsters' abilities
+## Action types
 
-`abilities` in the monsters sheet, such as `bite_poison`: more than one is separated by commas. Each turn, the monster picks its basic attack or one of its abilities, all as likely, so a monster with one ability uses it in half of its turns. Empty means only basic attacks. The names are the keys of the `monster_only` moves in `ActionTypes`, and an unknown one is a problem. What they do is in [battles.md](battles.md).
+`actions` in the items and the monsters sheet says which moves an item or monster has, by their keys in `ActionTypes`, such as `basic_attack, bite_poison`: more than one is separated by commas (Alice, 2026-12-31). An unknown one is a problem. What the moves do, and who can use them when, is in [battles.md](battles.md).
 
-The column is optional: without it, the monsters keep the abilities they have in the database.
+- **Items:** a weapon needs at least one, and any other item can have some. Not possible are moves for monsters only (`bite_poison`) and those that everyone has (`unarmed_strike`, `flee`, `skip`).
+- **Monsters:** the list is everything the monster can do, so each needs at least one. It picks one every turn, all as likely: with `basic_attack, bite_poison`, it bites in half of its turns. Not possible are moves that aren't attacks (`flee`, `skip`) and those that use up an item (`health_potion`).
+- The column is optional: without it, everything keeps what it has in the database.
+- It replaces `basic_attack` in the items sheet and `abilities` in the monsters sheet. Those are no longer read. The Google Sheet must have the new columns before it is exported again.
 
 ## Item types
 
@@ -59,10 +62,6 @@ The column is optional: without it, the monsters keep the abilities they have in
 - **Worn:** everything in the categories Body Equipment and Weapons (`Item::EQUIPMENT_TYPES`). A melee and a ranged weapon share a slot.
 - **Not worn any more:** the Mechanist's Wrench and the Crowbar are tools in the sheet, so they can't be equipped, although they have an attack. Monsters don't drop tools either.
 - **Rarity:** equipment can have any. Valuables, tools, keys, and plants and herbs are at most rare, and everything else at most uncommon.
-
-## The weapons' basic attack
-
-`basic_attack` in the items sheet: the move a weapon attacks with, `bash`, `slash` or `stab` ([battles.md](battles.md)). Only weapons can have one. Empty means the plain Attack. The column is optional: without it, the items keep what they have in the database. The column was added to `items.csv` in the repo too. It must be in the Google Sheet before that is exported again.
 
 ## Immunities and resistances
 
@@ -75,6 +74,7 @@ The column is optional: without it, the monsters keep the abilities they have in
 - **After changing one of these lists in the code,** run `rake content:contract` and commit the file. `GameContentContractTest` fails until you do.
 - `GameContent::Contract` collects the lists from where the code already has them. The sets and factions in the item sheet aren't in it: the game has no list of them (Alice, 2026-12-31).
 - What an action type does is put in words from its effects. A new type of effect needs words in `GameContent::Contract#sentence`.
+- `for_monsters` and `for_items` say who can have an action type. The import checks the same.
 - `contract_version` is a fingerprint of the content, so it changes by itself.
 - The task needs Redis, like everything that starts Rails here, but not the database.
 
@@ -85,15 +85,13 @@ Notes don't stop an import. Besides outdated names, they point out items that pl
 ## Not imported
 
 - `drop_max_amount`: every item drops one at a time, because the client can't show stacks yet (Alice, 2026-12-26). 13 items have a higher number in the sheet.
-- `actions`: see below.
 - `tags`, `level_legacy`, `lootable`, `writable`, `faction`, `set`, `tier`, `level_req`, `value` and `monsters` are for working in the sheet. If the names in `monsters` don't match the ids in `dropped_by_monsters`, the import says so in a note.
 
 ## Next steps (agreed with Alice, 2026-12-26)
 
-1. **`actions` column:** fill it with keys from `ActionTypes`, such as `venom_strike`, and refuse unknown ones. The sheet says which item has which move, the code says what the move does. The design is Alice's. Claude may add one or two moves for testing.
-2. **Portraits:** `rake db:seed globals=yes` still adds a second set of portraits each time it runs.
-3. **Getting the sheets into the repo:** by hand for now (File → Download → CSV). The sheets are only visible to Alice, so a download command would need a Google service account that she shares them with.
-4. **Geography** needs its own import. Known problems:
+1. **Portraits:** `rake db:seed globals=yes` still adds a second set of portraits each time it runs.
+2. **Getting the sheets into the repo:** by hand for now (File → Download → CSV). The sheets are only visible to Alice, so a download command would need a Google service account that she shares them with.
+3. **Geography** needs its own import. Known problems:
    - About 33,000 of the 3.8 million places are in more than one file, and the last file imported decides their region.
    - Each import adds 10 monster spawns per region. That is probably unnecessary now that `MonsterSpawnCreateWorker` keeps every region at its minimum (Alice), but the tests use those monster spawns.
    - Places that are gone from a file are never removed. Those with something built on them should never be.

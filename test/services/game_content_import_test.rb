@@ -12,7 +12,7 @@ class GameContentImportTest < ActiveSupport::TestCase
   TWIG = 2 # Dropped by the bat only
   CURIO = 3 # Can't be obtained
   STARTING_TYPES = {
-    'Shortsword' => { 'type' => 'Melee Weapon', 'attack' => '1', 'weapon_ability' => 'STR' },
+    'Shortsword' => { 'type' => 'Melee Weapon', 'attack' => '1', 'weapon_ability' => 'STR', 'actions' => 'basic_attack' },
     'Leather Armor' => { 'type' => 'Armor' },
     'Brass Helmet' => { 'type' => 'Helmet' },
   }.freeze
@@ -92,25 +92,47 @@ class GameContentImportTest < ActiveSupport::TestCase
     assert_includes details, 'no longer dropped by Rat'
   end
 
-  test "a weapon's basic attack comes from the sheet, and stays without the column" do
-    add('items.csv', 'id' => '901', 'draft' => 'FALSE', 'name' => 'Long Nail', 'type' => 'Melee Weapon', 'icon' => 'nail',
-                     'stackable' => 'FALSE', 'two_handed' => 'FALSE', 'rarity' => 'Common', 'attack' => '2',
-                     'weapon_ability' => 'STR', 'basic_attack' => 'Test Stab',)
-    apply!
-    assert_equal 'test_stab', Item.find(901).basic_attack
+  # --- Action types: the column 'actions' in both sheets, separated by commas
 
-    edit('items.csv', 901, 'basic_attack' => 'Flee')
-    assert(import.preview.problems.any? { |problem| problem.to_s.include?('Basic attack must be one of') })
+  test 'items and monsters get the action types in their column' do
+    edit('items.csv', PEBBLE, 'actions' => 'Test Potion')
+    edit('monsters.csv', RAT, 'actions' => ' basic_attack, Test Bite ')
+    assert_equal [['action_type_keys ["basic_attack"] → ["basic_attack", "test_bite"]'], ['action_type_keys [] → ["test_potion"]']],
+                 import.preview.changes.map(&:details)
+    apply!
+    assert_equal %w[test_potion], Item.find(PEBBLE).action_type_keys
+    assert_equal([%w[basic_attack test_bite], %w[basic_attack]], [RAT, BAT].map { |id| Monster.find(id).action_type_keys })
 
-    edit('items.csv', 901, 'basic_attack' => '')
+    edit('items.csv', PEBBLE, 'actions' => '')
     apply!
-    assert_nil Item.find(901).basic_attack
+    assert_empty Item.find(PEBBLE).action_type_keys
+  end
 
-    edit('items.csv', 901, 'basic_attack' => 'Test Stab')
-    apply!
-    rewrite('items.csv') { |rows| rows.map { |row| row.except('basic_attack') } }
-    apply!
-    assert_equal 'test_stab', Item.find(901).basic_attack
+  test 'sheets without the column leave them as they are' do
+    Monster.find(RAT).update!(action_type_keys: %w[test_bite])
+    %w[monsters.csv items.csv].each { |file| rewrite(file) { |rows| rows.map { |row| row.except('actions') } } }
+
+    assert_empty apply!.changes
+    assert_equal %w[test_bite], Monster.find(RAT).action_type_keys
+  end
+
+  test 'refuses action types that are unknown, repeated or for someone else' do
+    edit('monsters.csv', RAT, 'actions' => 'howl')
+    edit('monsters.csv', BAT, 'actions' => 'test_bite, test_bite')
+    edit('items.csv', PEBBLE, 'actions' => 'flee')
+    edit('items.csv', TWIG, 'actions' => 'test_bite')
+    assert_refused(
+      "row 2 (Rat): Action types has 'howl', but must be one of #{possible(:for_monsters?)}",
+      'row 3 (Bat): Action types has test_bite more than once',
+      "row 2 (Pebble): Action types has 'flee', but must be one of #{possible(:for_items?)}",
+      "row 3 (Twig): Action types has 'test_bite'",
+    )
+  end
+
+  test 'a monster and a weapon need at least one' do
+    edit('monsters.csv', RAT, 'actions' => '')
+    edit('items.csv', Item.find_by!(name: 'Shortsword').id, 'actions' => '')
+    assert_refused('row 2 (Rat): Action types must have at least one', '(Shortsword): Action types must have at least one on a weapon')
   end
 
   test 'the names of the types in the sheet become their keys, and an old name is a problem' do
@@ -271,36 +293,6 @@ class GameContentImportTest < ActiveSupport::TestCase
     assert_refused('monsters.csv: missing columns health_on_curve, defense_on_curve, damage_min_on_curve, damage_max_on_curve')
   end
 
-  # --- Abilities: 'test_bite', separated by commas
-
-  test 'monsters get the abilities in their column' do
-    edit('monsters.csv', RAT, 'abilities' => ' test_bite ')
-    assert_equal [['abilities [] → ["test_bite"]']], import.preview.changes.map(&:details)
-    apply!
-    assert_equal([%w[test_bite], []], [RAT, BAT].map { |id| Monster.find(id).abilities })
-
-    edit('monsters.csv', RAT, 'abilities' => '')
-    apply!
-    assert_empty Monster.find(RAT).abilities
-  end
-
-  test 'a sheet without the column for abilities leaves them as they are' do
-    Monster.find(RAT).update!(abilities: %w[test_bite])
-    rewrite('monsters.csv') { |rows| rows.map { |row| row.except('abilities') } }
-
-    assert_empty apply!.changes
-    assert_equal %w[test_bite], Monster.find(RAT).abilities
-  end
-
-  test 'refuses abilities that are unknown or repeated' do
-    edit('monsters.csv', RAT, 'abilities' => 'howl')
-    edit('monsters.csv', BAT, 'abilities' => 'test_bite, test_bite')
-    assert_refused(
-      "row 2 (Rat): Abilities has 'howl', but must be one of test_bite",
-      'row 3 (Bat): Abilities has test_bite more than once',
-    )
-  end
-
   test 'monsters and items get their immunities and resistances' do
     edit('monsters.csv', RAT, 'immunities' => 'Poison', 'resistances' => 'fire, cold')
     edit('items.csv', armor_id, 'resistances' => 'poison')
@@ -385,11 +377,11 @@ class GameContentImportTest < ActiveSupport::TestCase
   end
 
   test 'notes what looks outdated without refusing it' do
-    edit('items.csv', PEBBLE, 'monsters' => 'Rat', 'actions' => 'test_venom')
+    edit('items.csv', PEBBLE, 'monsters' => 'Rat')
     edit('trade offers.csv', PEBBLE, 'name' => 'Old name')
     report = apply!
 
-    assert_equal 3, report.notes.grep(/Pebble/).size
+    assert_equal 2, report.notes.grep(/Pebble/).size
   end
 
   test 'notes that the names of the monsters are gone, but keeps the drops' do
@@ -440,10 +432,14 @@ class GameContentImportTest < ActiveSupport::TestCase
 
   private
 
+  def possible(question)
+    ActionTypes.all.select(&question).map(&:key).join(', ')
+  end
+
   def monster(id, name, cells = {})
-    blank(GameContent::MonsterImporter::COLUMNS + %w[abilities immunities resistances]).merge(
+    blank(GameContent::MonsterImporter::COLUMNS + %w[actions immunities resistances]).merge(
       'id' => id.to_s, 'name' => name, 'level' => '1', 'classification' => 'beast', 'description' => 'For tests',
-      'drops_gold' => 'TRUE', 'auto_spawn' => 'TRUE',
+      'drops_gold' => 'TRUE', 'auto_spawn' => 'TRUE', 'actions' => 'basic_attack',
       'health_on_curve' => '10', 'defense_on_curve' => '0', 'damage_min_on_curve' => '1', 'damage_max_on_curve' => '3', **cells,
     )
   end
@@ -464,7 +460,7 @@ class GameContentImportTest < ActiveSupport::TestCase
   end
 
   def items_named_in_code
-    names = GameContent::NamesInCode.given_out_items + ['Amulet of Loss', 'Amulet of Life', TestActionTypes::POTION_NAME]
+    names = GameContent::NamesInCode.given_out_items + ['Amulet of Loss', 'Amulet of Life']
     names.uniq.each.with_index(100).map { |name, id| item(id, name, STARTING_TYPES.fetch(name, {})) }
   end
 

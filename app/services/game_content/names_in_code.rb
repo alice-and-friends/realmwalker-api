@@ -25,7 +25,7 @@ module GameContent
 
     # These only have to keep their names
     def other_items
-      ['Amulet of Loss', 'Amulet of Life'] + ActionTypes.all.filter_map(&:item_name)
+      ['Amulet of Loss', 'Amulet of Life']
     end
 
     def refuse_missing(sheet, needed, available)

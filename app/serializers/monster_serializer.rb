@@ -13,7 +13,7 @@ class MonsterSerializer < ActiveModel::Serializer
   end
 
   def attacks
-    object.attacks.map do |attack|
+    object.action_types.map do |attack|
       { key: attack.key, name: attack.name, description: attack.description_with(object.damage_range).to_h }
     end
   end
