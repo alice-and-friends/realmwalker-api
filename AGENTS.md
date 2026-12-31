@@ -96,6 +96,11 @@ response shapes. Swagger UI itself loads from jsDelivr.
 - **No abbreviations** in names (`latitude`, not `lat`).
 - **Custom validator names start with `must`**, e.g. `validate :must_be_awesome`.
 - "Geography" means a raw OSM dataset before import. "Region" means the category of imported location data.
+- **API answers beyond a small hash use a serializer** in `app/serializers/`, or a code comment says why they don't (Alice, 2026-12-31).
+  That goes for JSON about a record or game object with more than five fields, with other objects nested in it, or that more
+  than one endpoint returns. A small hash in the controller is fine for the rest, such as errors, `{ battle_id }` and the outer
+  hash around serializers. If a serializer has to be used in an unusual way, say why there too, as `BattleSerializer` does.
+  Some older answers don't follow this yet: `GET /actions`, loot, the journal and the events in `GET /home`.
 - Use `InventoryTransaction` for item and gold changes. `User#gains_or_loses_gold` is deprecated.
 
 ## Gotchas
