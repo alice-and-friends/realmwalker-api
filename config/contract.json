@@ -1,5 +1,5 @@
 {
-  "contract_version": "22fc4b0b1395",
+  "contract_version": "4c08566c062d",
   "statuses": [
     "draft",
     "live",
@@ -179,30 +179,5 @@
     "poison",
     "regeneration",
     "bleeding"
-  ],
-  "sets": [
-    "celestial",
-    "demon",
-    "dragon",
-    "druidic",
-    "fey",
-    "golden",
-    "knight",
-    "leather",
-    "mechanist",
-    "nightmare",
-    "prismatic",
-    "relic",
-    "royal",
-    "sunfire",
-    "void"
-  ],
-  "factions": [
-    "druids",
-    "falcon",
-    "guardians",
-    "knights",
-    "mechanists",
-    "sorcerers"
   ]
 }

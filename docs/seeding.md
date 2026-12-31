@@ -61,7 +61,7 @@ The column is optional: without it, the monsters keep the abilities they have in
 `config/contract.json` lists the words that content may use: action types, shops, classifications, item types, rarities and so on. The content workbench (`~/code/realmwalker/content-workbench`) fills its dropdowns from it, and flags a monster or item that uses a word that is gone. Its button "Update from the game" runs the task and copies the file (Alice, 2026-12-31).
 
 - **After changing one of these lists in the code,** run `rake content:contract` and commit the file. `GameContentContractTest` fails until you do.
-- `GameContent::Contract` collects the lists from where the code already has them. Only the sets and factions are written there, because they are just in the item sheet so far. A new one in the sheet has to be added, or the test fails.
+- `GameContent::Contract` collects the lists from where the code already has them. The sets and factions in the item sheet aren't in it: the game has no list of them (Alice, 2026-12-31).
 - What an action type does is put in words from its effects. A new type of effect needs words in `GameContent::Contract#sentence`.
 - `contract_version` is a fingerprint of the content, so it changes by itself.
 - The task needs Redis, like everything that starts Rails here, but not the database.

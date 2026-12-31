@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require 'test_helper'
-require 'csv'
 
 class GameContentContractTest < ActiveSupport::TestCase
   include RealActionTypes # They are what the file is about
@@ -31,13 +30,6 @@ class GameContentContractTest < ActiveSupport::TestCase
     assert_equal DamageTypes::RESISTIBLE, contract['resistible_damage_types']
     assert_equal ConditionTypes.keys, contract['conditions']
     assert_equal [*Npc::SHOP_TYPES, 'elf'].sort, contract['trade_offer_lists'].sort
-  end
-
-  test 'the sets and factions of the item sheet are all in it' do
-    rows = CSV.read(Rails.root.join('lib/seeds/items.csv'), headers: true, encoding: 'bom|utf-8')
-
-    assert_empty rows['set'].compact_blank.map(&:downcase).uniq - contract['sets']
-    assert_empty rows['faction'].compact_blank.map(&:downcase).uniq - contract['factions']
   end
 
   test 'the version follows the content' do

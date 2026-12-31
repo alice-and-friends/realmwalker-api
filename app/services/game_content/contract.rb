@@ -6,12 +6,6 @@ module GameContent
   class Contract
     PATH = Rails.root.join('config/contract.json')
 
-    # Only in the item sheet so far: the game doesn't use them yet. Add a new one here.
-    SETS = %w[
-      celestial demon dragon druidic fey golden knight leather mechanist nightmare prismatic relic royal sunfire void
-    ].freeze
-    FACTIONS = %w[druids falcon guardians knights mechanists sorcerers].freeze
-
     class NoWords < StandardError; end
 
     def initialize(action_types: ActionTypes.all)
@@ -41,8 +35,6 @@ module GameContent
         trade_offer_lists: TradeOfferImporter::SHOPS,
         weapon_abilities: Effects::DamageEffect::WEAPON_ABILITIES,
         conditions: ConditionTypes.keys,
-        sets: SETS,
-        factions: FACTIONS,
       }
     end
 
