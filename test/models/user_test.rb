@@ -122,19 +122,19 @@ class UserTest < ActiveSupport::TestCase
 
     u.equip_item(ARMOR_1, true)
     u.equip_item(ARMOR_2, true)
-    assert_equal 1, u.equipped_items.where('item.type': 'armor').count,
+    assert_equal 1, u.equipped_items.where('item.type': 'armor').count
 
     u.equip_item(SHIELD_1, true)
     u.equip_item(SHIELD_2, true)
-    assert_equal 1, u.equipped_items.where('item.type': 'shield').count,
+    assert_equal 1, u.equipped_items.where('item.type': 'shield').count
 
     u.equip_item(AMULET_1, true)
     u.equip_item(AMULET_2, true)
-    assert_equal 1, u.equipped_items.where('item.type': 'amulet').count,
+    assert_equal 1, u.equipped_items.where('item.type': 'amulet').count
 
     u.equip_item(ONE_HANDED_WEAPON_1, true)
     u.equip_item(ONE_HANDED_WEAPON_2, true)
-    assert_equal 1, u.equipped_items.where('item.type': Item::WEAPON_TYPES).count,
+    assert_equal 1, u.equipped_items.where('item.type': Item::WEAPON_TYPES).count
 
     # With rings, we allow equipping 2 rather than 1
     u.equip_item(RING_1, true)
@@ -146,7 +146,7 @@ class UserTest < ActiveSupport::TestCase
     u.equip_item(TWO_HANDED_WEAPON_1, true)
     assert_equal 0, u.equipped_items.where('item.type': 'shield').count # <- Shield should no longer be equipped
     u.equip_item(TWO_HANDED_WEAPON_2, true)
-    assert_equal 1, u.equipped_items.where('item.type': Item::WEAPON_TYPES).count,
+    assert_equal 1, u.equipped_items.where('item.type': Item::WEAPON_TYPES).count
     u.equip_item(SHIELD_1, true)
     assert_equal 0, u.equipped_items.where('item.type': Item::WEAPON_TYPES).count # <- Weapon should no longer be equipped
   end
