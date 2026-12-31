@@ -52,7 +52,7 @@ The average is 8 × (level / 5)^1.23, rounded, and at least 2. Halves are rounde
 
 - **Items:** a weapon needs at least one, and any other item can have some. Not possible are moves for monsters only (`bite_poison`) and those that everyone has (`unarmed_strike`, `flee`, `skip`).
 - **Monsters:** the list is everything the monster can do, so each needs at least one. It picks one every turn, all as likely: with `basic_attack, bite_poison`, it bites in half of its turns. Not possible are moves that aren't attacks (`flee`, `skip`) and those that use up an item (`health_potion`).
-- The column is optional: without it, everything keeps what it has in the database.
+- The column is optional: without it, everything keeps what it has in the database. A new weapon or monster is refused without it.
 - It replaces `basic_attack` in the items sheet and `abilities` in the monsters sheet. Those are no longer read. The Google Sheet must have the new columns before it is exported again.
 
 ## Item types
