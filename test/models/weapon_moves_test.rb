@@ -63,7 +63,34 @@ class WeaponMovesTest < ActiveSupport::TestCase
     assert_not ring.valid?
   end
 
-  test 'the starting Shortsword slashes' do
-    assert_equal 'slash', Item.find_by!(name: 'Shortsword').basic_attack
+  test "a weapon's move hits in a battle, with its damage type" do
+    wield('stab')
+    battle = Battle.start!(@player, @monster_spawn)
+    battle.take_turn!(action_type_key: 'stab', turn: battle.next_turn)
+
+    assert_equal ['stab'], battle.actions.where(actor: @player).pluck(:action_type_key)
+  end
+
+  test 'no weapon move is possible without a weapon' do
+    @player.unequip_item(@player.weapon)
+
+    assert_equal 'Slash needs a weapon. Equip one first.', refusal('slash')
+  end
+
+  test 'a stored move that is gone, or is no longer a weapon move, gives the plain attack' do
+    wield('slash')
+    %w[gone health_potion].each do |key|
+      @player.weapon.item.update_columns(basic_attack: key) # rubocop:disable Rails/SkipsModelValidations
+
+      assert_equal 'basic_attack', ActionTypes.basic_attack_of(@player.reload).key, key
+    end
+  end
+
+  test 'a weapon that turns into something else may not keep its move' do
+    item = weapon('slash')
+    item.type = 'tool'
+
+    assert_not item.valid?
+    assert item.errors.key?(:basic_attack)
   end
 end

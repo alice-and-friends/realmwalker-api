@@ -99,6 +99,15 @@ class GameContentImportTest < ActiveSupport::TestCase
     apply!
     assert_equal 'test_stab', Item.find(901).basic_attack
 
+    edit('items.csv', 901, 'basic_attack' => 'Flee')
+    assert(import.preview.problems.any? { |problem| problem.to_s.include?('Basic attack must be one of') })
+
+    edit('items.csv', 901, 'basic_attack' => '')
+    apply!
+    assert_nil Item.find(901).basic_attack
+
+    edit('items.csv', 901, 'basic_attack' => 'Test Stab')
+    apply!
     rewrite('items.csv') { |rows| rows.map { |row| row.except('basic_attack') } }
     apply!
     assert_equal 'test_stab', Item.find(901).basic_attack

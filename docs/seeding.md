@@ -54,7 +54,7 @@ The column is optional: without it, the monsters keep the abilities they have in
 
 ## The weapons' basic attack
 
-`basic_attack` in the items sheet: the move a weapon attacks with, `bash`, `slash` or `stab` ([battles.md](battles.md)). Only weapons can have one. Empty means the plain Attack. The column is optional: without it, the items keep what they have in the database.
+`basic_attack` in the items sheet: the move a weapon attacks with, `bash`, `slash` or `stab` ([battles.md](battles.md)). Only weapons can have one. Empty means the plain Attack. The column is optional: without it, the items keep what they have in the database. The column was added to `items.csv` in the repo too. It must be in the Google Sheet before that is exported again.
 
 ## Immunities and resistances
 

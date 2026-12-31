@@ -48,7 +48,7 @@ class Item < ApplicationRecord
   validates :type, presence: true, inclusion: { in: ITEM_TYPES }
   validates :rarity, presence: true, inclusion: { in: RARITIES }, if: :lootable? || :equipment?
   validate :must_be_weapon_if_two_handed
-  validate :must_be_a_weapon_move, if: :basic_attack_changed?
+  validate :must_be_a_weapon_move, if: -> { basic_attack_changed? || type_changed? }
   validates :id, :name, presence: true, uniqueness: true
   validate :must_be_meaningful_bonus
   validate :must_have_stats_for_equipment

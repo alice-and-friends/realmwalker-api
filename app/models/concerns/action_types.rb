@@ -275,7 +275,7 @@ module ActionTypes
     return find('unarmed_strike') if weapon.nil?
 
     key = weapon.item.basic_attack
-    find(valid?(key) ? key : 'basic_attack')
+    find(valid?(key) && find(key).weapon == 'required' ? key : 'basic_attack')
   end
 
   def self.validate_all!
