@@ -5,7 +5,7 @@ require 'support/fixed_combat_numbers'
 require 'support/fixed_condition_numbers'
 require 'minitest/mock'
 
-# Uses the placeholder moves in ActionTypes. Rolls are forced so the tests don't depend on the RNG.
+# What moves do, with those of the tests (TestActionTypes). Rolls are forced so the tests don't depend on the RNG.
 class ActionResolverTest < ActiveSupport::TestCase
   include FixedCombatNumbers
   include FixedConditionNumbers
@@ -27,33 +27,16 @@ class ActionResolverTest < ActiveSupport::TestCase
     ActionResolver.new(actor: @actor, action_type: action_type, target: target, roll: roll, **options).execute!
   end
 
-  test 'action type definitions are valid' do
+  test 'the moves of the tests are valid, and an unknown one is refused' do
     assert ActionTypes.validate_all!
     assert_raises(ActionTypes::UnknownActionType) { ActionTypes.find('not_a_move') }
   end
 
-  test 'descriptions fit on a button in the battle screen' do
-    too_long = ActionTypes.all.select { |action_type| action_type.description.text.length > 25 }
-    assert_empty too_long.map(&:key)
-  end
-
-  test 'the numbers and conditions in a description have the damage type of the effect they are about' do
-    ActionTypes.all.each do |action_type|
-      typed = action_type.description.parts.select { |part| part[:damage_type] }.map { |part| [part[:text].delete_suffix(' HP'), part[:damage_type]] }
-      expected = action_type.effects.reject { |effect| effect['type'] == 'consume_item' || effect['amount'] == 'formula' }.map do |effect|
-        next [effect['condition'], ConditionTypes.find(effect['condition']).damage_type] if effect['condition']
-
-        [effect['amount'].to_s, effect['damage_type'] || 'healing']
-      end
-      assert_equal expected, typed, action_type.key
-    end
-  end
-
   test 'a hit deals damage and applies poison, attributed to the actor and the action' do
-    action = execute('venom_strike', roll: 'hit')
+    action = execute('test_venom', roll: 'hit')
 
     assert action.persisted?
-    assert_equal 'venom_strike', action.action_type_key
+    assert_equal 'test_venom', action.action_type_key
     assert_equal 196, @dragon.reload.hp
 
     poison = @dragon.conditions.find_by!(key: 'poison')
@@ -63,7 +46,7 @@ class ActionResolverTest < ActiveSupport::TestCase
   end
 
   test 'a miss does neither' do
-    action = execute('venom_strike', roll: 'miss')
+    action = execute('test_venom', roll: 'miss')
 
     assert_equal 200, @dragon.reload.hp
     assert_not @dragon.affected_by?('poison')
@@ -71,14 +54,14 @@ class ActionResolverTest < ActiveSupport::TestCase
   end
 
   test 'a crit doubles the damage but not the poison' do
-    execute('venom_strike', roll: 'crit')
+    execute('test_venom', roll: 'crit')
 
     assert_equal 192, @dragon.reload.hp
     assert_equal 1, @dragon.conditions.find_by!(key: 'poison').stacks
   end
 
   test 'a self-inflicted cost happens even on a miss' do
-    execute('blood_maledict', roll: 'miss')
+    execute('test_sacrifice', roll: 'miss')
 
     assert_equal 95, @actor.reload.hp
     assert_equal 200, @dragon.reload.hp
@@ -86,7 +69,7 @@ class ActionResolverTest < ActiveSupport::TestCase
 
   test 'a cost that kills the actor spares the target' do
     @actor.update_columns(hp: 5)
-    action = execute('blood_maledict', roll: 'hit')
+    action = execute('test_sacrifice', roll: 'hit')
 
     assert_equal [0, 200], [@actor.reload.hp, @dragon.reload.hp]
     assert_equal [nil, 'down'], action.result_data['effects'].pluck('skipped')
@@ -95,7 +78,7 @@ class ActionResolverTest < ActiveSupport::TestCase
   test 'conditions an action applies use the action timestamp' do
     clock = @t0
     Time.stub(:current, -> { clock += 1.second }) do # Every read of the clock is a second later
-      action = ActionResolver.new(actor: @actor, action_type: 'venom_strike', target: @dragon, roll: 'hit').execute!
+      action = ActionResolver.new(actor: @actor, action_type: 'test_venom', target: @dragon, roll: 'hit').execute!
       assert_equal action.executed_at, @dragon.conditions.find_by!(key: 'poison').applied_at
     end
   end
@@ -109,7 +92,7 @@ class ActionResolverTest < ActiveSupport::TestCase
   end
 
   test 'a move that has no hit roll says so, whatever roll is forced' do
-    assert_nil ActionResolver.new(actor: @actor, action_type: 'cleanse', roll: 'hit').resolve!['roll']
+    assert_nil ActionResolver.new(actor: @actor, action_type: 'test_cleanse', roll: 'hit').resolve!['roll']
   end
 
   test 'resolve! alone writes nothing' do
@@ -121,24 +104,24 @@ class ActionResolverTest < ActiveSupport::TestCase
     assert_not resolver.action.persisted?
   end
 
-  test 'health potion consumes the item and heals' do
+  test 'a potion consumes the item and heals' do
     @actor.update_columns(hp: 50)
-    inventory_item = @actor.gain_item Item.find_by!(name: 'Health Potion')
+    inventory_item = give_test_potion(@actor)
 
-    execute('health_potion', target: nil, inventory_item: inventory_item)
+    execute('test_potion', target: nil, inventory_item: inventory_item)
 
     assert_equal 75, @actor.reload.hp
     assert_not InventoryItem.exists?(inventory_item.id)
   end
 
-  test 'health potion needs the right item' do
-    assert_raises(ActionResolverError) { execute('health_potion', target: nil) }
+  test 'a potion needs the right item' do
+    assert_raises(ActionResolverError) { execute('test_potion', target: nil) }
   end
 
-  test 'cleanse removes poison' do
+  test 'a move can remove poison' do
     Timecop.freeze(@t0)
     @actor.apply_condition!('poison', source: @dragon)
-    execute('cleanse', target: nil)
+    execute('test_cleanse', target: nil)
 
     assert_not @actor.affected_by?('poison')
   end
@@ -221,8 +204,8 @@ class ActionResolverTest < ActiveSupport::TestCase
 
   test 'the caller can use the same object as actor and target' do
     @actor.update_columns(hp: 50)
-    inventory_item = @actor.gain_item Item.find_by!(name: 'Health Potion')
-    execute('health_potion', target: @actor, inventory_item: inventory_item)
+    inventory_item = give_test_potion(@actor)
+    execute('test_potion', target: @actor, inventory_item: inventory_item)
 
     assert_equal 75, @actor.reload.hp
   end

@@ -245,17 +245,17 @@ class BattleTest < ActiveSupport::TestCase
 
   test 'conditions applied by an action in a battle belong to that battle' do
     battle = Battle.start!(@player, @dragon)
-    ActionResolver.new(actor: @player, action_type: 'venom_strike', target: @dragon, battle: battle, roll: 'hit').execute!
+    ActionResolver.new(actor: @player, action_type: 'test_venom', target: @dragon, battle: battle, roll: 'hit').execute!
     assert_equal [battle.id], @dragon.conditions.pluck(:battle_id)
 
-    ActionResolver.new(actor: @dragon, action_type: 'venom_strike', target: @player, battle: battle, roll: 'hit').execute!
+    ActionResolver.new(actor: @dragon, action_type: 'test_venom', target: @player, battle: battle, roll: 'hit').execute!
     stale = Battle.find(battle.id)
     battle.abandon!
     assert_not @dragon.affected_by?('poison')
     assert @player.affected_by?('poison')
 
     error = assert_raises(ActionResolverError) do
-      ActionResolver.new(actor: @player, action_type: 'venom_strike', target: @dragon, battle: stale, roll: 'hit').execute!
+      ActionResolver.new(actor: @player, action_type: 'test_venom', target: @dragon, battle: stale, roll: 'hit').execute!
     end
     assert_match(/Not your turn/, error.message)
   end

@@ -17,10 +17,10 @@ class Api::V1::ActionControllerTest < ActionDispatch::IntegrationTest
                             headers: generate_headers
     assert_response :not_found
   end
-  test 'Drink health potion' do
+  test 'Drink a potion' do
     user = users(:jane_doe)
-    inventory_item = user.gain_item Item.find_by!(name: 'Health Potion')
-    post '/api/v1/actions', params: { action_intent: { action_type_key: 'health_potion', inventory_item_id: inventory_item.id } },
+    inventory_item = give_test_potion(user)
+    post '/api/v1/actions', params: { action_intent: { action_type_key: 'test_potion', inventory_item_id: inventory_item.id } },
                             headers: generate_headers
     assert_response :ok
   end
@@ -45,7 +45,7 @@ class Api::V1::ActionControllerTest < ActionDispatch::IntegrationTest
     monster_spawn = MonsterSpawn.create!
     other = User.where.not(id: @user.id).first!
     [monster_spawn, other].each { |target| target.update_columns(hp: 100, max_hp: 100) }
-    assert_includes attacks.map(&:key), 'venom_strike'
+    assert_includes attacks.map(&:key), 'test_venom'
 
     assert_no_difference(-> { Action.count }) do
       attacks.product([['MonsterSpawn', monster_spawn], ['User', other]]).each do |attack, (type, target)|
@@ -71,19 +71,19 @@ class Api::V1::ActionControllerTest < ActionDispatch::IntegrationTest
 
   test 'what a player does to themselves still works' do
     @user.apply_condition!('poison')
-    act('cleanse')
+    act('test_cleanse')
     assert_response :ok
     assert_empty @user.conditions.reload
 
     @user.update_columns(hp: 50)
-    potion = @user.gain_item(Item.find_by!(name: 'Health Potion'))
-    act('health_potion', inventoryItemId: potion.id)
+    potion = give_test_potion(@user)
+    act('test_potion', inventoryItemId: potion.id)
     assert_response :ok
     assert_operator @user.reload[:hp], :>=, 75
   end
 
   test 'attacks are not offered outside battle' do
     get '/api/v1/actions', headers: generate_headers
-    assert_equal %w[cleanse health_potion], response.parsed_body['availableActions'].pluck('key').sort
+    assert_equal %w[test_cleanse test_potion], response.parsed_body['availableActions'].pluck('key').sort
   end
 end

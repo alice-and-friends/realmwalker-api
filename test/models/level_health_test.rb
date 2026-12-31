@@ -189,7 +189,7 @@ class LevelHealthTest < ActiveSupport::TestCase
     @player.gains_or_loses_xp(xp_for(5))
     @player.update_columns(hp: 5)
     monster_spawn = MonsterSpawn.create!
-    ActionResolver.new(actor: @player, action_type: 'blood_maledict', target: monster_spawn, roll: 'hit').execute!
+    ActionResolver.new(actor: @player, action_type: 'test_sacrifice', target: monster_spawn, roll: 'hit').execute!
     level = @player.reload.level
     assert_equal [level, 0, 100 + (20 * level), 1], health + [deaths]
     assert_operator level, :<, 5

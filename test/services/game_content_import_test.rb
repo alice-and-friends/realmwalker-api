@@ -3,8 +3,8 @@
 require 'test_helper'
 require 'csv'
 
-# These tests import their own small sheets, so changing the real content never breaks them. Only the first two use the
-# real sheets.
+# These tests import their own small sheets, so changing the real content never breaks them. The real sheets have their
+# own tests (real_game_content_test.rb).
 class GameContentImportTest < ActiveSupport::TestCase
   RAT = 1
   BAT = 2
@@ -17,30 +17,8 @@ class GameContentImportTest < ActiveSupport::TestCase
     'Brass Helmet' => { 'type' => 'Helmet' },
   }.freeze
 
-  test 'the real sheets have no problems and are already in the database' do
-    report = GameContent::Import.new.preview
-
-    assert_empty report.problems
-    assert_empty report.changes
-    assert_equal 'The database already matches the sheets.', report.outcome
-  end
-
-  test 'the real sheets fill an empty database' do
-    clear_content
-    report = GameContent::Import.new.apply
-
-    assert_empty report.problems
-    assert_equal live_rows('monsters.csv'), Monster.count
-    assert_equal live_rows('items.csv'), Item.count
-    assert_equal [:create], report.changes.map(&:action).uniq
-    assert_operator TradeOffer.count, :>, 0
-    assert_empty GameContent::Import.new.apply.changes
-  end
-
   setup do
     @directory = Pathname(Dir.mktmpdir)
-    next if name.include?('the_real_sheets')
-
     write('monsters.csv', [monster(RAT, 'Rat'), monster(BAT, 'Bat'), monster(3, 'Werewolf', 'auto_spawn' => 'FALSE')])
     write('items.csv', [
             item(PEBBLE, 'Pebble', 'dropped_by_monsters' => '1, 2', 'monsters' => 'Rat, Bat'),
@@ -261,13 +239,13 @@ class GameContentImportTest < ActiveSupport::TestCase
     assert_refused('monsters.csv: missing columns health_on_curve, defense_on_curve, damage_min_on_curve, damage_max_on_curve')
   end
 
-  # --- Abilities: 'bite_poison', separated by commas
+  # --- Abilities: 'test_bite', separated by commas
 
   test 'monsters get the abilities in their column' do
-    edit('monsters.csv', RAT, 'abilities' => ' bite_poison ')
-    assert_equal [['abilities [] → ["bite_poison"]']], import.preview.changes.map(&:details)
+    edit('monsters.csv', RAT, 'abilities' => ' test_bite ')
+    assert_equal [['abilities [] → ["test_bite"]']], import.preview.changes.map(&:details)
     apply!
-    assert_equal([%w[bite_poison], []], [RAT, BAT].map { |id| Monster.find(id).abilities })
+    assert_equal([%w[test_bite], []], [RAT, BAT].map { |id| Monster.find(id).abilities })
 
     edit('monsters.csv', RAT, 'abilities' => '')
     apply!
@@ -275,19 +253,19 @@ class GameContentImportTest < ActiveSupport::TestCase
   end
 
   test 'a sheet without the column for abilities leaves them as they are' do
-    Monster.find(RAT).update!(abilities: %w[bite_poison])
+    Monster.find(RAT).update!(abilities: %w[test_bite])
     rewrite('monsters.csv') { |rows| rows.map { |row| row.except('abilities') } }
 
     assert_empty apply!.changes
-    assert_equal %w[bite_poison], Monster.find(RAT).abilities
+    assert_equal %w[test_bite], Monster.find(RAT).abilities
   end
 
   test 'refuses abilities that are unknown or repeated' do
     edit('monsters.csv', RAT, 'abilities' => 'howl')
-    edit('monsters.csv', BAT, 'abilities' => 'bite_poison, bite_poison')
+    edit('monsters.csv', BAT, 'abilities' => 'test_bite, test_bite')
     assert_refused(
-      "row 2 (Rat): Abilities has 'howl', but must be one of bite_poison",
-      'row 3 (Bat): Abilities has bite_poison more than once',
+      "row 2 (Rat): Abilities has 'howl', but must be one of test_bite",
+      'row 3 (Bat): Abilities has test_bite more than once',
     )
   end
 
@@ -375,7 +353,7 @@ class GameContentImportTest < ActiveSupport::TestCase
   end
 
   test 'notes what looks outdated without refusing it' do
-    edit('items.csv', PEBBLE, 'monsters' => 'Rat', 'actions' => 'venom_strike')
+    edit('items.csv', PEBBLE, 'monsters' => 'Rat', 'actions' => 'test_venom')
     edit('trade offers.csv', PEBBLE, 'name' => 'Old name')
     report = apply!
 
@@ -454,7 +432,7 @@ class GameContentImportTest < ActiveSupport::TestCase
   end
 
   def items_named_in_code
-    names = GameContent::NamesInCode.given_out_items + ['Amulet of Loss', 'Amulet of Life', 'Health Potion']
+    names = GameContent::NamesInCode.given_out_items + ['Amulet of Loss', 'Amulet of Life', TestActionTypes::POTION_NAME]
     names.uniq.each.with_index(100).map { |name, id| item(id, name, STARTING_TYPES.fetch(name, {})) }
   end
 
@@ -493,10 +471,6 @@ class GameContentImportTest < ActiveSupport::TestCase
 
   def give_player(item)
     generate_test_user.gain_item(item)
-  end
-
-  def live_rows(file)
-    CSV.read(GameContent::Import::DIRECTORY.join(file), headers: true).count { |row| row['draft'] != 'TRUE' }
   end
 
   def edit(file, id, changes)

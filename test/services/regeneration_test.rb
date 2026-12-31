@@ -266,7 +266,7 @@ class RegenerationTest < ActiveSupport::TestCase
   test 'executing an action settles regeneration first' do
     settle
     Timecop.freeze(@t0 + 2.hours)
-    action = ActionResolver.new(actor: @player, action_type: 'blood_maledict', target: @dragon, roll: 'hit').execute!
+    action = ActionResolver.new(actor: @player, action_type: 'test_sacrifice', target: @dragon, roll: 'hit').execute!
 
     self_cost = action.result_data['effects'].first
     assert_equal 75, self_cost['hp_before']

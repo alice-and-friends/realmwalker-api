@@ -42,7 +42,7 @@ class DamageResistancesTest < ActiveSupport::TestCase
     monster(immunities: %w[bludgeoning])
     use('basic_attack')
     assert_equal [100, 100], hps
-    use('blood_maledict')
+    use('test_sacrifice')
     assert_equal [95, 88], hps
   end
 
@@ -57,17 +57,17 @@ class DamageResistancesTest < ActiveSupport::TestCase
   test 'resistance comes after defense, and a hit that defense absorbs is a miss, not an immunity' do
     FixedCombatNumbers.active = false
     monster(resistances: %w[piercing], immunities: %w[poison], defense: 1)
-    use('venom_strike')
+    use('test_venom')
     assert_equal 99, hps.last, '(4 - 1) / 2'
 
     monster(resistances: [], immunities: %w[piercing], defense: 4)
-    use('venom_strike')
+    use('test_venom')
     assert_empty @monster_spawn.conditions.reload
   end
 
   test 'what a move costs its user is not reduced' do
     armor(immunities: %w[necrotic])
-    use('blood_maledict')
+    use('test_sacrifice')
     assert_equal [95, 88], hps
   end
 
@@ -75,14 +75,14 @@ class DamageResistancesTest < ActiveSupport::TestCase
 
   test 'whoever is immune to the damage of a condition does not get it' do
     monster(immunities: %w[poison])
-    use('venom_strike')
+    use('test_venom')
     assert_equal [100, 96], hps
     assert_empty @monster_spawn.conditions.reload
   end
 
   test 'immunity to another part of a hit does not keep the condition away' do
     monster(immunities: %w[piercing])
-    use('venom_strike')
+    use('test_venom')
     assert_equal 1, @monster_spawn.conditions.reload.count
   end
 
@@ -171,13 +171,13 @@ class DamageResistancesTest < ActiveSupport::TestCase
 
   test 'the log says who is immune to what, in its color' do
     monster(immunities: %w[poison])
-    event = lines(key: 'venom_strike').second
+    event = lines(key: 'test_venom').second
     assert_equal 'The snake loses 4 hitpoints due to your attack. The snake is immune to poison.', event['text']
     assert_includes event['parts'], { 'text' => 'poison', 'damage_type' => 'poison' }
   end
 
   test 'the log says it too when the hit itself does nothing' do
     armor(immunities: %w[bludgeoning])
-    assert_equal 'You are immune to bludgeoning.', lines(key: 'cleanse', monster_roll: 'hit').third['text']
+    assert_equal 'You are immune to bludgeoning.', lines(key: 'test_cleanse', monster_roll: 'hit').third['text']
   end
 end

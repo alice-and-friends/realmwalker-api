@@ -26,15 +26,15 @@ class MonsterTest < ActiveSupport::TestCase
   end
 
   test 'a monster with one ability uses it in about half of its turns' do
-    used = moves(monster('bite_poison'))
-    assert_equal %w[basic_attack bite_poison], used.keys.sort
-    assert_in_delta 500, used['bite_poison'], 50
+    used = moves(monster('test_bite'))
+    assert_equal %w[basic_attack test_bite], used.keys.sort
+    assert_in_delta 500, used['test_bite'], 50
   end
 
   test 'fixed rolls give it its basic attack, and keep the rolls for the hits' do
     rolls = FixedRolls.new('hit')
 
-    assert_equal 'basic_attack', monster('bite_poison').choose_move(rolls).key
+    assert_equal 'basic_attack', monster('test_bite').choose_move(rolls).key
     assert_equal FixedRolls::SEEDS['hit'], rolls.rand(2**31)
   end
 
@@ -44,13 +44,13 @@ class MonsterTest < ActiveSupport::TestCase
 
   test 'its attacks are the basic attack and its abilities, without those that are no longer in the code' do
     assert_equal %w[basic_attack], monster.attacks.map(&:key)
-    assert_equal %w[basic_attack bite_poison], monster('gone', 'bite_poison').attacks.map(&:key)
+    assert_equal %w[basic_attack test_bite], monster('gone', 'test_bite').attacks.map(&:key)
   end
 
   test 'refuses abilities that are not for monsters, or are there twice' do
     assert_predicate monster, :valid?
-    assert_predicate monster('bite_poison'), :valid?
-    [%w[unknown], %w[venom_strike], %w[flee], %w[bite_poison bite_poison]].each do |abilities|
+    assert_predicate monster('test_bite'), :valid?
+    [%w[unknown], %w[test_venom], %w[flee], %w[test_bite test_bite]].each do |abilities|
       invalid = monster(*abilities)
       assert_not invalid.valid?, abilities.inspect
       assert_predicate invalid.errors[:abilities], :any?

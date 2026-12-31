@@ -100,7 +100,7 @@ class BattleRewardsTest < ActiveSupport::TestCase
   test 'a bystander who did no damage wins, with 0 XP' do
     watching = Battle.start!(@other, @monster_spawn)
     play(watching, 'basic_attack', 'miss', 'miss')
-    play(watching, 'cleanse', 'miss', 'miss')
+    play(watching, 'test_cleanse', 'miss', 'miss')
     kill!
     play(watching, 'basic_attack')
     assert_equal 'won', watching.reload.end_reason
@@ -110,7 +110,7 @@ class BattleRewardsTest < ActiveSupport::TestCase
 
   test 'a cost the player pays is not damage to the monster spawn' do
     watching = Battle.start!(@other, @monster_spawn)
-    play(watching, 'blood_maledict', 'miss', 'miss')
+    play(watching, 'test_sacrifice', 'miss', 'miss')
     assert_operator @other.reload[:hp], :<, 100
     kill!
     play(watching, 'basic_attack')
@@ -119,7 +119,7 @@ class BattleRewardsTest < ActiveSupport::TestCase
 
   test 'whoever fled before the defeat gets nothing, and their old damage does not count in a new battle' do
     fled = Battle.start!(@other, @monster_spawn)
-    play(fled, 'venom_strike', 'hit', 'miss')
+    play(fled, 'test_venom', 'hit', 'miss')
     play(fled, 'flee')
     later
     again = Battle.start!(@other, @monster_spawn)

@@ -116,9 +116,9 @@ class BattleSimulatorTest < ActiveSupport::TestCase
 
   test 'takes the move from what was played, without a weapon if its damage is fixed, and none for a condition' do
     @snake.update_columns(name: 'Snake', hp: 100, defense: 0)
-    played = ->(actor) { ActionTypes.find(actor.is_a?(User) ? 'venom_strike' : 'basic_attack') }
+    played = ->(actor) { ActionTypes.find(actor.is_a?(User) ? 'test_venom' : 'basic_attack') }
     lines = ActionTypes.stub(:basic_attack_of, played) { first_turn('hit', 'miss').lines }
-    assert_equal ['Alice used Venom Strike', 'The Snake used Attack', nil], lines.map(&:move)
+    assert_equal ['Alice used Test Venom', 'The Snake used Attack', nil], lines.map(&:move)
     assert_match(/\AThe snake loses \d+ hitpoints due to your poison\./, lines.last.text)
   end
 

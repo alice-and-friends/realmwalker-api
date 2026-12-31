@@ -71,7 +71,7 @@ class MortalTest < ActiveSupport::TestCase
   test 'an action outside battle can kill too' do
     monster_spawn = MonsterSpawn.create!
     @player.update_columns(hp: 5)
-    ActionResolver.new(actor: @player, action_type: 'blood_maledict', target: monster_spawn, roll: 'miss').execute!
+    ActionResolver.new(actor: @player, action_type: 'test_sacrifice', target: monster_spawn, roll: 'miss').execute!
     assert @player.reload.dead?
     assert_equal [486, 1], [@player.xp, deaths]
   end

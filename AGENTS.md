@@ -56,7 +56,7 @@ More detail:
 | Geography utilities | `rake geography:list`, `rake geography:stats`, `rake geography:chart` |
 | Reset dev environment | `rake dev:reset` |
 
-Tests load the seeds and fixtures, but shouldn't depend on content that Alice may change. Use the starting items every new player gets, Shortsword and Leather Armor (Alice, 2026-12-26), or items that the code itself looks up by name. Tests about the rules of battle rather than its numbers include `FixedCombatNumbers` (every basic attack does 5, no defense). `DatabaseCleaner` uses deletion and keeps `spatial_ref_sys`. In tests, `ApiController#authorize` uses `User.first` as the current user.
+Tests load the seeds and fixtures, but shouldn't depend on content that Alice may change. Use the starting items every new player gets, Shortsword and Leather Armor (Alice, 2026-12-26), or items that the code itself looks up by name. Every test has moves of its own (`test/support/test_action_types.rb`) instead of the game's, and no monster has an ability unless the test gives it one, so that Alice can change the game's moves freely (Alice, 2026-12-31). Tests about the game's own moves or its real sheets include `RealActionTypes`. Tests about the rules of battle rather than its numbers include `FixedCombatNumbers` (every basic attack does 5, no defense). `DatabaseCleaner` uses deletion and keeps `spatial_ref_sys`. In tests, `ApiController#authorize` uses `User.first` as the current user.
 
 ## Merging
 

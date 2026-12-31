@@ -65,12 +65,12 @@ class BattleNarratorTest < ActiveSupport::TestCase
   end
 
   test 'what an attack costs whoever makes it' do
-    facts = action('blood_maledict', 'hit')
+    facts = action('test_sacrifice', 'hit')
     assert_equal ['You lose [5|necrotic] hitpoints due to your own attack. The snake loses [12|necrotic] hitpoints due to your attack.',
                   'Jane loses [5|necrotic] hitpoints due to their own attack. You lose [12|necrotic] hitpoints due to an attack by Jane.',
                   'Jane loses [5|necrotic] hitpoints due to their own attack. The snake loses [12|necrotic] hitpoints due to an attack by Jane.'],
                  told_to_all(facts)
-    assert_match(/\AThe snake loses .* due to its own attack\./, told(action('blood_maledict', 'hit', actor: @snake, target: @jane)))
+    assert_match(/\AThe snake loses .* due to its own attack\./, told(action('test_sacrifice', 'hit', actor: @snake, target: @jane)))
   end
 
   test 'a tick of a condition' do
@@ -109,8 +109,8 @@ class BattleNarratorTest < ActiveSupport::TestCase
   end
 
   test 'healing, and what was too much of it' do
-    potion = @jane.gain_item(Item.find_by!(name: 'Health Potion'))
-    heal = -> { action('health_potion', nil, target: nil, inventory_item: potion) }
+    potion = give_test_potion(@jane)
+    heal = -> { action('test_potion', nil, target: nil, inventory_item: potion) }
     @jane.update_columns(hp: 50)
     assert_equal ['You are healed for [25|healing] hitpoints.', *(['Jane is healed for [25|healing] hitpoints.'] * 2)], told_to_all(heal.call)
     @jane.update_columns(hp: 90)
@@ -122,7 +122,7 @@ class BattleNarratorTest < ActiveSupport::TestCase
   # --- Conditions
 
   test 'each number and condition has its own type, and what came of a move does not name it' do
-    assert_equal 'The snake loses [4|piercing] hitpoints due to your attack. The snake is [poisoned|poison].', told(action('venom_strike', 'hit'))
+    assert_equal 'The snake loses [4|piercing] hitpoints due to your attack. The snake is [poisoned|poison].', told(action('test_venom', 'hit'))
     assert_equal 'You lose [5|bludgeoning] hitpoints due to an attack by the snake.', told(action('basic_attack', 'hit', actor: @snake, target: @jane))
   end
 
@@ -137,7 +137,7 @@ class BattleNarratorTest < ActiveSupport::TestCase
   end
 
   test 'losing a condition' do
-    assert_equal ['You are free of [poison|poison].', *(['Jane is free of [poison|poison].'] * 2)], told_to_all(action('cleanse', nil, target: nil))
+    assert_equal ['You are free of [poison|poison].', *(['Jane is free of [poison|poison].'] * 2)], told_to_all(action('test_cleanse', nil, target: nil))
     assert_equal ['The [bleeding|bleeding] on you wears off.', *(['The [bleeding|bleeding] on Jane wears off.'] * 2)],
                  told_to_all(@facts.expired(@jane, Condition.new(key: 'bleeding')))
   end
@@ -167,7 +167,7 @@ class BattleNarratorTest < ActiveSupport::TestCase
 
   test 'the line a turn starts with is the only one that names the move' do
     announced = ->(key) { told_to_all(@facts.announcement(@jane, ActionTypes.find(key))) }
-    assert_equal ['You use Venom Strike.', 'Jane uses Venom Strike.', 'Jane uses Venom Strike.'], announced.call('venom_strike')
+    assert_equal ['You use Test Venom.', 'Jane uses Test Venom.', 'Jane uses Test Venom.'], announced.call('test_venom')
     assert_equal ['You flee.', 'Jane flees.', 'Jane flees.'], announced.call('flee')
     assert_equal ["You can't act this turn.", "Jane can't act this turn.", "Jane can't act this turn."], announced.call('skip')
   end
@@ -208,7 +208,7 @@ class BattleNarratorTest < ActiveSupport::TestCase
   # --- As they are stored
 
   test 'facts tell the same after a round trip through JSON, without the database' do
-    facts = action('venom_strike', 'hit') + tick('poison', source: @john, recipient: @snake, hp_delta: -3, damage_type: 'poison')
+    facts = action('test_venom', 'hit') + tick('poison', source: @john, recipient: @snake, hp_delta: -3, damage_type: 'poison')
     stored = JSON.parse(facts.to_json)
     narrator = BattleNarrator.new(@john)
     queries = 0

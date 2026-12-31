@@ -99,7 +99,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'shows the battle' do
     battle = started_battle
-    potion = @user.gain_item(Item.find_by!(name: 'Health Potion'))
+    potion = give_test_potion(@user)
     @monster_spawn.apply_condition!('poison', source: @user, battle: battle, stacks: 2)
     get "/api/v1/battles/#{battle.id}", headers: generate_headers
     assert_response :ok
@@ -113,10 +113,10 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
                    'conditions' => [{ 'key' => 'poison', 'name' => 'Poisoned', 'harmful' => true, 'damageType' => 'poison', 'stacks' => 2, 'expiresInSeconds' => nil,
                                      'nextTickInSeconds' => nil, 'damagePerTick' => 6, 'blocksRegeneration' => false, 'turnsLeft' => 10 }],
                    'icon' => @monster_spawn.monster.name.downcase.tr(' ', '-') }, shown['opponent'])
-    assert_equal %w[basic_attack venom_strike blood_maledict health_potion cleanse flee], shown['availableActions'].pluck('key')
-    assert_equal({ 'key' => 'health_potion', 'name' => 'Health Potion', 'description' => 'Heals 25 HP',
+    assert_equal %w[basic_attack test_venom test_sacrifice test_potion test_cleanse flee], shown['availableActions'].pluck('key')
+    assert_equal({ 'key' => 'test_potion', 'name' => 'Test Potion', 'description' => 'Heals 25 HP',
                    'descriptionParts' => [{ 'text' => 'Heals ' }, { 'text' => '25 HP', 'damageType' => 'healing' }],
-                   'announcement' => announcement('You use Health Potion.'),
+                   'announcement' => announcement('You use Test Potion.'),
                    'inventoryItemId' => potion.id, 'disabled' => false }, shown['availableActions'].fourth)
   end
 
@@ -184,7 +184,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   # The client shows it before the answer is there
   test 'every action announces the line its turn starts with' do
-    @user.gain_item(Item.find_by!(name: 'Health Potion'))
+    give_test_potion(@user)
     actions = lambda do |battle|
       get "/api/v1/battles/#{battle.id}", headers: generate_headers
       json['battle']['availableActions']
@@ -217,9 +217,9 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'sending a played turn again returns the same events, also for the move that ended the battle' do
     battle = started_battle
-    act(battle, 'venom_strike', 'hit', 'hit')
+    act(battle, 'test_venom', 'hit', 'hit')
     first = json
-    act(battle, 'venom_strike')
+    act(battle, 'test_venom')
     assert_response :ok
     assert_equal first, json
 
@@ -284,7 +284,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
 
   test 'refuses impossible moves' do
     battle = started_battle
-    [['no_such_move', 1], ['health_potion', 1], ['skip', 1], [nil, 1], ['basic_attack', nil], ['basic_attack', 'x']].each do |key, turn|
+    [['no_such_move', 1], ['test_potion', 1], ['skip', 1], [nil, 1], ['basic_attack', nil], ['basic_attack', 'x']].each do |key, turn|
       act(battle, key, 'hit', 'hit', turn: turn)
       assert_response :unprocessable_entity, key.inspect
       assert_equal 'invalid_move', json['error']
