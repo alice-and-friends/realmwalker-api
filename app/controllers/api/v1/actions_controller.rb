@@ -12,7 +12,7 @@ class Api::V1::ActionsController < Api::V1::ApiController
   def index
     # Returns list of available actions
     available_actions = ActionHelper.actor(@current_user).available_actions
-    render json: { available_actions: available_actions.map(&:as_json) }
+    render json: { available_actions: available_actions.map { |action_type| ActionTypeSerializer.new(action_type).as_json } }
   end
 
   def create

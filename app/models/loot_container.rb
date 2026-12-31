@@ -43,8 +43,8 @@ class LootContainer
     raise NotGranted, "#{transaction_description}: could not give the loot" unless @transaction.save_and_apply!
   end
 
-  # For the API, and how a battle stores it
+  # For the API, and how a battle stores it. Without this, both would get the instance variables
   def as_json(*)
-    { empty: empty?, gold: gold, items: items.map { |item| ItemSerializer.new(item).as_json } }
+    LootContainerSerializer.new(self).as_json
   end
 end

@@ -100,8 +100,8 @@ response shapes. Swagger UI itself loads from jsDelivr.
   (Alice, 2026-12-31). It's a should, not a must. As a guide, that is JSON about a record or game object with more than five
   fields, with other objects nested in it, or that more than one endpoint returns. A small hash in the controller is fine for
   the rest, such as errors, `{ battle_id }` and the outer hash around serializers. If a serializer is used in an unusual way,
-  a comment should say why, as in `BattleSerializer`. Some older answers don't follow this yet: `GET /actions`, loot, the
-  journal and the events in `GET /home`.
+  a comment should say why, as in `BattleSerializer`. The moves in a battle's answer (`ActionHelper#battle_action`) don't
+  follow this yet.
 - Use `InventoryTransaction` for item and gold changes. `User#gains_or_loses_gold` is deprecated.
 
 ## Gotchas

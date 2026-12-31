@@ -88,18 +88,6 @@ module ActionTypes
       effects.map { |effect| effect['damage_type'] }.compact.uniq
     end
 
-    def as_json(*)
-      {
-        key: key,
-        name: name,
-        description: description.text,
-        description_parts: description.parts,
-        targets: targets,
-        requires_item: requires_item?,
-        damage_types: damage_types,
-      }
-    end
-
     def validate!
       raise Effects::DefinitionError, "#{key}: targets must be one of #{TARGETS.join(', ')}" unless TARGETS.include?(targets)
       raise Effects::DefinitionError, "#{key}: needs at least one effect" if effects.empty? && !battle_only?

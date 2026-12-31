@@ -7,10 +7,7 @@ class Api::V1::JournalController < Api::V1::ApiController
     discovered_runestones = @current_user.discovered_runestones
 
     # Get details for discovered runestones
-    discovered_details = discovered_runestones.map do |id|
-      runestone = RunestonesHelper.find(id)
-      { id: runestone.id, name: runestone.name, text: runestone.text }
-    end
+    discovered_details = discovered_runestones.map { |id| JournalRunestoneSerializer.new(RunestonesHelper.find(id)).as_json }
 
     total_runestones = RunestonesHelper.count
     undiscovered_count = total_runestones - discovered_runestones.count

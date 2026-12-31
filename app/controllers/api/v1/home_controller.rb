@@ -18,8 +18,8 @@ class Api::V1::HomeController < Api::V1::ApiController
     timezone = player_timezone
     {
       events_timezone: timezone || 'error',
-      active: Event.active(timezone).map { |event| event_json(event, timezone) },
-      upcoming: Event.upcoming(timezone).map { |event| event_json(event, timezone) },
+      active: serialized_events(Event.active(timezone), timezone),
+      upcoming: serialized_events(Event.upcoming(timezone), timezone),
     }
   end
 
@@ -31,15 +31,9 @@ class Api::V1::HomeController < Api::V1::ApiController
     nil
   end
 
-  def event_json(event, timezone)
-    {
-      id: event.key,
-      name: event.name,
-      description: event.description,
-      start_at: event.starts_at(timezone),
-      finish_at: event.finishes_at(timezone),
-      active: event.active?(timezone),
-    }
+  # One by one: SerializableResource can't take a list of objects that aren't models, as events aren't
+  def serialized_events(events, timezone)
+    events.map { |event| EventSerializer.new(event, timezone: timezone).as_json }
   end
 
   def realm_locations
