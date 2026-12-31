@@ -202,7 +202,17 @@ class Api::V1::AnswerJsonTest < ActionDispatch::IntegrationTest
     assert_json({ 'empty' => true, 'gold' => 0, 'items' => [] }, loot)
   end
 
-  # BattleRewards stores it with the battle, and the database doesn't keep the order of keys, so this one ignores it
+  # What BattleRewards gets to store, before the database has its say. The keys aren't in camel case yet
+  test 'loot as a battle stores it' do
+    amulet, gem = loot_items
+    loot = LootContainer.new
+    loot.add_gold(7)
+    [amulet, gem].each { |item| loot.add_item(item) }
+    items = expected_loot_items(amulet, gem).map { |item| item.transform_keys(&:underscore) }
+    assert_json({ 'empty' => false, 'gold' => 7, 'items' => items }, loot.as_json)
+  end
+
+  # The database doesn't keep the order of keys, so this one ignores it
   test 'the loot of a won battle' do
     amulet, gem = loot_items
     equip_shortsword(@user)
