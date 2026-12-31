@@ -14,7 +14,7 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
     Timecop.freeze(Time.zone.parse('2026-01-01 12:00:00'))
     @user, @other_user = User.order(:id).first(2) # The API user in tests is the first one, so don't create more
     equip_shortsword(@user)
-    @monster_spawn = MonsterSpawn.create!
+    @monster_spawn = MonsterSpawn.create!(level: 1) # The XP of the strongest monsters is over the maximum a player can have
     @monster_spawn.update_columns(name: 'Cave Troll')
     [@user, @monster_spawn].each { |entity| entity.update_columns(hp: 100, max_hp: 100) }
   end
