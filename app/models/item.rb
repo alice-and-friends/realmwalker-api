@@ -8,6 +8,35 @@ class Item < ApplicationRecord
 
   EQUIPMENT_TYPES = %w[amulet helmet armor legs boots ring shield weapon].freeze
   ITEM_TYPES = %w[valuable creature_product plants_and_herbs tool miscellaneous documents food_and_drink] + EQUIPMENT_TYPES.freeze
+  # The two-level item types that will replace ITEM_TYPES: category, then type. So far only the content contract
+  # uses them, and no item stores one yet (Alice, 2026-12-31). A key never changes, a name can.
+  CATEGORIES = {
+    'body_equipment' => ['Body Equipment', {
+      'helmet' => 'Helmets', 'armor' => 'Armors', 'shield' => 'Shields', 'legs' => 'Legs', 'boots' => 'Boots',
+      'amulet' => 'Amulets and Necklaces', 'ring' => 'Rings',
+    }],
+    'weapons' => ['Weapons', {
+      'axe' => 'Axe Weapons', 'club' => 'Club Weapons', 'sword' => 'Sword Weapons', 'bow' => 'Bows',
+      'crossbow' => 'Crossbows',
+    }],
+    'household_items' => ['Household Items', {
+      'decoration' => 'Decorations', 'toy' => 'Toys', 'clothing_accessory' => 'Clothing Accessories',
+    }],
+    'plants_and_animal_products' => ['Plants, Animal Products', {
+      'creature_product' => 'Creature Products', 'liquid' => 'Liquids', 'plants_and_herbs' => 'Plants and Herbs',
+    }],
+    'consumables' => ['Consumables', {
+      'food' => 'Food', 'potion' => 'Potions', 'spell_scroll' => 'Spell Scrolls', 'rune' => 'Runes',
+    }],
+    'tools_and_other_equipment' => ['Tools and other Equipment', {
+      'key' => 'Keys', 'tool' => 'Tools', 'container' => 'Containers', 'kitchen_tool' => 'Kitchen Tools',
+      'musical_instrument' => 'Musical Instruments', 'book' => 'Books', 'documents' => 'Documents and Papers',
+    }],
+    'other_items' => ['Other Items', {
+      'valuable' => 'Valuables', 'magical_item' => 'Magical Items', 'metal' => 'Metals', 'quest_item' => 'Quest Items',
+      'rubbish' => 'Rubbish',
+    }],
+  }.freeze
   RARITIES = %w[always very_common common uncommon rare epic legendary].freeze
 
   has_many :trade_offers, dependent: :delete_all

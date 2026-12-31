@@ -29,6 +29,7 @@ module GameContent
         rarities: Item::RARITIES,
         item_types: Item::ITEM_TYPES,
         equipment_types: Item::EQUIPMENT_TYPES,
+        item_categories: item_categories,
         damage_types: DamageTypes::ALL,
         resistible_damage_types: DamageTypes::RESISTIBLE,
         action_types: @action_types.map { |definition| action_type(definition) },
@@ -36,6 +37,12 @@ module GameContent
         weapon_abilities: Effects::DamageEffect::WEAPON_ABILITIES,
         conditions: ConditionTypes.keys,
       }
+    end
+
+    def item_categories
+      Item::CATEGORIES.map do |key, (name, types)|
+        { key: key, name: name, types: types.map { |type_key, type_name| { key: type_key, name: type_name } } }
+      end
     end
 
     def action_type(definition)

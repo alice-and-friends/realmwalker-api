@@ -32,6 +32,22 @@ class GameContentContractTest < ActiveSupport::TestCase
     assert_equal [*Npc::SHOP_TYPES, 'elf'].sort, contract['trade_offer_lists'].sort
   end
 
+  test 'the item types come in two levels, each with a key and a name' do
+    categories = contract['item_categories']
+
+    assert_equal Item::CATEGORIES.keys, categories.pluck('key')
+    weapons = categories.find { |category| category['key'] == 'weapons' }
+    assert_equal 'Weapons', weapons['name']
+    assert_includes weapons['types'], { 'key' => 'sword', 'name' => 'Sword Weapons' }
+  end
+
+  test 'an item type key is in one category only, so an item needs to store nothing else' do
+    keys = contract['item_categories'].flat_map { |category| category['types'].pluck('key') }
+
+    assert_equal keys.uniq, keys
+    keys.each { |key| assert_match(/\A[a-z]+(_[a-z]+)*\z/, key) }
+  end
+
   test 'the version follows the content' do
     version = contract['contract_version']
 

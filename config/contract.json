@@ -1,5 +1,5 @@
 {
-  "contract_version": "4c08566c062d",
+  "contract_version": "5a6aac5c5fb3",
   "statuses": [
     "draft",
     "live",
@@ -62,6 +62,186 @@
     "ring",
     "shield",
     "weapon"
+  ],
+  "item_categories": [
+    {
+      "key": "body_equipment",
+      "name": "Body Equipment",
+      "types": [
+        {
+          "key": "helmet",
+          "name": "Helmets"
+        },
+        {
+          "key": "armor",
+          "name": "Armors"
+        },
+        {
+          "key": "shield",
+          "name": "Shields"
+        },
+        {
+          "key": "legs",
+          "name": "Legs"
+        },
+        {
+          "key": "boots",
+          "name": "Boots"
+        },
+        {
+          "key": "amulet",
+          "name": "Amulets and Necklaces"
+        },
+        {
+          "key": "ring",
+          "name": "Rings"
+        }
+      ]
+    },
+    {
+      "key": "weapons",
+      "name": "Weapons",
+      "types": [
+        {
+          "key": "axe",
+          "name": "Axe Weapons"
+        },
+        {
+          "key": "club",
+          "name": "Club Weapons"
+        },
+        {
+          "key": "sword",
+          "name": "Sword Weapons"
+        },
+        {
+          "key": "bow",
+          "name": "Bows"
+        },
+        {
+          "key": "crossbow",
+          "name": "Crossbows"
+        }
+      ]
+    },
+    {
+      "key": "household_items",
+      "name": "Household Items",
+      "types": [
+        {
+          "key": "decoration",
+          "name": "Decorations"
+        },
+        {
+          "key": "toy",
+          "name": "Toys"
+        },
+        {
+          "key": "clothing_accessory",
+          "name": "Clothing Accessories"
+        }
+      ]
+    },
+    {
+      "key": "plants_and_animal_products",
+      "name": "Plants, Animal Products",
+      "types": [
+        {
+          "key": "creature_product",
+          "name": "Creature Products"
+        },
+        {
+          "key": "liquid",
+          "name": "Liquids"
+        },
+        {
+          "key": "plants_and_herbs",
+          "name": "Plants and Herbs"
+        }
+      ]
+    },
+    {
+      "key": "consumables",
+      "name": "Consumables",
+      "types": [
+        {
+          "key": "food",
+          "name": "Food"
+        },
+        {
+          "key": "potion",
+          "name": "Potions"
+        },
+        {
+          "key": "spell_scroll",
+          "name": "Spell Scrolls"
+        },
+        {
+          "key": "rune",
+          "name": "Runes"
+        }
+      ]
+    },
+    {
+      "key": "tools_and_other_equipment",
+      "name": "Tools and other Equipment",
+      "types": [
+        {
+          "key": "key",
+          "name": "Keys"
+        },
+        {
+          "key": "tool",
+          "name": "Tools"
+        },
+        {
+          "key": "container",
+          "name": "Containers"
+        },
+        {
+          "key": "kitchen_tool",
+          "name": "Kitchen Tools"
+        },
+        {
+          "key": "musical_instrument",
+          "name": "Musical Instruments"
+        },
+        {
+          "key": "book",
+          "name": "Books"
+        },
+        {
+          "key": "documents",
+          "name": "Documents and Papers"
+        }
+      ]
+    },
+    {
+      "key": "other_items",
+      "name": "Other Items",
+      "types": [
+        {
+          "key": "valuable",
+          "name": "Valuables"
+        },
+        {
+          "key": "magical_item",
+          "name": "Magical Items"
+        },
+        {
+          "key": "metal",
+          "name": "Metals"
+        },
+        {
+          "key": "quest_item",
+          "name": "Quest Items"
+        },
+        {
+          "key": "rubbish",
+          "name": "Rubbish"
+        }
+      ]
+    }
   ],
   "damage_types": [
     "bludgeoning",
