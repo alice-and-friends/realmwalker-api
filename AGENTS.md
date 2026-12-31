@@ -46,6 +46,7 @@ More detail:
 | Create the database | `rake db:create db:migrate` |
 | Seed global data (monsters, items, portraits, ...) | `rake db:seed globals=yes` |
 | Update monsters, items and trade offers from the CSVs | `rake content:preview`, then `rake content:apply` ([docs/seeding.md](docs/seeding.md)) |
+| Update `config/contract.json` for the content workbench | `rake content:contract`, after changing action types, shops, enums and the like |
 | Seed geography | `rake db:seed geographies=Sweden,Norway` (or `all`, which is slow) |
 | Run the server | `rails s`. In development this listens on http://localhost:3000 and https://localhost:3001 (see Local development) |
 | Background jobs | `redis-server`, then `sidekiq`. The web UI is at `/sidekiq` when `SIDEKIQ_WEB_USER` and `SIDEKIQ_WEB_PASSWORD` are set |

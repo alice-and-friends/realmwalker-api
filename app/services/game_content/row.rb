@@ -3,6 +3,7 @@
 module GameContent
   # One row of a sheet. The readers return nil for an empty cell, and report a cell that can't be understood.
   class Row
+    STATUSES = %w[draft live retired].freeze
     FORMULA_ERROR = %r{\A(#(REF|N/A|VALUE|NAME\?|DIV/0|NUM|NULL|ERROR)!?|Loading\.\.\.)}.freeze
     MAX_INTEGER = (2**31) - 1
     MAX_SMALL_INTEGER = (2**15) - 1 # attack, defense and bonuses

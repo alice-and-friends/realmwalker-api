@@ -9,6 +9,7 @@ Monsters, items and trade offers are edited in Google Sheets, exported as CSV fi
 | `rake content:preview` | Shows every problem, and what would be created, changed and removed. Writes nothing |
 | `rake content:apply` | Does it, or nothing at all if there is a single problem |
 | `rake db:seed globals=yes` | Runs the same import, then seeds portraits |
+| `rake content:contract` | Writes `config/contract.json`, see The contract with the content workbench |
 
 The preview does the whole import in a transaction and rolls it back, so it shows exactly what `apply` would do. While it runs (a second or so) it holds locks like a real import.
 
@@ -54,6 +55,16 @@ The column is optional: without it, the monsters keep the abilities they have in
 ## Immunities and resistances
 
 `immunities` and `resistances`, in both the monsters and the items sheet, are lists of damage types separated by commas, such as `poison, fire`. Possible are all of `DamageTypes::RESISTIBLE`: bludgeoning, piercing, slashing, acid, bleeding, cold, electric, fire, necrotic, poison, psychic and radiant. Only equipment can have them. What they do is in [battles.md](battles.md). The columns are optional: without them, everything keeps what it has in the database.
+
+## The contract with the content workbench
+
+`config/contract.json` lists the words that content may use: action types, shops, classifications, item types, rarities and so on. The content workbench (`~/code/realmwalker/content-workbench`) fills its dropdowns from it, and flags a monster or item that uses a word that is gone. Its button "Update from the game" runs the task and copies the file (Alice, 2026-12-31).
+
+- **After changing one of these lists in the code,** run `rake content:contract` and commit the file. `GameContentContractTest` fails until you do.
+- `GameContent::Contract` collects the lists from where the code already has them. Only the sets and factions are written there, because they are just in the item sheet so far. A new one in the sheet has to be added, or the test fails.
+- What an action type does is put in words from its effects. A new type of effect needs words in `GameContent::Contract#sentence`.
+- `contract_version` is a fingerprint of the content, so it changes by itself.
+- The task needs Redis, like everything that starts Rails here, but not the database.
 
 ## Notes in the preview
 

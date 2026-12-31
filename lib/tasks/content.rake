@@ -14,4 +14,10 @@ namespace :content do
     puts report
     exit 1 if report.problems?
   end
+
+  desc 'Writes the words content may use, such as action types and shops, to config/contract.json for the content workbench'
+  task contract: :environment do
+    GameContent::Contract::PATH.write(GameContent::Contract.new.to_json)
+    puts 'Wrote config/contract.json'
+  end
 end

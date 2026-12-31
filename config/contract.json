@@ -1,0 +1,208 @@
+{
+  "contract_version": "22fc4b0b1395",
+  "statuses": [
+    "draft",
+    "live",
+    "retired"
+  ],
+  "classifications": [
+    "aberration",
+    "beast",
+    "celestial",
+    "construct",
+    "dragon",
+    "elemental",
+    "fey",
+    "fiend",
+    "giant",
+    "humanoid",
+    "monstrosity",
+    "ooze",
+    "plant",
+    "undead"
+  ],
+  "spawns": [
+    "any_time",
+    "day",
+    "night",
+    "never"
+  ],
+  "rarities": [
+    "always",
+    "very_common",
+    "common",
+    "uncommon",
+    "rare",
+    "epic",
+    "legendary"
+  ],
+  "item_types": [
+    "valuable",
+    "creature_product",
+    "plants_and_herbs",
+    "tool",
+    "miscellaneous",
+    "documents",
+    "food_and_drink",
+    "amulet",
+    "helmet",
+    "armor",
+    "legs",
+    "boots",
+    "ring",
+    "shield",
+    "weapon"
+  ],
+  "equipment_types": [
+    "amulet",
+    "helmet",
+    "armor",
+    "legs",
+    "boots",
+    "ring",
+    "shield",
+    "weapon"
+  ],
+  "damage_types": [
+    "bludgeoning",
+    "piercing",
+    "slashing",
+    "acid",
+    "bleeding",
+    "cold",
+    "electric",
+    "fire",
+    "necrotic",
+    "poison",
+    "psychic",
+    "radiant",
+    "healing",
+    "life-drain"
+  ],
+  "resistible_damage_types": [
+    "bludgeoning",
+    "piercing",
+    "slashing",
+    "acid",
+    "bleeding",
+    "cold",
+    "electric",
+    "fire",
+    "necrotic",
+    "poison",
+    "psychic",
+    "radiant"
+  ],
+  "action_types": [
+    {
+      "key": "basic_attack",
+      "name": "Attack",
+      "description": "Deals damage",
+      "effects": "Deals bludgeoning damage to the target, worked out from the user's weapon or the monster's own damage.",
+      "targets": "enemy",
+      "monster_only": false,
+      "battle_only": false,
+      "weapon": "required",
+      "item_name": null
+    },
+    {
+      "key": "unarmed_strike",
+      "name": "Unarmed Strike",
+      "description": "Deals damage",
+      "effects": "Deals bludgeoning damage to the target, worked out from attack 3 and STR.",
+      "targets": "enemy",
+      "monster_only": false,
+      "battle_only": false,
+      "weapon": "forbidden",
+      "item_name": null
+    },
+    {
+      "key": "health_potion",
+      "name": "Health Potion",
+      "description": "Heals 25 HP",
+      "effects": "Uses up one Health Potion. Heals the target by 25 HP.",
+      "targets": "self_or_ally",
+      "monster_only": false,
+      "battle_only": false,
+      "weapon": null,
+      "item_name": "Health Potion"
+    },
+    {
+      "key": "bite_poison",
+      "name": "Bite",
+      "description": "Deals damage and poison",
+      "effects": "Deals piercing damage to the target, worked out from the monster's own damage. Gives the target 1 stack of poison, up to 1 from the same user.",
+      "targets": "enemy",
+      "monster_only": true,
+      "battle_only": false,
+      "weapon": null,
+      "item_name": null
+    },
+    {
+      "key": "flee",
+      "name": "Flee",
+      "description": "Ends the battle",
+      "effects": "Ends the battle.",
+      "targets": "none",
+      "monster_only": false,
+      "battle_only": true,
+      "weapon": null,
+      "item_name": null
+    },
+    {
+      "key": "skip",
+      "name": "Continue",
+      "description": "You can't act this turn",
+      "effects": "You can't act this turn.",
+      "targets": "none",
+      "monster_only": false,
+      "battle_only": true,
+      "weapon": null,
+      "item_name": null
+    }
+  ],
+  "trade_offer_lists": [
+    "alchemist",
+    "armorer",
+    "castle",
+    "druid",
+    "elf",
+    "equipment",
+    "jeweller",
+    "magic"
+  ],
+  "weapon_abilities": [
+    "STR",
+    "DEX"
+  ],
+  "conditions": [
+    "poison",
+    "regeneration",
+    "bleeding"
+  ],
+  "sets": [
+    "celestial",
+    "demon",
+    "dragon",
+    "druidic",
+    "fey",
+    "golden",
+    "knight",
+    "leather",
+    "mechanist",
+    "nightmare",
+    "prismatic",
+    "relic",
+    "royal",
+    "sunfire",
+    "void"
+  ],
+  "factions": [
+    "druids",
+    "falcon",
+    "guardians",
+    "knights",
+    "mechanists",
+    "sorcerers"
+  ]
+}
