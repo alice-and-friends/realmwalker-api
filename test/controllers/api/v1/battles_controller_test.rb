@@ -120,6 +120,33 @@ class Api::V1::BattlesControllerTest < ActionDispatch::IntegrationTest
                    'inventoryItemId' => potion.id, 'disabled' => false }, shown['availableActions'].fourth)
   end
 
+  # Or another request could play a round in between
+  test 'the battle is read under the lock, not later while rendering' do
+    battle = started_battle
+    locked = false
+    read_under_lock = []
+    lock = ConditionLocks.method(:lock!)
+    actor = ActionHelper.method(:actor)
+    tracked_lock = lambda do |*args, &block|
+      lock.call(*args) do |rows|
+        before = locked
+        locked = true
+        block.call(rows)
+      ensure
+        locked = before
+      end
+    end
+    tracked_actor = lambda do |player|
+      read_under_lock << locked
+      actor.call(player)
+    end
+    ConditionLocks.stub(:lock!, tracked_lock) do
+      ActionHelper.stub(:actor, tracked_actor) { get "/api/v1/battles/#{battle.id}", headers: generate_headers }
+    end
+    assert_response :ok
+    assert_equal [true], read_under_lock
+  end
+
   # Pinned damage: 5 (FixedCombatNumbers)
   test 'offers one basic attack, with or without a weapon, and refuses the other' do
     battle = started_battle
