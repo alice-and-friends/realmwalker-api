@@ -6,7 +6,7 @@ require 'test_helper'
 class WeaponMovesTest < ActiveSupport::TestCase
   include RealActionTypes
 
-  test 'there is a move for each physical damage type' do
+  test 'there is a move for each physical damage type that weapons do' do
     { 'bash' => 'bludgeoning', 'slash' => 'slashing', 'stab' => 'piercing' }.each do |key, damage_type|
       move = ActionTypes.find(key)
       assert_equal ['required', [damage_type]], [move.weapon, move.damage_types], key

@@ -1,5 +1,5 @@
 {
-  "contract_version": "5ee616e7c3ac",
+  "contract_version": "48bb4126b0a7",
   "statuses": [
     "draft",
     "live",
@@ -252,8 +252,8 @@
     "bludgeoning",
     "piercing",
     "slashing",
-    "acid",
     "bleeding",
+    "acid",
     "cold",
     "electric",
     "fire",
@@ -268,8 +268,8 @@
     "bludgeoning",
     "piercing",
     "slashing",
-    "acid",
     "bleeding",
+    "acid",
     "cold",
     "electric",
     "fire",

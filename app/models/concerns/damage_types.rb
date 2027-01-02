@@ -6,11 +6,11 @@ module DamageTypes
     bludgeoning
     piercing
     slashing
+    bleeding
   ].freeze
 
   OTHER = %w[
     acid
-    bleeding
     cold
     electric
     fire
