@@ -16,7 +16,8 @@ class JobIsolationTest < ActiveSupport::TestCase
 
   test 'Redis is the test one, not the one in .env' do
     assert_equal ENV.fetch('TEST_REDIS_URL', 'redis://localhost:6379/15'), ENV.fetch('REDIS_URL')
-    development = Dotenv.parse(Rails.root.join('.env'))['REDIS_URL']
+    env_file = ['.env', '.env.example'].map { |name| Rails.root.join(name) }.find(&:exist?)
+    development = Dotenv.parse(env_file).fetch('REDIS_URL')
     assert_not_equal development, ENV.fetch('REDIS_URL')
     database = Sidekiq.redis { |connection| connection.call('CLIENT', 'INFO') }[/ db=(\d+)/, 1]
     assert_equal URI(ENV.fetch('REDIS_URL')).path.delete('/').to_i, database.to_i

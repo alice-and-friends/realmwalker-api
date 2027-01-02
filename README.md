@@ -6,7 +6,9 @@ Hello.
 * Python 3 and Osmium (for generating geography files)
 
 ## Configuration
-Environment variables...
+Copy `.env.example` to `.env` and fill it in. Git ignores `.env`: this repo is public, so passwords and keys go
+there and never in a tracked file. The development database is `realmwalker`, owned by a role of the same name
+whose password is `DATABASE_PASSWORD`. The tests run without a `.env`.
 
 ## Database creation
 `rake db:create db:migrate`

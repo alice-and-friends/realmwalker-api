@@ -11,6 +11,10 @@ require 'active_support/core_ext/integer/time'
 # development data. Set here because .env is loaded before this file and Sidekiq connects after it.
 ENV['REDIS_URL'] = ENV.fetch('TEST_REDIS_URL', 'redis://localhost:6379/15')
 
+# The tests need no .env, so that they also run in a fresh clone or worktree. None of them calls Auth0.
+ENV['AUTH0_DOMAIN'] ||= 'auth0.test'
+ENV['AUTH0_AUDIENCE'] ||= 'https://api.test'
+
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
 
